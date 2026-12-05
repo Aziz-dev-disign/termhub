@@ -1,0 +1,38 @@
+{
+  "name": "termhub",
+  "private": true,
+  "version": "0.0.0",
+  "description": "TermHub - macOS desktop manager for projects and persistent terminal sessions",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @termhub/desktop",
+    "build": "npm run build -w @termhub/desktop",
+    "start": "npm run start -w @termhub/desktop",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "npm run build && playwright test",
+    "rebuild:native": "electron-rebuild -f -w node-pty -m apps/desktop",
+    "postinstall": "node scripts/fix-node-pty-permissions.mjs"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^4.2.1",
+    "@playwright/test": "1.65",
+    "@types/node": "^24.19.4",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.6.1",
+    "electron-vite": "^6.0.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "node-pty@1.1.0": true
+  }
+}

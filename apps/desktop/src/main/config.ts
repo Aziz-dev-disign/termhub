@@ -1,0 +1,54 @@
+import { TMUX_SESSION_PREFIX, TMUX_SOCKET_NAME } from '@termhub/shared';
+
+const SOCKET_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+export class InvalidConfigError extends Error {
+  override readonly name = 'InvalidConfigError';
+}
+
+export interface AppConfig {
+  /** Effective tmux socket name (`tmux -L <socketName>`). */
+  socketName: string;
+  sessionPrefix: string;
+  /** Vite dev server URL, only set for unpackaged dev runs. */
+  devServerUrl: URL | null;
+}
+
+/**
+ * `TERMHUB_TMUX_SOCKET` lets e2e tests isolate themselves from the real
+ * socket. An invalid value is a hard error: silently falling back to the
+ * real socket could let tests touch the user's sessions.
+ */
+function resolveSocketName(env: NodeJS.ProcessEnv): string {
+  const override = env['TERMHUB_TMUX_SOCKET'];
+  if (override === undefined || override === '') return TMUX_SOCKET_NAME;
+  if (!SOCKET_NAME_PATTERN.test(override)) {
+    throw new InvalidConfigError('TERMHUB_TMUX_SOCKET must match ^[A-Za-z0-9_-]{1,64}$');
+  }
+  return override;
+}
+
+/** Only a loopback http(s) URL is accepted as dev server. */
+function resolveDevServerUrl(isPackaged: boolean, env: NodeJS.ProcessEnv): URL | null {
+  const raw = env['ELECTRON_RENDERER_URL'];
+  if (isPackaged || !raw) return null;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new InvalidConfigError('ELECTRON_RENDERER_URL is not a valid URL');
+  }
+  const loopback = ['localhost', '127.0.0.1', '[::1]'];
+  if ((url.protocol !== 'http:' && url.protocol !== 'https:') || !loopback.includes(url.hostname)) {
+    throw new InvalidConfigError('ELECTRON_RENDERER_URL must be a loopback http(s) URL');
+  }
+  return url;
+}
+
+export function loadAppConfig(isPackaged: boolean, env: NodeJS.ProcessEnv = process.env): AppConfig {
+  return {
+    socketName: resolveSocketName(env),
+    sessionPrefix: TMUX_SESSION_PREFIX,
+    devServerUrl: resolveDevServerUrl(isPackaged, env),
+  };
+}

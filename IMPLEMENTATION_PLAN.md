@@ -1,0 +1,738 @@
+# TermHub — IMPLEMENTATION_PLAN.md
+
+**Version :** 1.0  
+**Projet :** TermHub  
+**Plateforme :** macOS  
+**Référence obligatoire :** `CAHIER_DES_CHARGES.md`
+
+---
+
+# 1. Instructions générales pour l'agent de développement
+
+Tu interviens comme Software Architect et Senior Electron/React Developer.
+
+Ta mission est de développer TermHub conformément au cahier des charges.
+
+## 1.1 Règles obligatoires
+
+1. Lire entièrement `CAHIER_DES_CHARGES.md` avant de commencer.
+2. Respecter l'architecture définie.
+3. Ne pas remplacer une technologie sans justification et validation.
+4. Ne pas développer toutes les fonctionnalités dans un seul bloc.
+5. Avancer phase par phase.
+6. Écrire les tests en même temps que les fonctionnalités.
+7. Vérifier le fonctionnement réel des terminaux sur macOS.
+8. Ne jamais simuler une fonctionnalité présentée comme opérationnelle.
+9. Ne pas laisser de code critique sous forme de TODO.
+10. Maintenir la documentation technique à jour.
+
+## 1.2 Méthode de travail
+
+Pour chaque tâche :
+
+1. Analyser le besoin.
+2. Identifier les fichiers concernés.
+3. Proposer une courte stratégie technique.
+4. Implémenter.
+5. Écrire ou compléter les tests.
+6. Exécuter les tests.
+7. Corriger les problèmes.
+8. Vérifier les critères d'acceptation.
+9. Mettre à jour le statut dans ce document.
+
+Ne jamais considérer une fonctionnalité terminée uniquement parce que le code compile.
+
+## 1.3 Gestion du périmètre
+
+Ne pas anticiper les fonctionnalités des versions futures.
+
+Si une fonctionnalité nécessite une décision architecturale non définie :
+- Documenter le problème.
+- Présenter les solutions.
+- Expliquer leurs conséquences.
+- Attendre une décision avant d'introduire une rupture architecturale.
+
+---
+
+# 2. Structure de développement
+
+Architecture cible :
+
+```text
+termhub/
+├── apps/
+│   └── desktop/
+│       └── src/
+│           ├── main/
+│           │   ├── index.ts
+│           │   ├── ipc/
+│           │   ├── services/
+│           │   └── lifecycle/
+│           ├── preload/
+│           └── renderer/
+│               ├── components/
+│               ├── features/
+│               ├── layouts/
+│               ├── hooks/
+│               ├── stores/
+│               └── pages/
+│
+├── packages/
+│   ├── shared/
+│   ├── terminal-engine/
+│   ├── agent-manager/
+│   └── database/
+│
+├── tests/
+├── CAHIER_DES_CHARGES.md
+├── IMPLEMENTATION_PLAN.md
+└── README.md
+```
+
+Cette structure peut être ajustée lors de l'initialisation du projet si une contrainte réelle de l'outillage l'exige. Toute modification doit être documentée.
+
+---
+
+# 3. Phase 0 — Initialisation et vérification technique
+
+## Objectif
+
+Créer un environnement de développement propre et vérifier la compatibilité des composants critiques avec macOS.
+
+### Tâches
+
+- [x] Initialiser le dépôt Git.
+- [x] Initialiser le monorepo.
+- [x] Configurer Electron.
+- [x] Configurer React.
+- [x] Configurer TypeScript strict.
+- [x] Configurer electron-vite.
+- [x] Configurer Tailwind CSS.
+- [x] Installer shadcn/ui.
+- [x] Configurer Zustand.
+- [x] Configurer Zod.
+- [x] Configurer Vitest.
+- [x] Configurer Playwright.
+- [x] Vérifier node-pty sur macOS.
+- [x] Vérifier l'installation et la disponibilité de tmux.
+- [x] Vérifier le fonctionnement d'xterm.js.
+- [x] Configurer les scripts de développement et de build.
+
+### Vérifications techniques obligatoires
+
+Avant de poursuivre, réaliser un prototype minimal qui démontre :
+
+1. L'ouverture d'une fenêtre Electron.
+2. Le fonctionnement de React.
+3. L'ouverture d'un terminal xterm.js.
+4. La création d'un processus PTY.
+5. La saisie et la réception de commandes.
+6. La création d'une session tmux.
+7. L'attachement à une session tmux existante.
+8. Le détachement sans destruction de la session.
+
+### Critères d'acceptation
+
+- [x] `npm run dev` fonctionne.
+- [x] `npm run build` fonctionne.
+- [x] Le terminal interactif fonctionne.
+- [x] tmux conserve une session après détachement.
+- [x] Les dépendances natives sont compatibles avec le build Electron ciblé.
+
+Ne pas passer à la phase suivante tant que le prototype terminal n'est pas validé.
+
+---
+
+### Résultat Phase 0 (2026-12-05)
+
+Voir `docs/PHASE0_REPORT.md` pour le détail des décisions et des résultats de tests.
+
+---
+
+# 4. Phase 1 — Fondations de l'application
+
+## Objectif
+
+Construire la structure technique et visuelle de TermHub.
+
+### Backend desktop
+
+- [ ] Configurer le Main Process.
+- [ ] Configurer le Preload.
+- [ ] Définir les contrats IPC.
+- [ ] Mettre en place les services applicatifs.
+- [ ] Configurer la gestion des erreurs.
+- [ ] Configurer le lifecycle Electron.
+- [ ] Définir les règles de sécurité.
+
+### Base de données
+
+- [ ] Installer SQLite.
+- [ ] Configurer Drizzle ORM.
+- [ ] Créer le système de migrations.
+- [ ] Créer la table projects.
+- [ ] Créer la table sessions.
+- [ ] Créer la table agent_sessions.
+- [ ] Créer la table terminal_views.
+- [ ] Créer la table workspace_state.
+- [ ] Créer la table preferences.
+- [ ] Créer la table session_events.
+
+### Frontend
+
+- [ ] Créer le design system.
+- [ ] Définir les couleurs.
+- [ ] Configurer les typographies.
+- [ ] Créer les composants de base.
+- [ ] Créer la sidebar.
+- [ ] Créer la zone principale.
+- [ ] Créer la barre inférieure.
+- [ ] Configurer le routage interne si nécessaire.
+- [ ] Configurer les stores Zustand.
+
+### Critères d'acceptation
+
+- [ ] L'application démarre.
+- [ ] La navigation fonctionne.
+- [ ] La base de données est initialisée.
+- [ ] Les migrations fonctionnent.
+- [ ] Le design de base est cohérent.
+- [ ] Le Renderer n'a pas d'accès direct aux API Node.js.
+
+---
+
+# 5. Phase 2 — Project Manager
+
+## Objectif
+
+Permettre à l'utilisateur d'organiser ses dossiers de développement.
+
+### Fonctionnalités
+
+- [ ] Créer un projet.
+- [ ] Sélectionner un dossier avec le sélecteur macOS.
+- [ ] Enregistrer le chemin.
+- [ ] Modifier le nom.
+- [ ] Modifier l'icône.
+- [ ] Modifier la couleur.
+- [ ] Supprimer un projet.
+- [ ] Ajouter aux favoris.
+- [ ] Afficher les projets dans la sidebar.
+- [ ] Rechercher un projet.
+- [ ] Afficher les sessions associées.
+- [ ] Gérer les dossiers devenus indisponibles.
+
+### Règles métier
+
+- Un projet correspond à un dossier réel.
+- Le chemin doit être validé.
+- Un projet ne peut pas être créé avec un chemin inexistant.
+- La suppression d'un projet ne supprime jamais le dossier physique.
+- Les sessions actives doivent être signalées avant suppression.
+
+### Tests
+
+- Création.
+- Modification.
+- Suppression.
+- Chemin invalide.
+- Dossier inaccessible.
+- Projet sans session.
+- Projet contenant plusieurs sessions.
+
+### Critères d'acceptation
+
+Un utilisateur peut organiser plusieurs projets et retrouver leurs informations après fermeture et réouverture de l'application.
+
+---
+
+# 6. Phase 3 — Terminal Engine
+
+## Objectif
+
+Construire le moteur de terminal réel et persistant.
+
+C'est la phase techniquement la plus importante.
+
+### 6.1 TmuxService
+
+Développer les fonctions suivantes :
+
+- [ ] Vérifier la disponibilité de tmux.
+- [ ] Vérifier la version.
+- [ ] Vérifier le serveur tmux.
+- [ ] Démarrer le serveur si nécessaire.
+- [ ] Créer une session.
+- [ ] Lister les sessions.
+- [ ] Vérifier une session.
+- [ ] Attacher un client.
+- [ ] Détacher un client.
+- [ ] Arrêter une session explicitement.
+- [ ] Récupérer les informations d'une session.
+
+Utiliser un namespace spécifique à TermHub pour identifier les sessions gérées par l'application.
+
+Ne jamais supprimer une session tmux qui n'appartient pas à TermHub.
+
+### 6.2 PtyService
+
+- [ ] Créer un client node-pty.
+- [ ] Attacher le client à tmux.
+- [ ] Transmettre les entrées.
+- [ ] Transmettre les sorties.
+- [ ] Gérer les dimensions.
+- [ ] Gérer les signaux.
+- [ ] Gérer la fermeture du client.
+- [ ] Gérer les erreurs.
+- [ ] Éviter les fuites de processus.
+
+### 6.3 TerminalView
+
+- [ ] Intégrer xterm.js.
+- [ ] Configurer le thème.
+- [ ] Configurer JetBrains Mono.
+- [ ] Ajouter FitAddon.
+- [ ] Gérer le redimensionnement.
+- [ ] Gérer le copier-coller.
+- [ ] Gérer le focus.
+- [ ] Gérer la recherche.
+- [ ] Gérer le scroll.
+- [ ] Nettoyer correctement les listeners.
+
+### 6.4 Gestion des événements
+
+Définir un système d'événements typés :
+
+- `terminal:data`
+- `terminal:resize`
+- `terminal:attached`
+- `terminal:detached`
+- `terminal:error`
+- `terminal:exited`
+
+### 6.5 Tests critiques
+
+Scénarios obligatoires :
+
+**Scénario A — Détachement**
+1. Créer une session.
+2. Lancer une commande longue.
+3. Détacher le client.
+4. Vérifier que le processus continue.
+5. Réattacher le client.
+6. Vérifier que le processus est toujours vivant.
+
+**Scénario B — Fermeture de l'application**
+1. Créer une session tmux.
+2. Lancer un processus identifiable.
+3. Fermer complètement TermHub.
+4. Vérifier que le serveur tmux conserve la session.
+5. Relancer TermHub.
+6. Réattacher la session.
+
+**Scénario C — Sessions multiples**
+1. Créer trois sessions.
+2. Exécuter une commande différente dans chacune.
+3. Naviguer entre les terminaux.
+4. Vérifier leur indépendance.
+
+### Critères d'acceptation
+
+- [ ] Le terminal est réellement interactif.
+- [ ] Plusieurs sessions fonctionnent indépendamment.
+- [ ] La fermeture du client ne détruit pas tmux.
+- [ ] Les sessions sont retrouvables.
+- [ ] Les erreurs sont correctement gérées.
+
+---
+
+# 7. Phase 4 — Session Manager
+
+## Objectif
+
+Créer la logique métier de gestion des sessions.
+
+### Fonctionnalités
+
+- [ ] Créer une session.
+- [ ] Renommer.
+- [ ] Associer à un projet.
+- [ ] Définir le répertoire de travail.
+- [ ] Choisir un agent.
+- [ ] Définir la commande de démarrage.
+- [ ] Démarrer.
+- [ ] Détacher.
+- [ ] Réattacher.
+- [ ] Terminer.
+- [ ] Supprimer les métadonnées.
+- [ ] Afficher les statuts.
+- [ ] Gérer les sessions orphelines.
+
+### Règles
+
+- L'identifiant TermHub est indépendant de tmux.
+- L'identifiant TermHub est indépendant des identifiants d'agents.
+- Une session ne peut être supprimée silencieusement si son processus fonctionne.
+- Un processus interrompu doit être identifié comme tel.
+- Le statut affiché doit correspondre à l'état réel connu.
+
+### Critères d'acceptation
+
+Un projet peut contenir plusieurs sessions indépendantes, avec une navigation fiable et des opérations de cycle de vie cohérentes.
+
+---
+
+# 8. Phase 5 — Agent Manager
+
+## Objectif
+
+Ajouter la gestion multi-agents.
+
+### 8.1 Agent Registry
+
+- [ ] Créer le registre d'agents.
+- [ ] Définir le contrat commun.
+- [ ] Enregistrer les adaptateurs.
+- [ ] Détecter les installations.
+- [ ] Récupérer les versions.
+- [ ] Gérer les erreurs d'installation.
+
+### 8.2 Claude Code Adapter
+
+- [ ] Détecter Claude Code.
+- [ ] Identifier son exécutable.
+- [ ] Lancer Claude Code.
+- [ ] Définir le répertoire de travail.
+- [ ] Reprendre une session par identifiant.
+- [ ] Continuer la dernière session du répertoire lorsque demandé.
+- [ ] Enregistrer l'identifiant externe lorsque disponible.
+
+### 8.3 Codex Adapter
+
+- [ ] Détecter Codex CLI.
+- [ ] Identifier son exécutable.
+- [ ] Lancer Codex.
+- [ ] Définir le répertoire de travail.
+- [ ] Reprendre une session par identifiant.
+- [ ] Gérer la reprise de la dernière session lorsque supportée.
+- [ ] Enregistrer l'identifiant externe lorsque disponible.
+
+### 8.4 Shell Adapter
+
+- [ ] Détecter le shell.
+- [ ] Récupérer le shell configuré.
+- [ ] Lancer le shell.
+- [ ] Définir le répertoire.
+- [ ] Permettre une commande personnalisée.
+
+### 8.5 Tests
+
+- Agent installé.
+- Agent absent.
+- Version incompatible.
+- Erreur de lancement.
+- Reprise valide.
+- Identifiant externe absent.
+- Session agent interrompue.
+
+### Critères d'acceptation
+
+L'utilisateur peut créer une session avec Claude Code, Codex ou un shell classique sans changer d'interface.
+
+---
+
+# 9. Phase 6 — Workspace et interface complète
+
+## Objectif
+
+Finaliser l'expérience de travail.
+
+### Sidebar
+
+- [ ] Liste des projets.
+- [ ] Expansion des projets.
+- [ ] Liste des sessions.
+- [ ] Indicateurs d'état.
+- [ ] Favoris.
+- [ ] Menu contextuel.
+- [ ] Création rapide.
+
+### Navigation
+
+- [ ] Sélection d'un projet.
+- [ ] Sélection d'une session.
+- [ ] Onglets.
+- [ ] Fermeture d'un onglet.
+- [ ] Réouverture d'une session.
+- [ ] Raccourcis clavier.
+- [ ] Recherche globale.
+
+### Split view
+
+- [ ] Split vertical.
+- [ ] Split horizontal.
+- [ ] Redimensionnement.
+- [ ] Sélection du panneau actif.
+- [ ] Fermeture d'un panneau.
+- [ ] Disposition sauvegardée.
+- [ ] Restauration de la disposition.
+
+Chaque panneau doit disposer de sa propre connexion PTY et être associé à une session existante.
+
+### Création de session
+
+- [ ] Dialog.
+- [ ] Nom.
+- [ ] Projet.
+- [ ] Agent.
+- [ ] Dossier.
+- [ ] Mode de démarrage.
+- [ ] Validation.
+- [ ] Affichage des erreurs.
+
+### Critères d'acceptation
+
+L'interface permet de travailler quotidiennement sans ouvrir de terminal externe.
+
+---
+
+# 10. Phase 7 — Git Integration
+
+## Objectif
+
+Fournir les informations Git essentielles directement dans l'interface.
+
+### Fonctionnalités
+
+- [ ] Détecter un dépôt Git.
+- [ ] Afficher la branche.
+- [ ] Afficher les fichiers modifiés.
+- [ ] Afficher les fichiers non suivis.
+- [ ] Détecter un état propre.
+- [ ] Afficher les informations de synchronisation disponibles.
+- [ ] Rafraîchir les informations.
+
+### Contraintes
+
+- Lecture seule.
+- Aucun commit automatique.
+- Aucun push automatique.
+- Aucun changement de branche.
+- Ne pas bloquer l'interface.
+- Utiliser des commandes Git explicites.
+
+### Critères d'acceptation
+
+Les informations Git affichées correspondent à l'état réel du dépôt.
+
+---
+
+# 11. Phase 8 — Restauration automatique
+
+## Objectif
+
+Restaurer l'espace de travail à l'ouverture de TermHub.
+
+### 11.1 Au démarrage
+
+- [ ] Initialiser SQLite.
+- [ ] Charger les préférences.
+- [ ] Vérifier tmux.
+- [ ] Vérifier le serveur.
+- [ ] Lister les sessions gérées.
+- [ ] Comparer avec SQLite.
+- [ ] Réconcilier les sessions.
+- [ ] Charger le dernier projet.
+- [ ] Restaurer les onglets.
+- [ ] Restaurer les dispositions.
+- [ ] Réattacher les sessions nécessaires.
+
+### 11.2 Gestion des incohérences
+
+Cas à traiter :
+- Session présente dans SQLite mais absente de tmux.
+- Session présente dans tmux mais absente de SQLite.
+- Projet dont le dossier a été déplacé.
+- Agent désinstallé.
+- Session interrompue par un redémarrage.
+- Identifiant d'agent invalide.
+- Base de données partiellement corrompue.
+
+### 11.3 Règles
+
+- Ne pas supprimer automatiquement les sessions inconnues.
+- Ne pas lancer automatiquement un agent si cela peut déclencher une action inattendue.
+- Ne pas relancer aveuglément une commande personnalisée.
+- Distinguer les sessions récupérables des sessions interrompues.
+- Permettre une reprise manuelle si nécessaire.
+
+### Critères d'acceptation
+
+L'utilisateur retrouve son espace de travail après fermeture de l'application et dispose d'une procédure claire après redémarrage du Mac.
+
+---
+
+# 12. Phase 9 — Sécurité, tests et stabilisation
+
+## Sécurité
+
+- [ ] Vérifier les paramètres Electron.
+- [ ] Vérifier les contrats IPC.
+- [ ] Vérifier les validations Zod.
+- [ ] Vérifier les chemins locaux.
+- [ ] Vérifier les commandes système.
+- [ ] Vérifier les permissions fichiers.
+- [ ] Vérifier le stockage des secrets.
+- [ ] Vérifier le comportement lors d'une opération destructive.
+
+## Tests
+
+### Unitaires
+- Services.
+- Repositories.
+- Adaptateurs.
+- Validation.
+- États de session.
+
+### Intégration
+- SQLite.
+- tmux.
+- node-pty.
+- Agents CLI.
+- IPC.
+
+### End-to-end
+- Création projet.
+- Création session.
+- Lancement agent.
+- Navigation.
+- Split view.
+- Fermeture.
+- Restauration.
+- Git.
+
+### Tests de résilience
+- Crash Renderer.
+- Crash Main.
+- tmux indisponible.
+- Processus terminé.
+- Agent absent.
+- Dossier inaccessible.
+- Sorties terminal volumineuses.
+
+---
+
+# 13. Phase 10 — Packaging macOS
+
+## Objectif
+
+Produire une application installable.
+
+### Tâches
+
+- [ ] Configurer le packaging Electron.
+- [ ] Vérifier les dépendances natives.
+- [ ] Reconstruire node-pty pour la version Electron ciblée.
+- [ ] Générer le bundle macOS.
+- [ ] Générer le DMG.
+- [ ] Tester l'installation.
+- [ ] Tester le lancement depuis Applications.
+- [ ] Tester les permissions.
+- [ ] Tester la persistance après fermeture.
+- [ ] Préparer la signature et la notarisation Apple.
+
+La signature et la notarisation nécessitent les certificats et comptes développeur appropriés.
+
+### Critères d'acceptation
+
+TermHub peut être installé et utilisé comme une application macOS indépendante du dépôt de développement.
+
+---
+
+# 14. Definition of Done
+
+Une tâche n'est terminée que si :
+
+1. Le code est implémenté.
+2. Les tests correspondants existent.
+3. Les tests passent.
+4. Le comportement réel a été vérifié.
+5. Les erreurs sont gérées.
+6. Les types sont corrects.
+7. Aucun accès non autorisé n'est introduit.
+8. La documentation est mise à jour.
+9. Les critères d'acceptation sont respectés.
+
+---
+
+# 15. Gestion de l'avancement
+
+Maintenir ce tableau à jour :
+
+| Phase | Description | Statut |
+|---|---|---|
+| 0 | Initialisation et prototype terminal | En validation |
+| 1 | Fondations | À faire |
+| 2 | Project Manager | À faire |
+| 3 | Terminal Engine | À faire |
+| 4 | Session Manager | À faire |
+| 5 | Agent Manager | À faire |
+| 6 | Workspace et interface | À faire |
+| 7 | Git Integration | À faire |
+| 8 | Restauration | À faire |
+| 9 | Sécurité et tests | À faire |
+| 10 | Packaging macOS | À faire |
+
+Statuts autorisés :
+- À faire.
+- En cours.
+- Bloqué.
+- En validation.
+- Terminé.
+
+Ne jamais marquer une phase comme terminée si ses critères d'acceptation ne sont pas vérifiés.
+
+---
+
+# 16. Livrables attendus
+
+À la fin du MVP :
+
+- Application TermHub fonctionnelle.
+- Code source documenté.
+- Architecture modulaire.
+- Base SQLite et migrations.
+- Moteur terminal persistant.
+- Adaptateurs Claude Code, Codex et Shell.
+- Interface avec onglets et split view.
+- Intégration Git basique.
+- Système de restauration.
+- Tests automatisés.
+- Documentation d'installation.
+- Guide utilisateur.
+- Package macOS DMG.
+
+---
+
+# 17. Consigne finale à l'agent
+
+Ne commence pas par développer toutes les fonctionnalités.
+
+Commence par lire le cahier des charges et ce plan.
+
+Ensuite :
+1. Analyse la structure existante du dépôt.
+2. Vérifie l'environnement macOS.
+3. Identifie les éventuels conflits techniques.
+4. Présente la stratégie de réalisation de la Phase 0.
+5. Réalise uniquement la Phase 0.
+6. Exécute les tests et présente les résultats.
+7. Attends la validation avant d'engager la Phase 1.
+
+Tu dois privilégier la fiabilité du moteur de terminal et la persistance des sessions avant les fonctionnalités visuelles avancées.
+
+**La priorité absolue de TermHub est de permettre à l'utilisateur de gérer plusieurs vrais environnements de terminal, de manière fiable et indépendante de l'interface graphique.**
+
+---
+
+**Fin du plan d'implémentation — TermHub v1.0**
