@@ -1,11 +1,15 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* TermHub is dark-only for now: the dark palette lives on :root. */
+/* TermHub is dark-only: the dark palette lives on :root. */
 @custom-variant dark (&:is(.dark *));
 
+/* -------------------------------------------------------------------------
+ * Design tokens
+ * Base palette: CAHIER_DES_CHARGES §8.5. Everything else is derived from it.
+ * ---------------------------------------------------------------------- */
 :root {
-  /* TermHub palette (CAHIER_DES_CHARGES §8.5) */
+  /* Base palette (CDC §8.5) */
   --th-bg: #171719;
   --th-surface: #202024;
   --th-surface-2: #252529;
@@ -14,8 +18,21 @@
   --th-text-secondary: #85858f;
   --th-text-primary: #f4f4f5;
 
+  /* Derived shades */
+  --th-surface-3: #2c2c31; /* hover on surfaces */
+  --th-surface-4: #333339; /* pressed / selected neutral */
+  --th-border: #2e2e33;
+  --th-border-subtle: #27272b;
+  --th-border-strong: #3a3a41;
+  --th-text-tertiary: #5f5f68; /* labels, disabled text */
+  --th-accent-hover: #ab94f7;
+  --th-accent-fg: #121214;
+  --th-destructive: #f06c6c;
+  --th-warning: #e5b567;
+  --th-info: #6ca0f0;
+
   /* shadcn semantic variables mapped onto the palette */
-  --radius: 0.5rem;
+  --radius: 0.375rem;
   --background: var(--th-bg);
   --foreground: var(--th-text-primary);
   --card: var(--th-surface);
@@ -23,29 +40,49 @@
   --popover: var(--th-surface-2);
   --popover-foreground: var(--th-text-primary);
   --primary: var(--th-accent);
-  --primary-foreground: #121214;
+  --primary-hover: var(--th-accent-hover);
+  --primary-foreground: var(--th-accent-fg);
   --secondary: var(--th-surface-2);
   --secondary-foreground: var(--th-text-primary);
   --muted: var(--th-surface-2);
   --muted-foreground: var(--th-text-secondary);
-  --accent: #2c2c31;
+  --subtle-foreground: var(--th-text-tertiary);
+  --accent: var(--th-surface-3);
   --accent-foreground: var(--th-text-primary);
-  --destructive: #f06c6c;
+  --destructive: var(--th-destructive);
   --destructive-foreground: var(--th-text-primary);
   --success: var(--th-success);
   --success-foreground: #0f1a14;
-  --warning: #e5b567;
-  --border: #2e2e33;
-  --input: #2e2e33;
+  --warning: var(--th-warning);
+  --info: var(--th-info);
+  --border: var(--th-border);
+  --border-subtle: var(--th-border-subtle);
+  --border-strong: var(--th-border-strong);
+  --input: var(--th-border);
   --ring: var(--th-accent);
   --sidebar: var(--th-surface);
   --sidebar-foreground: var(--th-text-primary);
-  --sidebar-border: #2a2a2f;
+  --sidebar-border: var(--th-border-subtle);
 }
 
 @theme inline {
+  /* Typography: Inter for UI, JetBrains Mono for terminal and mono values. */
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Compact type scale (UI base = 13px). */
+  --text-2xs: 10px;
+  --text-2xs--line-height: 14px;
+  --text-xs: 11px;
+  --text-xs--line-height: 16px;
+  --text-sm: 12px;
+  --text-sm--line-height: 18px;
+  --text-base: 13px;
+  --text-base--line-height: 20px;
+  --text-lg: 15px;
+  --text-lg--line-height: 22px;
+  --text-xl: 18px;
+  --text-xl--line-height: 26px;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -54,11 +91,13 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
@@ -66,7 +105,10 @@
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
+  --color-info: var(--info);
   --color-border: var(--border);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-sidebar: var(--sidebar);
@@ -74,11 +116,21 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-surface: var(--th-surface);
   --color-surface-2: var(--th-surface-2);
+  --color-surface-3: var(--th-surface-3);
+  --color-surface-4: var(--th-surface-4);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* Radius scale (compact). */
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: var(--radius);
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+
+  /* Layout metrics. */
+  --spacing-titlebar: 44px; /* drag region height, aligned with traffic lights */
+  --spacing-traffic-lights: 78px; /* left inset for macOS hiddenInset buttons */
+  --spacing-sidebar: 240px;
+  --spacing-statusbar: 24px;
 }
 
 @layer base {
@@ -91,18 +143,68 @@
     height: 100%;
   }
   body {
-    @apply bg-background text-foreground font-sans antialiased;
-    font-size: 13px;
+    @apply bg-background text-foreground font-sans text-base antialiased;
     overflow: hidden;
     user-select: none;
+    cursor: default;
     -webkit-font-smoothing: antialiased;
+    font-feature-settings: "cv11", "ss01";
   }
   ::selection {
     background: color-mix(in srgb, var(--th-accent) 35%, transparent);
   }
+  button {
+    cursor: default;
+  }
 }
 
-/* xterm: let the container own the background, hide the scrollbar gutter tint */
+/* -------------------------------------------------------------------------
+ * macOS window chrome (titleBarStyle: hiddenInset)
+ * ---------------------------------------------------------------------- */
+@utility app-drag {
+  -webkit-app-region: drag;
+}
+@utility app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* -------------------------------------------------------------------------
+ * CSS-only scroll area: thin, overlay-like scrollbar that appears on hover.
+ * ---------------------------------------------------------------------- */
+@utility scroll-area {
+  overflow: auto;
+  scrollbar-gutter: stable;
+  &::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background-color: transparent;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+  }
+  &:hover::-webkit-scrollbar-thumb {
+    background-color: var(--th-border-strong);
+  }
+  &::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}
+
+/* xterm: let the container own the background. */
 .xterm .xterm-viewport {
   background-color: transparent !important;
+}
+.xterm .xterm-viewport::-webkit-scrollbar {
+  width: 8px;
+}
+.xterm .xterm-viewport::-webkit-scrollbar-thumb {
+  background-color: var(--th-border-strong);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }

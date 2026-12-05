@@ -98,12 +98,33 @@ export type ResizeRequest = z.infer<typeof ResizeRequestSchema>;
 // Responses
 // ---------------------------------------------------------------------------
 
+/** State of the local SQLite metadata store (Phase 1). */
+export type DatabaseStatus =
+  | {
+      status: 'ready';
+      /** Absolute path of the database file. */
+      path: string;
+      sqliteVersion: string;
+      /** Number of migrations applied (from Drizzle's journal table). */
+      appliedMigrations: number;
+      /** Tag of the latest applied migration, e.g. "0000_initial". */
+      latestMigration: string | null;
+    }
+  | {
+      status: 'error';
+      path: string;
+      /** User-safe message (no stack, no SQL). */
+      message: string;
+    };
+
 export interface SystemInfo {
+  appVersion: string;
   platform: string;
   arch: string;
   versions: { electron: string; node: string; chrome: string };
   tmux: { available: true; path: string; version: string } | { available: false; reason: string };
   socketName: string;
+  database: DatabaseStatus;
 }
 
 export interface TmuxSessionInfo {

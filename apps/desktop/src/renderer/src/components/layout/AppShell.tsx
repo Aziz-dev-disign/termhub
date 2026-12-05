@@ -1,0 +1,26 @@
+import { SettingsPanel } from '@renderer/components/settings/SettingsPanel';
+import { WorkspaceView } from '@renderer/components/workspace/WorkspaceView';
+import { useUiStore } from '@renderer/stores/ui-store';
+
+import { ErrorBanner } from './ErrorBanner';
+import { Sidebar } from './Sidebar';
+import { StatusBar } from './StatusBar';
+
+/** Window layout: sidebar | main view, with the status bar underneath. */
+export function AppShell() {
+  const view = useUiStore((s) => s.view);
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex min-h-0 flex-1">
+        <Sidebar />
+        <main className="relative flex min-w-0 flex-1 flex-col bg-background">
+          {/* Always mounted: hiding keeps the attached xterm and its scrollback. */}
+          <WorkspaceView visible={view === 'workspace'} />
+          {view === 'settings' ? <SettingsPanel /> : null}
+          <ErrorBanner />
+        </main>
+      </div>
+      <StatusBar />
+    </div>
+  );
+}

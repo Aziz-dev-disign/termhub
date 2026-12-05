@@ -157,47 +157,51 @@ Construire la structure technique et visuelle de TermHub.
 
 ### Backend desktop
 
-- [ ] Configurer le Main Process.
-- [ ] Configurer le Preload.
-- [ ] Définir les contrats IPC.
-- [ ] Mettre en place les services applicatifs.
-- [ ] Configurer la gestion des erreurs.
-- [ ] Configurer le lifecycle Electron.
-- [ ] Définir les règles de sécurité.
+- [x] Configurer le Main Process.
+- [x] Configurer le Preload.
+- [x] Définir les contrats IPC.
+- [x] Mettre en place les services applicatifs.
+- [x] Configurer la gestion des erreurs.
+- [x] Configurer le lifecycle Electron.
+- [x] Définir les règles de sécurité.
 
 ### Base de données
 
-- [ ] Installer SQLite.
-- [ ] Configurer Drizzle ORM.
-- [ ] Créer le système de migrations.
-- [ ] Créer la table projects.
-- [ ] Créer la table sessions.
-- [ ] Créer la table agent_sessions.
-- [ ] Créer la table terminal_views.
-- [ ] Créer la table workspace_state.
-- [ ] Créer la table preferences.
-- [ ] Créer la table session_events.
+- [x] Installer SQLite.
+- [x] Configurer Drizzle ORM.
+- [x] Créer le système de migrations.
+- [x] Créer la table projects.
+- [x] Créer la table sessions.
+- [x] Créer la table agent_sessions.
+- [x] Créer la table terminal_views.
+- [x] Créer la table workspace_state.
+- [x] Créer la table preferences.
+- [x] Créer la table session_events.
 
 ### Frontend
 
-- [ ] Créer le design system.
-- [ ] Définir les couleurs.
-- [ ] Configurer les typographies.
-- [ ] Créer les composants de base.
-- [ ] Créer la sidebar.
-- [ ] Créer la zone principale.
-- [ ] Créer la barre inférieure.
-- [ ] Configurer le routage interne si nécessaire.
-- [ ] Configurer les stores Zustand.
+- [x] Créer le design system.
+- [x] Définir les couleurs.
+- [x] Configurer les typographies.
+- [x] Créer les composants de base.
+- [x] Créer la sidebar.
+- [x] Créer la zone principale.
+- [x] Créer la barre inférieure.
+- [x] Configurer le routage interne si nécessaire.
+- [x] Configurer les stores Zustand.
 
 ### Critères d'acceptation
 
-- [ ] L'application démarre.
-- [ ] La navigation fonctionne.
-- [ ] La base de données est initialisée.
-- [ ] Les migrations fonctionnent.
-- [ ] Le design de base est cohérent.
-- [ ] Le Renderer n'a pas d'accès direct aux API Node.js.
+- [x] L'application démarre.
+- [x] La navigation fonctionne.
+- [x] La base de données est initialisée.
+- [x] Les migrations fonctionnent.
+- [x] Le design de base est cohérent.
+- [x] Le Renderer n'a pas d'accès direct aux API Node.js.
+
+### Résultat Phase 1 (2026-12-05)
+
+Voir `docs/PHASE1_REPORT.md` et `docs/SECURITY.md`.
 
 ---
 
@@ -671,8 +675,8 @@ Maintenir ce tableau à jour :
 
 | Phase | Description | Statut |
 |---|---|---|
-| 0 | Initialisation et prototype terminal | En validation |
-| 1 | Fondations | À faire |
+| 0 | Initialisation et prototype terminal | Terminé |
+| 1 | Fondations | En validation |
 | 2 | Project Manager | À faire |
 | 3 | Terminal Engine | À faire |
 | 4 | Session Manager | À faire |

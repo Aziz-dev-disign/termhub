@@ -6,7 +6,7 @@ Elle organise des **projets** (dossiers réels) et des **sessions de terminal pe
 
 TermHub n'est ni un chatbot ni un IDE : son rôle est de piloter des environnements de travail en terminal.
 
-> **État d'avancement :** Phase 0 (initialisation et prototype terminal) en validation. Le prototype actuel permet de créer des sessions tmux, de s'y attacher dans un terminal xterm.js, de s'en détacher et de s'y rattacher, y compris après une fermeture complète de l'application. La gestion des projets, des agents et de la base SQLite arrive dans les phases suivantes — voir [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md).
+> **État d'avancement :** Phase 0 terminée, Phase 1 (fondations) en validation. L'application permet aujourd'hui de créer des sessions tmux, de s'y attacher dans un terminal xterm.js, de s'en détacher et de s'y rattacher, y compris après une fermeture complète de l'application. Elle dispose de son interface de base (sidebar, barre d'état, paramètres) et de sa base SQLite locale. La gestion des projets, des sessions enregistrées et des agents arrive dans les phases suivantes — voir [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md).
 
 ## Prérequis
 
@@ -26,9 +26,9 @@ tmux est recherché dans `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, puis
 npm install
 ```
 
-- npm 11 bloque les scripts d'installation par défaut : `node-pty` est explicitement autorisé via `allowScripts` dans `package.json`.
+- npm 11 bloque les scripts d'installation par défaut : `node-pty` et `better-sqlite3` sont explicitement autorisés via `allowScripts` dans `package.json` (better-sqlite3 est compilé localement, d'où le besoin des Xcode Command Line Tools).
 - Le `postinstall` (`scripts/fix-node-pty-permissions.mjs`) rétablit le bit exécutable de `spawn-helper` de node-pty, que npm supprime parfois (sinon : erreur `posix_spawnp failed`).
-- node-pty 1.1.0 fournit des binaires N-API précompilés compatibles avec Node et Electron : aucun rebuild n'est nécessaire. En cas de besoin : `npm run rebuild:native`.
+- node-pty et better-sqlite3 utilisent N-API : un même binaire fonctionne sous Node (tests) et sous Electron, aucun rebuild spécifique n'est nécessaire. En cas de besoin : `npm run rebuild:native`.
 - Le binaire Electron est téléchargé automatiquement au premier lancement.
 
 ## Commandes
@@ -50,6 +50,8 @@ Détails des tests et de leur isolation : [`tests/README.md`](tests/README.md).
 |---|---|
 | `TERMHUB_TMUX_SOCKET` | Remplace le socket tmux dédié (`termhub` par défaut). Format `[A-Za-z0-9_-]{1,64}`. Utilisé par les tests pour ne jamais toucher les vraies sessions. |
 
+L'option Electron `--user-data-dir=<dossier>` permet d'isoler les données de l'application (base SQLite, verrou d'instance unique).
+
 ## Architecture
 
 Monorepo npm workspaces :
@@ -63,13 +65,14 @@ termhub/
 │       └── renderer/             React, Tailwind, shadcn/ui, Zustand, xterm.js
 ├── packages/
 │   ├── shared/                   Contrats IPC partagés (canaux, schémas Zod, types)
+│   ├── database/                 SQLite + Drizzle : schéma, migrations, repositories
 │   └── terminal-engine/          Moteur tmux + node-pty (sans dépendance Electron)
 ├── tests/                        Tests end-to-end Playwright
 ├── scripts/                      Scripts d'outillage
 └── docs/                         Rapports de phase et documentation technique
 ```
 
-Stack : Electron 45 · React 19 · TypeScript 5.9 (strict) · electron-vite 6 / Vite 8 · Tailwind CSS 4 · shadcn/ui · Zustand 5 · Zod 4 · xterm.js 6 · node-pty 1.1 · tmux · Vitest 5 · Playwright 1.65. SQLite et Drizzle ORM arrivent en Phase 1.
+Stack : Electron 45 · React 19 · TypeScript 5.9 (strict) · electron-vite 6 / Vite 8 · Tailwind CSS 4 · shadcn/ui · Zustand 5 · Zod 4 · xterm.js 6 · node-pty 1.1 · tmux · SQLite (better-sqlite3 13) · Drizzle ORM 0.45 · Vitest 5 · Playwright 1.65.
 
 ### Fonctionnement du terminal
 
@@ -84,6 +87,13 @@ tmux -L termhub ls
 tmux -L termhub attach -t termhub_<id>
 ```
 
+### Données locales
+
+- Base SQLite : `~/Library/Application Support/@termhub/desktop/termhub.db` (fichier en 0600, dossier en 0700, mode WAL).
+- Les migrations Drizzle (`packages/database/drizzle/`) sont appliquées automatiquement au démarrage, dans une transaction.
+- Si la base est illisible ou corrompue, TermHub démarre quand même, signale l'erreur dans la barre d'état et les paramètres, et **ne supprime ni ne réécrit jamais le fichier**.
+- Générer une nouvelle migration après modification du schéma : `npm run db:generate -w @termhub/database`.
+
 ### Sécurité
 
 - `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`.
@@ -92,9 +102,12 @@ tmux -L termhub attach -t termhub_<id>
 - Navigation, nouvelles fenêtres et demandes de permissions bloquées.
 - Aucune sortie de terminal n'est journalisée.
 
+Détail des règles : [`docs/SECURITY.md`](docs/SECURITY.md).
+
 ## Documentation
 
 - [`CAHIER_DES_CHARGES.md`](CAHIER_DES_CHARGES.md) : spécification fonctionnelle et technique.
 - [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) : phases, tâches et critères d'acceptation.
-- [`docs/PHASE0_REPORT.md`](docs/PHASE0_REPORT.md) : décisions, résultats et limites de la Phase 0.
+- [`docs/PHASE0_REPORT.md`](docs/PHASE0_REPORT.md) et [`docs/PHASE1_REPORT.md`](docs/PHASE1_REPORT.md) : décisions, résultats et limites par phase.
+- [`docs/SECURITY.md`](docs/SECURITY.md) : règles de sécurité.
 - [`tests/README.md`](tests/README.md) : stratégie de tests.

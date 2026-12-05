@@ -1,0 +1,129 @@
+import { asc, eq, sql } from 'drizzle-orm';
+import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import { assertJsonValue } from './json';
+import * as schema from './schema';
+import type {
+  JsonValue,
+  PreferenceEntry,
+  PreferencesRepository,
+  WorkspaceState,
+  WorkspaceStatePatch,
+  WorkspaceStateRepository,
+} from './types';
+
+export type Db = BetterSQLite3Database<typeof schema>;
+/** Returns the live Drizzle handle, or throws if the database has been closed. */
+export type DbAccessor = () => Db;
+
+export const MAX_PREFERENCE_KEY_LENGTH = 255;
+const WORKSPACE_STATE_ID = 1;
+
+function assertPreferenceKey(key: unknown): asserts key is string {
+  if (typeof key !== 'string') throw new TypeError(`Preference key must be a string (got ${typeof key})`);
+  if (key.trim().length === 0) throw new TypeError('Preference key must not be empty');
+  if (key.length > MAX_PREFERENCE_KEY_LENGTH) {
+    throw new TypeError(`Preference key must be at most ${MAX_PREFERENCE_KEY_LENGTH} characters (got ${key.length})`);
+  }
+}
+
+/**
+ * Drizzle binds JS null as SQL NULL without calling the JSON encoder, so a JSON
+ * `null` document is written explicitly as the text 'null'.
+ */
+function jsonParam(value: JsonValue) {
+  return value === null ? sql`'null'` : value;
+}
+
+function toPreferenceEntry(row: schema.PreferenceRow): PreferenceEntry {
+  return { key: row.key, value: row.value, updatedAt: row.updatedAt };
+}
+
+export function createPreferencesRepository(getDb: DbAccessor): PreferencesRepository {
+  const { preferences } = schema;
+  return {
+    get(key) {
+      assertPreferenceKey(key);
+      const row = getDb().select().from(preferences).where(eq(preferences.key, key)).get();
+      return row ? toPreferenceEntry(row) : undefined;
+    },
+    list() {
+      return getDb().select().from(preferences).orderBy(asc(preferences.key)).all().map(toPreferenceEntry);
+    },
+    set(key, value) {
+      assertPreferenceKey(key);
+      assertJsonValue(value, `Preference "${key}"`);
+      const updatedAt = Date.now();
+      const row = getDb()
+        .insert(preferences)
+        .values({ key, value: jsonParam(value), updatedAt })
+        .onConflictDoUpdate({ target: preferences.key, set: { value: jsonParam(value), updatedAt } })
+        .returning()
+        .get();
+      return toPreferenceEntry(row);
+    },
+    delete(key) {
+      assertPreferenceKey(key);
+      return getDb().delete(preferences).where(eq(preferences.key, key)).run().changes > 0;
+    },
+  };
+}
+
+const PATCH_KEYS = new Set<string>(['selectedProjectId', 'activeSessionId', 'layoutConfig']);
+
+function assertOptionalId(value: unknown, label: string): void {
+  if (value === undefined || value === null) return;
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new TypeError(`${label} must be a non-empty string or null`);
+  }
+}
+
+function assertWorkspaceStatePatch(patch: unknown): asserts patch is WorkspaceStatePatch {
+  if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) {
+    throw new TypeError('Workspace state patch must be an object');
+  }
+  for (const key of Object.keys(patch)) {
+    if (!PATCH_KEYS.has(key)) throw new TypeError(`Unknown workspace state field "${key}"`);
+  }
+  const p = patch as Record<string, unknown>;
+  assertOptionalId(p.selectedProjectId, 'selectedProjectId');
+  assertOptionalId(p.activeSessionId, 'activeSessionId');
+  if (p.layoutConfig !== undefined) assertJsonValue(p.layoutConfig, 'layoutConfig');
+}
+
+function toWorkspaceState(row: schema.WorkspaceStateRow): WorkspaceState {
+  return {
+    selectedProjectId: row.selectedProjectId,
+    activeSessionId: row.activeSessionId,
+    layoutConfig: row.layoutConfig ?? null,
+    updatedAt: row.updatedAt,
+  };
+}
+
+export function createWorkspaceStateRepository(getDb: DbAccessor): WorkspaceStateRepository {
+  const { workspaceState } = schema;
+  return {
+    get() {
+      const row = getDb().select().from(workspaceState).where(eq(workspaceState.id, WORKSPACE_STATE_ID)).get();
+      // updatedAt = 0 means "never persisted".
+      return row
+        ? toWorkspaceState(row)
+        : { selectedProjectId: null, activeSessionId: null, layoutConfig: null, updatedAt: 0 };
+    },
+    update(patch) {
+      assertWorkspaceStatePatch(patch);
+      const updatedAt = Date.now();
+      // Only fields present in the patch are written; layoutConfig null is stored as SQL NULL.
+      const set: Partial<schema.NewWorkspaceStateRow> = { updatedAt };
+      if (patch.selectedProjectId !== undefined) set.selectedProjectId = patch.selectedProjectId;
+      if (patch.activeSessionId !== undefined) set.activeSessionId = patch.activeSessionId;
+      if (patch.layoutConfig !== undefined) set.layoutConfig = patch.layoutConfig;
+      const row = getDb()
+        .insert(workspaceState)
+        .values({ id: WORKSPACE_STATE_ID, ...set, updatedAt })
+        .onConflictDoUpdate({ target: workspaceState.id, set })
+        .returning()
+        .get();
+      return toWorkspaceState(row);
+    },
+  };
+}

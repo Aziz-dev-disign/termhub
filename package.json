@@ -33,6 +33,7 @@
     "vitest": "^5.1.2"
   },
   "allowScripts": {
-    "node-pty@1.1.0": true
+    "node-pty@1.1.0": true,
+    "better-sqlite3@13.2.0": true
   }
 }
