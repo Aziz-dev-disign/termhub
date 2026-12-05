@@ -1,0 +1,24 @@
+import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import type { AppContext } from '../services/app-context';
+import { createIpcRegistrar, type IpcRegistrar } from './ipc-helper';
+import { registerSystemHandlers } from './system';
+import { registerTerminalHandlers } from './terminal';
+
+export type MainIpcRegistrar = IpcRegistrar<IpcMainInvokeEvent, IpcMainEvent>;
+
+let registered = false;
+
+/** Registers every IPC channel of the contract, per domain. Call once. */
+export function registerIpcHandlers(ctx: AppContext): void {
+  if (registered) throw new Error('IPC handlers are already registered');
+  registered = true;
+
+  const ipc: MainIpcRegistrar = createIpcRegistrar<IpcMainInvokeEvent, IpcMainEvent>({
+    ipcMain,
+    isTrustedSender: (event) => ctx.senderValidator.isTrusted(event),
+    logger: ctx.createLogger('ipc'),
+  });
+
+  registerSystemHandlers(ipc, ctx);
+  registerTerminalHandlers(ipc, ctx);
+}

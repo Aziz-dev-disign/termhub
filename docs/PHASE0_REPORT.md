@@ -1,6 +1,6 @@
 # Phase 0 — Initialisation et prototype terminal
 
-**Date :** 2026-12-05 · **Statut :** En validation (en attente de validation utilisateur)
+**Date :** 2026-12-05 · **Statut :** Terminé (validé par l'utilisateur)
 
 ## Environnement vérifié
 

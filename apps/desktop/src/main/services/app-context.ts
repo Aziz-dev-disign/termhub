@@ -1,0 +1,20 @@
+import type { AppConfig } from '../config';
+import type { createLogger } from '../logger';
+import type { SenderValidator } from '../security/sender';
+import type { DatabaseService } from './database-service';
+import type { SystemInfoService } from './system-info-service';
+import type { TerminalService } from './terminal-service';
+
+/**
+ * Typed container of the application services, built once by the startup
+ * sequence and passed explicitly to IPC handlers and windows (no globals).
+ */
+export interface AppContext {
+  readonly config: AppConfig;
+  /** Scoped logger factory. */
+  readonly createLogger: typeof createLogger;
+  readonly senderValidator: SenderValidator;
+  readonly database: DatabaseService;
+  readonly terminal: TerminalService;
+  readonly systemInfo: SystemInfoService;
+}

@@ -13,11 +13,24 @@ export const MAIN_ENTRY = path.join(APP_DIR, 'out', 'main', 'index.js');
  * single-instance lock and app storage from a concurrent `npm run dev` or the
  * user's real TermHub. Shared across relaunches within the run on purpose.
  */
-const USER_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'termhub-e2e-userdata-'));
+export const DEFAULT_USER_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'termhub-e2e-userdata-'));
+
+/** File name of the SQLite metadata store inside the user-data dir (Phase 1). */
+export const DB_FILE_NAME = 'termhub.db';
+
+export interface LaunchOptions {
+  /**
+   * Explicit Electron user-data dir, e.g. to pre-seed or inspect
+   * `<userData>/termhub.db`. Defaults to the per-run DEFAULT_USER_DATA_DIR.
+   */
+  userDataDir?: string;
+}
 
 export interface LaunchedApp {
   app: ElectronApplication;
   page: Page;
+  /** The Electron user-data dir this instance runs with. */
+  userDataDir: string;
   /** Main-process stdout/stderr, kept for diagnostics on failure. */
   logs: string[];
 }
@@ -26,12 +39,13 @@ export interface LaunchedApp {
  * Launch the built Electron app against an isolated tmux socket.
  * Requires `npm run build` beforehand (done by `npm run test:e2e`).
  */
-export async function launchApp(socket: string): Promise<LaunchedApp> {
+export async function launchApp(socket: string, options: LaunchOptions = {}): Promise<LaunchedApp> {
+  const userDataDir = options.userDataDir ?? DEFAULT_USER_DATA_DIR;
   if (!existsSync(MAIN_ENTRY)) {
     throw new Error(`Built app not found at ${MAIN_ENTRY}. Run \`npm run build\` first.`);
   }
   const app = await electron.launch({
-    args: [APP_DIR, `--user-data-dir=${USER_DATA_DIR}`],
+    args: [APP_DIR, `--user-data-dir=${userDataDir}`],
     cwd: REPO_ROOT,
     env: {
       ...process.env,
@@ -50,7 +64,7 @@ export async function launchApp(socket: string): Promise<LaunchedApp> {
   page.on('console', (msg) => logs.push(`[renderer:${msg.type()}] ${msg.text()}`));
   page.on('pageerror', (err) => logs.push(`[renderer:pageerror] ${err.message}`));
   await page.waitForLoadState('domcontentloaded');
-  return { app, page, logs };
+  return { app, page, userDataDir, logs };
 }
 
 /** Close the app (full quit) without throwing if it is already gone. */

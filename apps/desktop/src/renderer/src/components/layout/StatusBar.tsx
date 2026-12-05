@@ -1,0 +1,136 @@
+import type { ComponentProps, ReactNode } from 'react';
+
+import { StatusIndicator, type IndicatorState } from '@renderer/components/ui/status-indicator';
+import { cn } from '@renderer/lib/utils';
+import { useEngineStatus, useDatabaseState, useSystemStore } from '@renderer/stores/system-store';
+import { useTerminalStore } from '@renderer/stores/terminal-store';
+import { useUiStore } from '@renderer/stores/ui-store';
+
+/** Thin bottom bar: local engine, managed session count, database, runtime. */
+export function StatusBar() {
+  return (
+    <footer
+      data-testid="status-bar"
+      className="flex h-statusbar shrink-0 items-center gap-1 border-t border-border-subtle bg-surface px-2 text-xs text-muted-foreground"
+    >
+      <EngineItem />
+      <SessionsCountItem />
+      <DatabaseItem />
+      <div className="flex-1" />
+      <RuntimeItem />
+    </footer>
+  );
+}
+
+function Item({
+  className,
+  interactive,
+  ...props
+}: ComponentProps<'button'> & { interactive?: boolean }) {
+  return (
+    <button
+      type="button"
+      tabIndex={interactive ? 0 : -1}
+      className={cn(
+        'flex h-[18px] min-w-0 items-center gap-1.5 rounded-xs px-1.5 whitespace-nowrap outline-none',
+        interactive && 'hover:bg-surface-3 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/60',
+        !interactive && 'pointer-events-none',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+/** Opens Settings, where the full details live. */
+function useOpenSettings(): () => void {
+  const navigate = useUiStore((s) => s.navigate);
+  return () => navigate('settings');
+}
+
+function EngineItem() {
+  const engine = useEngineStatus();
+  const openSettings = useOpenSettings();
+
+  let indicator: IndicatorState = 'pending';
+  let content: ReactNode = 'Checking tmux…';
+  let title: string | undefined;
+  if (engine.state === 'ok') {
+    indicator = 'running';
+    content = (
+      <>
+        <span className="text-foreground/90">tmux {engine.version}</span>
+        <span className="text-subtle-foreground">· {engine.socketName}</span>
+      </>
+    );
+    title = `${engine.path} (socket ${engine.socketName})`;
+  } else if (engine.state === 'error') {
+    indicator = 'error';
+    content = (
+      <>
+        <span className="text-destructive">{engine.label}</span>
+        <span className="max-w-[28ch] truncate text-subtle-foreground">— {engine.detail}</span>
+      </>
+    );
+    title = engine.detail;
+  }
+
+  return (
+    <Item
+      interactive
+      data-testid="status-pill"
+      data-status={engine.state}
+      title={title}
+      onClick={openSettings}
+    >
+      <StatusIndicator state={indicator} />
+      {content}
+    </Item>
+  );
+}
+
+function SessionsCountItem() {
+  const count = useTerminalStore((s) => s.sessions.length);
+  const loaded = useTerminalStore((s) => s.sessionsLoaded);
+  if (!loaded) return null;
+  return (
+    <Item data-testid="status-sessions-count" data-count={count} title="Managed tmux sessions">
+      <span className="font-mono text-foreground/90 tabular-nums">{count}</span>
+      {count === 1 ? 'session' : 'sessions'}
+    </Item>
+  );
+}
+
+function DatabaseItem() {
+  const state = useDatabaseState();
+  const info = useSystemStore((s) => s.info);
+  const openSettings = useOpenSettings();
+
+  const title =
+    info?.database.status === 'error'
+      ? info.database.message
+      : info?.database.status === 'ready'
+        ? info.database.path
+        : undefined;
+
+  return (
+    <Item interactive data-testid="status-db" data-status={state} title={title} onClick={openSettings}>
+      <StatusIndicator state={state === 'ready' ? 'running' : state === 'error' ? 'error' : 'pending'} />
+      {state === 'loading' ? 'Database…' : null}
+      {state === 'ready' ? 'Database ready' : null}
+      {state === 'error' ? <span className="text-destructive">Database error</span> : null}
+    </Item>
+  );
+}
+
+function RuntimeItem() {
+  const info = useSystemStore((s) => s.info);
+  if (!info) return null;
+  return (
+    <Item title={`Node ${info.versions.node} · Chrome ${info.versions.chrome}`}>
+      <span className="text-subtle-foreground">
+        TermHub {info.appVersion} · Electron {info.versions.electron}
+      </span>
+    </Item>
+  );
+}

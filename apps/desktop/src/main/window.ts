@@ -3,18 +3,13 @@ import { BrowserWindow } from 'electron';
 import { createLogger } from './logger';
 import { APP_INDEX_URL } from './security/app-protocol';
 import { hardenWebContents } from './security/hardening';
-import type { SenderValidator } from './security/sender';
-import type { TerminalService } from './services/terminal-service';
+import type { AppContext } from './services/app-context';
 
 const log = createLogger('window');
 
-export interface CreateMainWindowDeps {
-  devServerUrl: URL | null;
-  senderValidator: SenderValidator;
-  terminal: TerminalService;
-}
-
-export function createMainWindow({ devServerUrl, senderValidator, terminal }: CreateMainWindowDeps): BrowserWindow {
+export function createMainWindow(ctx: Pick<AppContext, 'config' | 'senderValidator' | 'terminal'>): BrowserWindow {
+  const { senderValidator, terminal } = ctx;
+  const { devServerUrl } = ctx.config;
   const win = new BrowserWindow({
     width: 1280,
     height: 800,

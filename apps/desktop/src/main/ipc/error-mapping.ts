@@ -6,6 +6,10 @@ import {
 } from '@termhub/terminal-engine';
 import { ClientNotFoundError, InvalidRequestError } from '../services/errors';
 
+/**
+ * Single source of truth for domain error -> IpcErrorCode mapping. Add new
+ * domain errors here (never map them ad hoc in handlers).
+ */
 type ErrorClass = abstract new (...args: never[]) => Error;
 
 const MAPPINGS: ReadonlyArray<readonly [ErrorClass, string, IpcErrorCode]> = [
@@ -29,4 +33,10 @@ export function toIpcFailure(err: unknown): IpcResult<never> {
     }
   }
   return fail('INTERNAL_ERROR', 'Internal error');
+}
+
+/** User-safe message for an error reported asynchronously (no stack). */
+export function toUserMessage(err: unknown): string {
+  const result = toIpcFailure(err);
+  return result.ok ? 'Unknown error' : result.error.message;
 }

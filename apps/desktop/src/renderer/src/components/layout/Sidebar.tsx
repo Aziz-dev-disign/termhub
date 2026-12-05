@@ -1,0 +1,75 @@
+import type { ReactNode } from 'react';
+import { Settings, SquareTerminal } from 'lucide-react';
+
+import { SessionList } from '@renderer/components/sessions/SessionList';
+import { Kbd } from '@renderer/components/ui/kbd';
+import { cn } from '@renderer/lib/utils';
+import { useUiStore, type View } from '@renderer/stores/ui-store';
+
+import { Logo } from './Logo';
+
+export function Sidebar() {
+  return (
+    <aside
+      data-testid="sidebar"
+      className="flex w-sidebar shrink-0 flex-col border-r border-sidebar-border bg-sidebar"
+    >
+      {/* Title bar strip: draggable, leaves room for the traffic lights. */}
+      <div className="app-drag flex h-titlebar shrink-0 items-center pl-traffic-lights">
+        <Logo />
+      </div>
+
+      <nav aria-label="Views" className="shrink-0 px-2 pt-1 pb-3">
+        <NavItem view="workspace" testId="nav-workspace" icon={<SquareTerminal />}>
+          Workspace
+        </NavItem>
+      </nav>
+
+      <SessionList />
+
+      <div className="shrink-0 border-t border-sidebar-border px-2 py-2">
+        <NavItem
+          view="settings"
+          testId="nav-settings"
+          icon={<Settings />}
+          trailing={<Kbd>⌘,</Kbd>}
+        >
+          Settings
+        </NavItem>
+      </div>
+    </aside>
+  );
+}
+
+interface NavItemProps {
+  view: View;
+  testId: string;
+  icon: ReactNode;
+  trailing?: ReactNode;
+  children: ReactNode;
+}
+
+function NavItem({ view, testId, icon, trailing, children }: NavItemProps) {
+  const active = useUiStore((s) => s.view === view);
+  const navigate = useUiStore((s) => s.navigate);
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      data-active={active ? 'true' : 'false'}
+      aria-current={active ? 'page' : undefined}
+      onClick={() => navigate(view)}
+      className={cn(
+        'app-no-drag flex h-7 w-full items-center gap-2.5 rounded-md px-2.5 text-base outline-none transition-colors',
+        'focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-[15px] [&_svg]:shrink-0',
+        active
+          ? 'bg-surface-3 text-foreground [&_svg]:text-primary'
+          : 'text-muted-foreground hover:bg-surface-3/70 hover:text-foreground',
+      )}
+    >
+      {icon}
+      <span className="flex-1 text-left">{children}</span>
+      {trailing}
+    </button>
+  );
+}

@@ -1,23 +1,13 @@
 import { create } from 'zustand';
-import type {
-  IpcResult,
-  SystemInfo,
-  TerminalExitedEvent,
-  TmuxSessionInfo,
-  Unsubscribe,
-} from '@termhub/shared';
+import type { TerminalExitedEvent, TmuxSessionInfo, Unsubscribe } from '@termhub/shared';
 
-import { getTermHubApi, PRELOAD_MISSING_MESSAGE } from '@renderer/lib/termhub-api';
+import { fromThrown, preloadMissing, toAppError, type AppError } from '@renderer/lib/app-error';
+import { getTermHubApi } from '@renderer/lib/termhub-api';
 import { discardTerminalData, startTerminalDataBus } from '@renderer/lib/terminal-data-bus';
 
-export type TerminalStatus = 'idle' | 'attaching' | 'attached' | 'detached' | 'exited' | 'error';
+export type { AppError } from '@renderer/lib/app-error';
 
-/** An error surfaced to the user. `context` says which action produced it. */
-export interface AppError {
-  context: 'system' | 'sessions' | 'create' | 'attach' | 'detach' | 'terminal';
-  code: string;
-  message: string;
-}
+export type TerminalStatus = 'idle' | 'attaching' | 'attached' | 'detached' | 'exited' | 'error';
 
 export interface CurrentClient {
   clientId: string;
@@ -30,10 +20,10 @@ export interface TerminalSize {
 }
 
 interface TerminalState {
-  systemInfo: SystemInfo | null;
-  systemInfoError: AppError | null;
   sessions: TmuxSessionInfo[];
   sessionsLoading: boolean;
+  /** True once the session list has been fetched successfully at least once. */
+  sessionsLoaded: boolean;
   /** The visual client currently attached, if any. */
   currentClient: CurrentClient | null;
   /** Session of the most recent client, used by "Re-attach". */
@@ -47,8 +37,8 @@ interface TerminalState {
   /** Last size measured by TerminalView; used for create/attach requests. */
   terminalSize: TerminalSize;
 
+  /** Subscribes to terminal events and loads the session list. */
   init: () => Unsubscribe;
-  loadSystemInfo: () => Promise<void>;
   refreshSessions: () => Promise<void>;
   createSessionAndAttach: () => Promise<void>;
   attach: (sessionName: string) => Promise<void>;
@@ -63,28 +53,18 @@ const DEFAULT_SIZE: TerminalSize = { cols: 80, rows: 24 };
 /** Clients we are detaching on purpose: their exit must not be shown as a crash. */
 const intentionalDetaches = new Set<string>();
 
-function preloadMissing(context: AppError['context']): AppError {
-  return { context, code: 'PRELOAD_MISSING', message: PRELOAD_MISSING_MESSAGE };
-}
-
-function toAppError<T>(
-  context: AppError['context'],
-  result: Extract<IpcResult<T>, { ok: false }>,
-): AppError {
-  return { context, code: result.error.code, message: result.error.message };
-}
-
-/** Normalizes a rejected promise (IPC transport failure) into an AppError. */
-function fromThrown(context: AppError['context'], cause: unknown): AppError {
-  const message = cause instanceof Error ? cause.message : String(cause);
-  return { context, code: 'IPC_FAILURE', message };
-}
+/**
+ * Clients whose first output has not arrived yet. tmux registers a client
+ * only once it is really attached (after `attach()` resolved), and it draws
+ * the screen right after: the first output is the earliest point where the
+ * session list reports accurate client counts.
+ */
+const awaitingFirstOutput = new Set<string>();
 
 export const useTerminalStore = create<TerminalState>()((set, get) => ({
-  systemInfo: null,
-  systemInfoError: null,
   sessions: [],
   sessionsLoading: false,
+  sessionsLoaded: false,
   currentClient: null,
   lastSessionName: null,
   status: 'idle',
@@ -96,12 +76,15 @@ export const useTerminalStore = create<TerminalState>()((set, get) => ({
   init: () => {
     const api = getTermHubApi();
     if (!api) {
-      set({ systemInfoError: preloadMissing('system'), lastError: preloadMissing('system') });
+      set({ lastError: preloadMissing('system') });
       return () => {};
     }
 
     const unsubscribers: Unsubscribe[] = [
       startTerminalDataBus(api),
+      api.terminal.onData(({ clientId }) => {
+        if (awaitingFirstOutput.delete(clientId)) void get().refreshSessions();
+      }),
       api.terminal.onAttached(({ clientId, sessionName }) => {
         // `attach()` already applied the state; this only confirms it.
         if (get().currentClient?.clientId === clientId) {
@@ -110,6 +93,7 @@ export const useTerminalStore = create<TerminalState>()((set, get) => ({
       }),
       api.terminal.onDetached(({ clientId, sessionName }) => {
         discardTerminalData(clientId);
+        awaitingFirstOutput.delete(clientId);
         if (get().currentClient?.clientId === clientId) {
           set({ currentClient: null, status: 'detached', lastSessionName: sessionName });
           void get().refreshSessions();
@@ -117,6 +101,7 @@ export const useTerminalStore = create<TerminalState>()((set, get) => ({
       }),
       api.terminal.onExited((event) => {
         discardTerminalData(event.clientId);
+        awaitingFirstOutput.delete(event.clientId);
         if (intentionalDetaches.delete(event.clientId)) return;
         if (get().currentClient?.clientId === event.clientId) {
           set({
@@ -136,30 +121,11 @@ export const useTerminalStore = create<TerminalState>()((set, get) => ({
       }),
     ];
 
-    void get().loadSystemInfo();
     void get().refreshSessions();
 
     return () => {
       for (const unsubscribe of unsubscribers) unsubscribe();
     };
-  },
-
-  loadSystemInfo: async () => {
-    const api = getTermHubApi();
-    if (!api) {
-      set({ systemInfoError: preloadMissing('system') });
-      return;
-    }
-    try {
-      const result = await api.system.getInfo();
-      if (result.ok) {
-        set({ systemInfo: result.data, systemInfoError: null });
-      } else {
-        set({ systemInfo: null, systemInfoError: toAppError('system', result) });
-      }
-    } catch (cause) {
-      set({ systemInfo: null, systemInfoError: fromThrown('system', cause) });
-    }
   },
 
   refreshSessions: async () => {
@@ -173,7 +139,7 @@ export const useTerminalStore = create<TerminalState>()((set, get) => ({
       const result = await api.terminal.listSessions();
       if (result.ok) {
         const sessions = [...result.data].sort((a, b) => a.createdAt - b.createdAt);
-        set({ sessions });
+        set({ sessions, sessionsLoaded: true });
       } else {
         set({ lastError: toAppError('sessions', result) });
       }
@@ -228,6 +194,7 @@ export const useTerminalStore = create<TerminalState>()((set, get) => ({
     try {
       const result = await api.terminal.attach({ sessionName, ...get().terminalSize });
       if (result.ok) {
+        awaitingFirstOutput.add(result.data.clientId);
         set({
           currentClient: { clientId: result.data.clientId, sessionName: result.data.sessionName },
           lastSessionName: result.data.sessionName,

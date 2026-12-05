@@ -57,7 +57,6 @@ interface ClientEntry {
 export interface TerminalServiceOptions {
   /** Builds the engine; may throw TmuxNotFoundError. Retried until it succeeds. */
   createEngine: () => TerminalEngine | Promise<TerminalEngine>;
-  socketName: string;
   batcher?: DataBatcherOptions;
 }
 
@@ -76,27 +75,18 @@ export class TerminalService {
   // Queries
   // -------------------------------------------------------------------------
 
-  async getSystemInfo(): Promise<SystemInfo> {
-    const base = {
-      platform: process.platform,
-      arch: process.arch,
-      versions: {
-        electron: process.versions.electron ?? 'unknown',
-        node: process.versions.node,
-        chrome: process.versions.chrome ?? 'unknown',
-      },
-      socketName: this.options.socketName,
-    };
+  /** tmux availability on the managed socket (never throws). */
+  async getTmuxStatus(): Promise<SystemInfo['tmux']> {
     try {
       const engine = await this.getEngine();
       const info = await engine.getTmuxInfo();
-      return { ...base, tmux: { available: true, path: info.path, version: info.version } };
+      return { available: true, path: info.path, version: info.version };
     } catch (err) {
       if (isTmuxNotFound(err)) {
-        return { ...base, tmux: { available: false, reason: err.message || 'tmux was not found' } };
+        return { available: false, reason: err.message || 'tmux was not found' };
       }
       log.warn('tmux info failed', { error: describeError(err) });
-      return { ...base, tmux: { available: false, reason: 'tmux could not be queried' } };
+      return { available: false, reason: 'tmux could not be queried' };
     }
   }
 

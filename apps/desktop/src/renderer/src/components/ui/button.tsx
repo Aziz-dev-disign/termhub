@@ -6,24 +6,22 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@renderer/lib/utils';
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-xs font-medium transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/40",
+  "app-no-drag inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-sm font-medium transition-colors outline-none select-none disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5 focus-visible:ring-2 focus-visible:ring-ring/60",
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90',
-        destructive: 'bg-destructive/90 text-white shadow-xs hover:bg-destructive',
+        default: 'bg-primary text-primary-foreground hover:bg-primary-hover',
+        destructive: 'bg-destructive/90 text-white hover:bg-destructive',
         outline:
-          'border border-input bg-input/30 shadow-xs hover:bg-input/60 hover:text-accent-foreground',
-        secondary: 'bg-secondary text-secondary-foreground shadow-xs hover:bg-accent',
+          'border border-border-strong bg-transparent text-foreground hover:bg-accent hover:border-border-strong',
+        secondary: 'bg-surface-2 text-secondary-foreground hover:bg-surface-3',
         ghost: 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
-        default: 'h-8 px-3 has-[>svg]:px-2.5',
-        sm: 'h-7 gap-1 px-2.5 has-[>svg]:px-2',
-        lg: 'h-9 px-5 has-[>svg]:px-4',
-        icon: 'size-7',
-        'icon-sm': 'size-6',
+        default: 'h-7 px-3 has-[>svg]:px-2.5',
+        sm: 'h-6 gap-1 rounded-sm px-2 text-xs has-[>svg]:px-1.5',
+        lg: 'h-8 px-4 has-[>svg]:px-3.5',
       },
     },
     defaultVariants: {
@@ -33,13 +31,9 @@ const buttonVariants = cva(
   },
 );
 
-function Button({
-  className,
-  variant,
-  size,
-  type = 'button',
-  ...props
-}: ComponentProps<'button'> & VariantProps<typeof buttonVariants>) {
+export type ButtonProps = ComponentProps<'button'> & VariantProps<typeof buttonVariants>;
+
+function Button({ className, variant, size, type = 'button', ...props }: ButtonProps) {
   return (
     <button
       data-slot="button"
