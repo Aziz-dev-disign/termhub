@@ -3,7 +3,14 @@ import type { IpcResult } from '@termhub/shared';
 import { PRELOAD_MISSING_MESSAGE } from '@renderer/lib/termhub-api';
 
 /** Which user action (or background load) produced an error. */
-export type ErrorContext = 'system' | 'sessions' | 'create' | 'attach' | 'detach' | 'terminal';
+export type ErrorContext =
+  | 'system'
+  | 'sessions'
+  | 'create'
+  | 'attach'
+  | 'detach'
+  | 'terminal'
+  | 'projects';
 
 /** An error surfaced to the user. */
 export interface AppError {

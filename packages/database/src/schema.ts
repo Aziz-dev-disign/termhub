@@ -33,6 +33,8 @@ export const projects = sqliteTable('projects', {
   path: text('path').notNull().unique(),
   color: text('color'),
   icon: text('icon'),
+  /** Added in 0001_project_favorites (plain ADD COLUMN, no table rebuild). */
+  isFavorite: integer('is_favorite', { mode: 'boolean' }).notNull().default(false),
   createdAt: integer('created_at', { mode: 'number' }).notNull(),
   updatedAt: integer('updated_at', { mode: 'number' }).notNull(),
   sortOrder: integer('sort_order', { mode: 'number' }).notNull().default(0),

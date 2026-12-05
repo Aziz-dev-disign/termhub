@@ -1,6 +1,6 @@
 # TermHub — Security rules
 
-Status: Phase 1. This document describes what **is implemented** today.
+Status: Phase 2. This document describes what **is implemented** today.
 Items marked **(future)** are rules that later phases must follow; they are
 not implemented yet.
 
@@ -75,8 +75,9 @@ The production renderer is served from `app://termhub/` instead of `file://`
 
 ## 6. Preload surface (`preload/index.ts`)
 
-`window.termhub` exposes only typed functions: `system.getInfo` and the
-`terminal.*` methods/subscriptions of the shared `TermHubApi`. `ipcRenderer`,
+`window.termhub` exposes only typed functions: `system.getInfo`, the
+`projects.*` and `workspace.*` request functions, and the `terminal.*`
+methods/subscriptions of the shared `TermHubApi`. `ipcRenderer`,
 `IpcRendererEvent`, Node or Electron objects are never exposed; subscriptions
 return an unsubscribe function. Channel names are redeclared locally and
 type-checked against the shared contract (`satisfies`).
@@ -151,10 +152,49 @@ type-checked against the shared contract (`satisfies`).
 - Any destructive action (stop a process, delete metadata, remove a project)
   requires an explicit user confirmation. No project files are ever deleted
   automatically. No process is stopped implicitly.
-- Phase 1 exposes no destructive IPC channel. **(future)** Each destructive
-  channel must document its confirmation flow and be covered by tests.
+- `projects:delete` (`services/project-service.ts`) removes **metadata only**:
+  it never deletes, moves or writes anything on disk and never kills a tmux
+  session or process. Rules, checked inside one SQLite transaction:
+  1. unknown project → `PROJECT_NOT_FOUND`;
+  2. live sessions (`running` / `detached`) → `PROJECT_HAS_LIVE_SESSIONS`,
+     **always** refused (even with confirmation): the user must stop them first;
+  3. other session metadata and `confirmDeleteSessionMetadata !== true` →
+     `PROJECT_HAS_SESSIONS` (message includes the count);
+  4. otherwise `sessions.deleteByProject` then `projects.delete` in the same
+     transaction (rolled back together on failure). The workspace selection
+     is cleared by the FK (`ON DELETE SET NULL`).
+  A unit test asserts that the folder and its files still exist afterwards.
+- **(future)** Each new destructive channel must document its confirmation
+  flow and be covered by tests.
 
-## 14. Future hardening (not implemented)
+## 14. File system access (projects)
+
+- **Folder picker**: `projects:pick-directory` opens the native macOS
+  `dialog.showOpenDialog` (`openDirectory`, `createDirectory`) as a sheet of
+  the sender's own `BrowserWindow`. The renderer never gets file system
+  access; it only receives the path the user picked, which is untrusted and
+  re-validated by `projects:create` / `projects:relocate`.
+- **Path validation** (`services/project-paths.ts`), for every create and
+  relocate: the path must be absolute (also enforced by Zod), is canonicalized
+  with `fs.promises.realpath` (symlinks resolved, on-disk letter case on
+  case-insensitive APFS), must exist, be a directory, and be readable and
+  traversable (`R_OK | X_OK`). The root folder `/` is refused (also through a
+  symlink). Failures → `PROJECT_PATH_INVALID` with a fixed, user-safe reason
+  (the path is not echoed). The canonical path is stored, so one physical
+  folder maps to at most one project (`PROJECT_PATH_EXISTS`, including the
+  `UNIQUE(path)` race).
+- **Availability** (`projects:list`): each folder is checked with `stat` +
+  `access` (read-only), in parallel, each bounded by 1.5 s so that a slow or
+  unmounted network volume cannot block the list → `available` | `missing` |
+  `inaccessible`. Checks never modify or remove anything; an unavailable
+  project stays registered until the user relocates or removes it.
+- Main only reads file system metadata for projects: it never lists, reads or
+  writes the contents of project folders.
+- **Database unavailable**: every `projects:*` / `workspace:*` channel returns
+  `DATABASE_UNAVAILABLE` (user-safe message) when the store is not open;
+  terminal channels are unaffected.
+
+## 15. Future hardening (not implemented)
 
 - **(future)** Electron fuses (`runAsNode` off, `EnableNodeCliInspectArguments`
   off, ASAR integrity) and code signing / notarization (packaging phase).

@@ -19,6 +19,15 @@ const InvokeChannel = {
   TerminalListSessions: 'terminal:list-sessions',
   TerminalAttach: 'terminal:attach',
   TerminalDetach: 'terminal:detach',
+  ProjectsList: 'projects:list',
+  ProjectsPickDirectory: 'projects:pick-directory',
+  ProjectsCreate: 'projects:create',
+  ProjectsUpdate: 'projects:update',
+  ProjectsRelocate: 'projects:relocate',
+  ProjectsDelete: 'projects:delete',
+  ProjectsListSessions: 'projects:list-sessions',
+  WorkspaceGet: 'workspace:get',
+  WorkspaceSelectProject: 'workspace:select-project',
 } as const satisfies typeof InvokeChannelMap;
 
 const SendChannel = {
@@ -48,6 +57,19 @@ function subscribe<T>(channel: EventChannelName, listener: (payload: T) => void)
 const api: TermHubApi = {
   system: {
     getInfo: () => ipcRenderer.invoke(InvokeChannel.SystemGetInfo),
+  },
+  projects: {
+    list: () => ipcRenderer.invoke(InvokeChannel.ProjectsList),
+    pickDirectory: () => ipcRenderer.invoke(InvokeChannel.ProjectsPickDirectory),
+    create: (req) => ipcRenderer.invoke(InvokeChannel.ProjectsCreate, req),
+    update: (req) => ipcRenderer.invoke(InvokeChannel.ProjectsUpdate, req),
+    relocate: (req) => ipcRenderer.invoke(InvokeChannel.ProjectsRelocate, req),
+    delete: (req) => ipcRenderer.invoke(InvokeChannel.ProjectsDelete, req),
+    listSessions: (req) => ipcRenderer.invoke(InvokeChannel.ProjectsListSessions, req),
+  },
+  workspace: {
+    get: () => ipcRenderer.invoke(InvokeChannel.WorkspaceGet),
+    selectProject: (req) => ipcRenderer.invoke(InvokeChannel.WorkspaceSelectProject, req),
   },
   terminal: {
     createSession: (req) => ipcRenderer.invoke(InvokeChannel.TerminalCreateSession, req),

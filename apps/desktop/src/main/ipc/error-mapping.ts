@@ -4,7 +4,17 @@ import {
   SessionNotManagedError,
   TmuxNotFoundError,
 } from '@termhub/terminal-engine';
-import { ClientNotFoundError, InvalidRequestError } from '../services/errors';
+import { ProjectPathConflictError } from '@termhub/database';
+import {
+  ClientNotFoundError,
+  DatabaseUnavailableError,
+  InvalidRequestError,
+  ProjectHasLiveSessionsError,
+  ProjectHasSessionsError,
+  ProjectNotFoundError,
+  ProjectPathExistsError,
+  ProjectPathInvalidError,
+} from '../services/errors';
 
 /**
  * Single source of truth for domain error -> IpcErrorCode mapping. Add new
@@ -12,12 +22,27 @@ import { ClientNotFoundError, InvalidRequestError } from '../services/errors';
  */
 type ErrorClass = abstract new (...args: never[]) => Error;
 
-const MAPPINGS: ReadonlyArray<readonly [ErrorClass, string, IpcErrorCode]> = [
+/** [class, name fallback, code, fixed message (when the error's own message is not user-safe)] */
+const MAPPINGS: ReadonlyArray<readonly [ErrorClass, string, IpcErrorCode, string?]> = [
   [TmuxNotFoundError, 'TmuxNotFoundError', 'TMUX_NOT_FOUND'],
   [SessionNotFoundError, 'SessionNotFoundError', 'SESSION_NOT_FOUND'],
   [SessionNotManagedError, 'SessionNotManagedError', 'SESSION_NOT_MANAGED'],
   [ClientNotFoundError, 'ClientNotFoundError', 'CLIENT_NOT_FOUND'],
   [InvalidRequestError, 'InvalidRequestError', 'VALIDATION_ERROR'],
+  [DatabaseUnavailableError, 'DatabaseUnavailableError', 'DATABASE_UNAVAILABLE'],
+  [ProjectNotFoundError, 'ProjectNotFoundError', 'PROJECT_NOT_FOUND'],
+  [ProjectPathInvalidError, 'ProjectPathInvalidError', 'PROJECT_PATH_INVALID'],
+  [ProjectPathExistsError, 'ProjectPathExistsError', 'PROJECT_PATH_EXISTS'],
+  [ProjectHasSessionsError, 'ProjectHasSessionsError', 'PROJECT_HAS_SESSIONS'],
+  [ProjectHasLiveSessionsError, 'ProjectHasLiveSessionsError', 'PROJECT_HAS_LIVE_SESSIONS'],
+  // Safety net: the ProjectService converts it, but a raw repository error
+  // must still map to the right code (its message may carry SQL details).
+  [
+    ProjectPathConflictError,
+    'ProjectPathConflictError',
+    'PROJECT_PATH_EXISTS',
+    'This folder is already registered as a project.',
+  ],
 ];
 
 /**
@@ -27,9 +52,9 @@ const MAPPINGS: ReadonlyArray<readonly [ErrorClass, string, IpcErrorCode]> = [
  */
 export function toIpcFailure(err: unknown): IpcResult<never> {
   if (err instanceof Error) {
-    for (const [cls, name, code] of MAPPINGS) {
+    for (const [cls, name, code, fixedMessage] of MAPPINGS) {
       // Name fallback guards against duplicated class identities.
-      if (err.name === name || err instanceof cls) return fail(code, err.message);
+      if (err.name === name || err instanceof cls) return fail(code, fixedMessage ?? err.message);
     }
   }
   return fail('INTERNAL_ERROR', 'Internal error');

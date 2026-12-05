@@ -1,4 +1,5 @@
-import { TMUX_SESSION_PREFIX, type TmuxSessionInfo } from '@termhub/shared';
+import type { TmuxSessionInfo } from '@termhub/shared';
+import { TMUX_SESSION_PREFIX } from '@termhub/shared/constants';
 
 import { StatusIndicator } from '@renderer/components/ui/status-indicator';
 import { cn } from '@renderer/lib/utils';

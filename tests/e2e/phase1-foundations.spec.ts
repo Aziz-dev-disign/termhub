@@ -458,7 +458,8 @@ test('renderer isolation still holds with the Phase 1 UI', async () => {
     expect(probe.processType, view).toBe('undefined');
     expect(probe.nodeVersion, view).toBeNull();
     expect(probe.bufferType, view).toBe('undefined');
-    expect(probe.apiKeys, view).toEqual(['system', 'terminal']);
+    // Phase 2 added the `projects` and `workspace` namespaces to the contract.
+    expect(probe.apiKeys, view).toEqual(['projects', 'system', 'terminal', 'workspace']);
     expect(probe.systemKeys, view).toEqual(['getInfo']);
   }
 });

@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Settings, SquareTerminal } from 'lucide-react';
 
+import { ProjectList } from '@renderer/components/projects/ProjectList';
+import { ProjectSearch } from '@renderer/components/projects/ProjectSearch';
 import { SessionList } from '@renderer/components/sessions/SessionList';
 import { Kbd } from '@renderer/components/ui/kbd';
 import { cn } from '@renderer/lib/utils';
@@ -19,11 +21,15 @@ export function Sidebar() {
         <Logo />
       </div>
 
-      <nav aria-label="Views" className="shrink-0 px-2 pt-1 pb-3">
+      <ProjectSearch />
+
+      <nav aria-label="Views" className="shrink-0 px-2 pb-3">
         <NavItem view="workspace" testId="nav-workspace" icon={<SquareTerminal />}>
           Workspace
         </NavItem>
       </nav>
+
+      <ProjectList />
 
       <SessionList />
 

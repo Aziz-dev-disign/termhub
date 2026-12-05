@@ -6,8 +6,12 @@ import { create } from 'zustand';
  * through browser history, and the Workspace must stay mounted while hidden
  * (the xterm instance keeps its screen and scrollback), which is simpler to
  * guarantee with explicit state than with route-based mounting.
+ *
+ * - workspace: the attached tmux terminal (always mounted).
+ * - project:   the selected project (header + its saved sessions).
+ * - settings:  application settings.
  */
-export type View = 'workspace' | 'settings';
+export type View = 'workspace' | 'settings' | 'project';
 
 interface UiState {
   view: View;

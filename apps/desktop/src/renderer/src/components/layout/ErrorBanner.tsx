@@ -11,6 +11,7 @@ const CONTEXT_LABEL: Record<ErrorContext, string> = {
   attach: 'Attaching',
   detach: 'Detaching',
   terminal: 'Terminal',
+  projects: 'Projects',
 };
 
 /**

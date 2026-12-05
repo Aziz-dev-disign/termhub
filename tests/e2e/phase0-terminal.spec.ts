@@ -155,7 +155,8 @@ test('renderer is sandboxed: no Node, minimal window.termhub API', async () => {
   expect(probe.moduleType).toBe('undefined');
   expect(probe.nodeVersion).toBeNull();
   expect(probe.bufferType).toBe('undefined');
-  expect(probe.apiKeys).toEqual(['system', 'terminal']);
+  // Phase 2 added the `projects` and `workspace` namespaces to the contract.
+  expect(probe.apiKeys).toEqual(['projects', 'system', 'terminal', 'workspace']);
   expect(probe.systemKeys).toEqual(['getInfo']);
   expect(probe.terminalKeys).toEqual(
     [
