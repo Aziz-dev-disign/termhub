@@ -213,18 +213,18 @@ Permettre à l'utilisateur d'organiser ses dossiers de développement.
 
 ### Fonctionnalités
 
-- [ ] Créer un projet.
-- [ ] Sélectionner un dossier avec le sélecteur macOS.
-- [ ] Enregistrer le chemin.
-- [ ] Modifier le nom.
-- [ ] Modifier l'icône.
-- [ ] Modifier la couleur.
-- [ ] Supprimer un projet.
-- [ ] Ajouter aux favoris.
-- [ ] Afficher les projets dans la sidebar.
-- [ ] Rechercher un projet.
-- [ ] Afficher les sessions associées.
-- [ ] Gérer les dossiers devenus indisponibles.
+- [x] Créer un projet.
+- [x] Sélectionner un dossier avec le sélecteur macOS.
+- [x] Enregistrer le chemin.
+- [x] Modifier le nom.
+- [x] Modifier l'icône.
+- [x] Modifier la couleur.
+- [x] Supprimer un projet.
+- [x] Ajouter aux favoris.
+- [x] Afficher les projets dans la sidebar.
+- [x] Rechercher un projet.
+- [x] Afficher les sessions associées.
+- [x] Gérer les dossiers devenus indisponibles.
 
 ### Règles métier
 
@@ -247,6 +247,10 @@ Permettre à l'utilisateur d'organiser ses dossiers de développement.
 ### Critères d'acceptation
 
 Un utilisateur peut organiser plusieurs projets et retrouver leurs informations après fermeture et réouverture de l'application.
+
+### Résultat Phase 2 (2026-12-05)
+
+Voir `docs/PHASE2_REPORT.md`.
 
 ---
 
@@ -676,8 +680,8 @@ Maintenir ce tableau à jour :
 | Phase | Description | Statut |
 |---|---|---|
 | 0 | Initialisation et prototype terminal | Terminé |
-| 1 | Fondations | En validation |
-| 2 | Project Manager | À faire |
+| 1 | Fondations | Terminé |
+| 2 | Project Manager | En validation |
 | 3 | Terminal Engine | À faire |
 | 4 | Session Manager | À faire |
 | 5 | Agent Manager | À faire |

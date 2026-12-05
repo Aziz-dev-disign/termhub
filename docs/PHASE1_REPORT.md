@@ -1,6 +1,6 @@
 # Phase 1 — Fondations de l'application
 
-**Date :** 2026-12-05 · **Statut :** En validation (en attente de validation utilisateur)
+**Date :** 2026-12-05 · **Statut :** Terminé (validé par l'utilisateur, décisions de schéma confirmées)
 
 ## Livré
 

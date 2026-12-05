@@ -2,8 +2,10 @@ import type { AppConfig } from '../config';
 import type { createLogger } from '../logger';
 import type { SenderValidator } from '../security/sender';
 import type { DatabaseService } from './database-service';
+import type { ProjectService } from './project-service';
 import type { SystemInfoService } from './system-info-service';
 import type { TerminalService } from './terminal-service';
+import type { WorkspaceService } from './workspace-service';
 
 /**
  * Typed container of the application services, built once by the startup
@@ -17,4 +19,6 @@ export interface AppContext {
   readonly database: DatabaseService;
   readonly terminal: TerminalService;
   readonly systemInfo: SystemInfoService;
+  readonly projects: ProjectService;
+  readonly workspace: WorkspaceService;
 }

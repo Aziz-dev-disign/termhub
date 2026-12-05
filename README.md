@@ -6,7 +6,7 @@ Elle organise des **projets** (dossiers réels) et des **sessions de terminal pe
 
 TermHub n'est ni un chatbot ni un IDE : son rôle est de piloter des environnements de travail en terminal.
 
-> **État d'avancement :** Phase 0 terminée, Phase 1 (fondations) en validation. L'application permet aujourd'hui de créer des sessions tmux, de s'y attacher dans un terminal xterm.js, de s'en détacher et de s'y rattacher, y compris après une fermeture complète de l'application. Elle dispose de son interface de base (sidebar, barre d'état, paramètres) et de sa base SQLite locale. La gestion des projets, des sessions enregistrées et des agents arrive dans les phases suivantes — voir [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md).
+> **État d'avancement :** Phases 0 et 1 terminées, Phase 2 (gestion des projets) en validation. L'application permet de créer des sessions tmux persistantes, de s'y attacher dans un terminal xterm.js, de s'en détacher et de s'y rattacher, y compris après une fermeture complète de l'application. Elle permet aussi d'organiser ses projets (dossiers réels) : création via le sélecteur macOS, nom, couleur, icône, favoris, recherche, détection des dossiers devenus indisponibles et suppression sans jamais toucher au dossier sur disque. Les sessions liées aux projets et les agents arrivent dans les phases suivantes — voir [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md).
 
 ## Prérequis
 
@@ -52,6 +52,14 @@ Détails des tests et de leur isolation : [`tests/README.md`](tests/README.md).
 
 L'option Electron `--user-data-dir=<dossier>` permet d'isoler les données de l'application (base SQLite, verrou d'instance unique).
 
+## Raccourcis clavier
+
+| Raccourci | Action |
+|---|---|
+| Cmd + Shift + N | Nouveau projet |
+| Cmd + , | Paramètres |
+| Échap | Fermer les paramètres / effacer la recherche |
+
 ## Architecture
 
 Monorepo npm workspaces :
@@ -64,7 +72,8 @@ termhub/
 │       ├── preload/              API minimale exposée en window.termhub
 │       └── renderer/             React, Tailwind, shadcn/ui, Zustand, xterm.js
 ├── packages/
-│   ├── shared/                   Contrats IPC partagés (canaux, schémas Zod, types)
+│   ├── shared/                   Contrats IPC partagés (canaux, schémas Zod, types ;
+│   │                             constantes sans Zod dans @termhub/shared/constants)
 │   ├── database/                 SQLite + Drizzle : schéma, migrations, repositories
 │   └── terminal-engine/          Moteur tmux + node-pty (sans dépendance Electron)
 ├── tests/                        Tests end-to-end Playwright
@@ -108,6 +117,6 @@ Détail des règles : [`docs/SECURITY.md`](docs/SECURITY.md).
 
 - [`CAHIER_DES_CHARGES.md`](CAHIER_DES_CHARGES.md) : spécification fonctionnelle et technique.
 - [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) : phases, tâches et critères d'acceptation.
-- [`docs/PHASE0_REPORT.md`](docs/PHASE0_REPORT.md) et [`docs/PHASE1_REPORT.md`](docs/PHASE1_REPORT.md) : décisions, résultats et limites par phase.
+- [`docs/PHASE0_REPORT.md`](docs/PHASE0_REPORT.md), [`docs/PHASE1_REPORT.md`](docs/PHASE1_REPORT.md), [`docs/PHASE2_REPORT.md`](docs/PHASE2_REPORT.md) : décisions, résultats et limites par phase.
 - [`docs/SECURITY.md`](docs/SECURITY.md) : règles de sécurité.
 - [`tests/README.md`](tests/README.md) : stratégie de tests.

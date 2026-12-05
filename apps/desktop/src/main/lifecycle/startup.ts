@@ -11,8 +11,10 @@ import { denyAllPermissions } from '../security/hardening';
 import { SenderValidator } from '../security/sender';
 import type { AppContext } from '../services/app-context';
 import { DATABASE_FILE_NAME, DatabaseService } from '../services/database-service';
+import { ProjectService } from '../services/project-service';
 import { SystemInfoService } from '../services/system-info-service';
 import { TerminalService } from '../services/terminal-service';
+import { WorkspaceService } from '../services/workspace-service';
 import { createMainWindow } from '../window';
 import { installProcessErrorHandlers } from './process-errors';
 import { DETACH_TIMEOUT_MS, installQuitHandlers } from './shutdown';
@@ -34,7 +36,7 @@ const DATABASE_CLOSE_TIMEOUT_MS = 1000;
  *   --- app ready ---
  *   5. security after `ready`: CSP headers, permission lockdown, app:// handler
  *   6. database: open + migrate (failure => degraded status, app continues)
- *   7. services: terminal, system info -> AppContext
+ *   7. services: terminal, system info, projects, workspace -> AppContext
  *   8. IPC handlers
  *   9. main window
  *
@@ -135,6 +137,9 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     database,
     terminal,
     systemInfo,
+    // Both return DATABASE_UNAVAILABLE while the store is not open.
+    projects: new ProjectService({ database }),
+    workspace: new WorkspaceService({ database }),
   };
 }
 

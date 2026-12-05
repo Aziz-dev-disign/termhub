@@ -9,3 +9,79 @@ export class ClientNotFoundError extends Error {
     super(`Unknown terminal client: ${clientId}`);
   }
 }
+
+// ---------------------------------------------------------------------------
+// Phase 2 — projects & workspace. Messages are shown to the user as-is: they
+// must stay user-safe (no SQL, no stack, no internal path other than the
+// user's own project folder).
+// ---------------------------------------------------------------------------
+
+export const DATABASE_UNAVAILABLE_MESSAGE =
+  'The TermHub database is unavailable: projects cannot be loaded or changed. Terminal features remain available.';
+
+/** The metadata store is not open (open/migration failure, or app shutting down). */
+export class DatabaseUnavailableError extends Error {
+  override readonly name = 'DatabaseUnavailableError';
+  constructor() {
+    super(DATABASE_UNAVAILABLE_MESSAGE);
+  }
+}
+
+export class ProjectNotFoundError extends Error {
+  override readonly name = 'ProjectNotFoundError';
+  constructor() {
+    super('This project no longer exists.');
+  }
+}
+
+export type ProjectPathInvalidReason = 'not-absolute' | 'not-found' | 'not-directory' | 'permission-denied' | 'root';
+
+const PATH_INVALID_MESSAGES: Record<ProjectPathInvalidReason, string> = {
+  'not-absolute': 'The folder path must be absolute.',
+  'not-found': 'The folder does not exist.',
+  'not-directory': 'The selected path is not a folder.',
+  'permission-denied': 'TermHub does not have permission to read this folder.',
+  root: 'The root folder (/) cannot be used as a project.',
+};
+
+export class ProjectPathInvalidError extends Error {
+  override readonly name = 'ProjectPathInvalidError';
+  constructor(readonly reason: ProjectPathInvalidReason) {
+    super(PATH_INVALID_MESSAGES[reason]);
+  }
+}
+
+export class ProjectPathExistsError extends Error {
+  override readonly name = 'ProjectPathExistsError';
+  constructor(existingProjectName?: string) {
+    super(
+      existingProjectName === undefined
+        ? 'This folder is already registered as a project.'
+        : `This folder is already registered as the project "${existingProjectName}".`,
+    );
+  }
+}
+
+export class ProjectHasLiveSessionsError extends Error {
+  override readonly name = 'ProjectHasLiveSessionsError';
+  constructor(readonly liveSessionCount: number) {
+    super(
+      `This project still has ${plural(liveSessionCount, 'active session')}. Stop ${
+        liveSessionCount === 1 ? 'it' : 'them'
+      } before removing the project.`,
+    );
+  }
+}
+
+export class ProjectHasSessionsError extends Error {
+  override readonly name = 'ProjectHasSessionsError';
+  constructor(readonly sessionCount: number) {
+    super(
+      `This project has ${plural(sessionCount, 'saved session')}. Confirm to remove the project and its session history from TermHub (the folder on disk is not deleted).`,
+    );
+  }
+}
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}

@@ -3,7 +3,9 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { createProjectsRepository } from './projects';
 import { createPreferencesRepository, createWorkspaceStateRepository, type Db } from './repositories';
+import { createSessionsReadRepository } from './sessions';
 import * as schema from './schema';
 import {
   DatabaseMigrationError,
@@ -156,6 +158,8 @@ function createHandle(sqlite: Database.Database, db: Db, filePath: string, journ
     },
     preferences: createPreferencesRepository(getDb),
     workspaceState: createWorkspaceStateRepository(getDb),
+    projects: createProjectsRepository(getDb),
+    sessions: createSessionsReadRepository(getDb),
     transaction<T>(fn: () => T): T {
       getDb();
       return sqlite.transaction(fn)();

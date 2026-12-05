@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import type { IpcResult } from './result';
+import { PROJECT_COLORS, PROJECT_ICONS, type ProjectColor, type ProjectIcon } from './constants';
+
+export { PROJECT_COLORS, PROJECT_ICONS, TMUX_SESSION_PREFIX, TMUX_SOCKET_NAME } from './constants';
+export type { ProjectColor, ProjectIcon } from './constants';
 
 /**
  * Phase 0 IPC contract (prototype terminal).
@@ -23,6 +27,16 @@ export const InvokeChannel = {
   TerminalListSessions: 'terminal:list-sessions',
   TerminalAttach: 'terminal:attach',
   TerminalDetach: 'terminal:detach',
+  // Phase 2 — projects & workspace
+  ProjectsList: 'projects:list',
+  ProjectsPickDirectory: 'projects:pick-directory',
+  ProjectsCreate: 'projects:create',
+  ProjectsUpdate: 'projects:update',
+  ProjectsRelocate: 'projects:relocate',
+  ProjectsDelete: 'projects:delete',
+  ProjectsListSessions: 'projects:list-sessions',
+  WorkspaceGet: 'workspace:get',
+  WorkspaceSelectProject: 'workspace:select-project',
 } as const;
 
 /** Renderer -> Main, fire-and-forget (ipcRenderer.send / ipcMain.on). */
@@ -49,8 +63,6 @@ export type EventChannelName = (typeof EventChannel)[keyof typeof EventChannel];
 // ---------------------------------------------------------------------------
 
 /** Managed tmux session names: `termhub_` + [A-Za-z0-9_-]{1,64}. */
-export const TMUX_SESSION_PREFIX = 'termhub_';
-export const TMUX_SOCKET_NAME = 'termhub';
 
 export const TmuxSessionNameSchema = z
   .string()
@@ -87,6 +99,61 @@ export const WriteRequestSchema = z.object({
 });
 
 export const ResizeRequestSchema = TerminalSizeSchema.extend({ clientId: ClientIdSchema });
+
+// ---------------------------------------------------------------------------
+// Phase 2 — projects
+// ---------------------------------------------------------------------------
+
+
+
+export const ProjectIdSchema = z.uuid();
+export const ProjectNameSchema = z.string().trim().min(1).max(100);
+export const ProjectColorSchema = z.enum(PROJECT_COLORS);
+export const ProjectIconSchema = z.enum(PROJECT_ICONS);
+/** Absolute path as typed/picked; Main canonicalizes and validates it on disk. */
+export const ProjectPathSchema = z.string().startsWith('/').max(4096);
+
+export const CreateProjectRequestSchema = z.object({
+  path: ProjectPathSchema,
+  /** Defaults to the folder name. */
+  name: ProjectNameSchema.optional(),
+  color: ProjectColorSchema.optional(),
+  icon: ProjectIconSchema.optional(),
+});
+
+export const UpdateProjectRequestSchema = z
+  .object({
+    id: ProjectIdSchema,
+    name: ProjectNameSchema.optional(),
+    color: ProjectColorSchema.nullable().optional(),
+    icon: ProjectIconSchema.nullable().optional(),
+    isFavorite: z.boolean().optional(),
+  })
+  .refine((r) => r.name !== undefined || r.color !== undefined || r.icon !== undefined || r.isFavorite !== undefined, {
+    message: 'Nothing to update',
+  });
+
+export const RelocateProjectRequestSchema = z.object({ id: ProjectIdSchema, path: ProjectPathSchema });
+
+export const DeleteProjectRequestSchema = z.object({
+  id: ProjectIdSchema,
+  /**
+   * Required when the project still has session metadata. Deletion is ALWAYS
+   * refused while live sessions (running/detached) exist, even with confirm.
+   * Never deletes the folder on disk and never kills tmux.
+   */
+  confirmDeleteSessionMetadata: z.boolean().optional(),
+});
+
+export const ProjectIdRequestSchema = z.object({ projectId: ProjectIdSchema });
+export const SelectProjectRequestSchema = z.object({ projectId: ProjectIdSchema.nullable() });
+
+export type CreateProjectRequest = z.infer<typeof CreateProjectRequestSchema>;
+export type UpdateProjectRequest = z.infer<typeof UpdateProjectRequestSchema>;
+export type RelocateProjectRequest = z.infer<typeof RelocateProjectRequestSchema>;
+export type DeleteProjectRequest = z.infer<typeof DeleteProjectRequestSchema>;
+export type ProjectIdRequest = z.infer<typeof ProjectIdRequestSchema>;
+export type SelectProjectRequest = z.infer<typeof SelectProjectRequestSchema>;
 
 export type CreateSessionRequest = z.infer<typeof CreateSessionRequestSchema>;
 export type AttachRequest = z.infer<typeof AttachRequestSchema>;
@@ -144,6 +211,58 @@ export interface AttachResult {
   sessionName: string;
 }
 
+/**
+ * On-disk state of a project folder, checked by Main at list time.
+ * - available: exists, is a directory, readable and traversable.
+ * - missing: path does not exist (moved/deleted/unmounted volume).
+ * - inaccessible: exists but is not a directory or permission is denied.
+ */
+export type ProjectAvailability = 'available' | 'missing' | 'inaccessible';
+
+export interface Project {
+  id: string;
+  name: string;
+  path: string;
+  color: ProjectColor | null;
+  icon: ProjectIcon | null;
+  isFavorite: boolean;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+  availability: ProjectAvailability;
+  sessionCount: number;
+  liveSessionCount: number;
+}
+
+export type SessionStatus = 'running' | 'detached' | 'process_exited' | 'recovery_required' | 'error';
+export type AgentType = 'claude-code' | 'codex' | 'shell';
+
+/** Session metadata stored by TermHub (created from Phase 4 on). */
+export interface ProjectSession {
+  id: string;
+  projectId: string;
+  name: string;
+  agentType: AgentType;
+  workingDirectory: string;
+  tmuxSessionName: string;
+  status: SessionStatus;
+  createdAt: number;
+  updatedAt: number;
+  lastActiveAt: number | null;
+}
+
+export type PickDirectoryResult = { canceled: true } | { canceled: false; path: string };
+
+export interface DeleteProjectResult {
+  deletedProjectId: string;
+  /** Number of session metadata rows removed (tmux untouched). */
+  deletedSessionMetadata: number;
+}
+
+export interface WorkspaceSnapshot {
+  selectedProjectId: string | null;
+}
+
 // ---------------------------------------------------------------------------
 // Event payloads (Main -> Renderer)
 // ---------------------------------------------------------------------------
@@ -180,6 +299,20 @@ export type Unsubscribe = () => void;
 export interface TermHubApi {
   system: {
     getInfo(): Promise<IpcResult<SystemInfo>>;
+  };
+  projects: {
+    list(): Promise<IpcResult<Project[]>>;
+    /** Opens the native macOS folder picker (attached to the calling window). */
+    pickDirectory(): Promise<IpcResult<PickDirectoryResult>>;
+    create(req: CreateProjectRequest): Promise<IpcResult<Project>>;
+    update(req: UpdateProjectRequest): Promise<IpcResult<Project>>;
+    relocate(req: RelocateProjectRequest): Promise<IpcResult<Project>>;
+    delete(req: DeleteProjectRequest): Promise<IpcResult<DeleteProjectResult>>;
+    listSessions(req: ProjectIdRequest): Promise<IpcResult<ProjectSession[]>>;
+  };
+  workspace: {
+    get(): Promise<IpcResult<WorkspaceSnapshot>>;
+    selectProject(req: SelectProjectRequest): Promise<IpcResult<WorkspaceSnapshot>>;
   };
   terminal: {
     createSession(req: CreateSessionRequest): Promise<IpcResult<CreateSessionResult>>;

@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { SessionNotFoundError, SessionNotManagedError, TmuxNotFoundError } from '@termhub/terminal-engine';
-import { ClientNotFoundError, InvalidRequestError } from '../services/errors';
+import {
+  ClientNotFoundError,
+  DatabaseUnavailableError,
+  InvalidRequestError,
+  ProjectHasLiveSessionsError,
+  ProjectHasSessionsError,
+  ProjectNotFoundError,
+  ProjectPathExistsError,
+  ProjectPathInvalidError,
+} from '../services/errors';
 import { toIpcFailure, toUserMessage } from './error-mapping';
 
 describe('toIpcFailure', () => {
@@ -10,6 +19,12 @@ describe('toIpcFailure', () => {
     [new SessionNotManagedError('work'), 'SESSION_NOT_MANAGED'],
     [new ClientNotFoundError('id'), 'CLIENT_NOT_FOUND'],
     [new InvalidRequestError('cwd must be an existing directory'), 'VALIDATION_ERROR'],
+    [new DatabaseUnavailableError(), 'DATABASE_UNAVAILABLE'],
+    [new ProjectNotFoundError(), 'PROJECT_NOT_FOUND'],
+    [new ProjectPathInvalidError('root'), 'PROJECT_PATH_INVALID'],
+    [new ProjectPathExistsError('Hoola'), 'PROJECT_PATH_EXISTS'],
+    [new ProjectHasSessionsError(2), 'PROJECT_HAS_SESSIONS'],
+    [new ProjectHasLiveSessionsError(1), 'PROJECT_HAS_LIVE_SESSIONS'],
   ])('maps %s to %s keeping its message', (err, code) => {
     expect(toIpcFailure(err)).toEqual({ ok: false, error: { code, message: err.message } });
   });
