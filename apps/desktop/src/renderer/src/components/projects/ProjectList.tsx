@@ -5,9 +5,12 @@ import { IconButton } from '@renderer/components/ui/icon-button';
 import { ScrollArea } from '@renderer/components/ui/scroll-area';
 import { matchesProjectQuery } from '@renderer/lib/project-appearance';
 import { useProjectsStore } from '@renderer/stores/projects-store';
+import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useUiStore } from '@renderer/stores/ui-store';
 
 import { ProjectItem } from './ProjectItem';
+import { ProjectSessionsInline } from './ProjectSessionsInline';
+import { useProjectExpansion } from './project-expansion';
 
 const SECTION_HEADING = 'text-2xs font-semibold tracking-[0.06em] text-subtle-foreground uppercase';
 
@@ -73,6 +76,20 @@ function FilteredProjects({ projects, query }: { projects: Project[]; query: str
   const select = useProjectsStore((s) => s.select);
   const projectViewShown = useUiStore((s) => s.view === 'project');
   const navigate = useUiStore((s) => s.navigate);
+  const expanded = useProjectExpansion((s) => s.expanded);
+  const toggleExpand = useProjectExpansion((s) => s.toggle);
+  const databaseAvailable = useSessionsStore((s) => s.databaseAvailable);
+  const openSessionDialog = useSessionsStore((s) => s.openDialog);
+  const sessionDialogOpen = useSessionsStore((s) => s.dialog !== null);
+  const projectDialogOpen = useProjectsStore((s) => s.dialog !== null);
+
+  const quickCreateDisabledReason = databaseAvailable
+    ? null
+    : 'The database is unavailable: sessions cannot be created.';
+  const onQuickCreate = (projectId: string): void => {
+    if (sessionDialogOpen || projectDialogOpen) return;
+    openSessionDialog({ kind: 'new', projectId });
+  };
 
   const visible = projects.filter((p) => matchesProjectQuery(p, query));
   const favorites = visible.filter((p) => p.isFavorite);
@@ -92,7 +109,12 @@ function FilteredProjects({ projects, query }: { projects: Project[]; query: str
             selected={project.id === selectedProjectId}
             emphasized={projectViewShown}
             onSelect={onSelect}
+            expanded={expanded.has(project.id)}
+            onToggleExpand={toggleExpand}
+            onQuickCreate={onQuickCreate}
+            quickCreateDisabledReason={quickCreateDisabledReason}
           />
+          {expanded.has(project.id) ? <ProjectSessionsInline projectId={project.id} /> : null}
         </li>
       ))}
     </ul>

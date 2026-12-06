@@ -49,6 +49,7 @@ import {
   type CreatedSession,
 } from '../helpers/sessions';
 import { TmuxHelper, isPidAlive, parentPid, uniqueSocketName } from '../helpers/tmux';
+import { paneBySession } from '../helpers/workspace';
 
 const tmux = new TmuxHelper(uniqueSocketName('termhub_e2e4'));
 let tmpRoot: string;
@@ -749,7 +750,7 @@ test('delete: refused while live, allowed after stop, gone after relaunch; proje
 // Full quit / relaunch, reconciliation idempotence
 // ---------------------------------------------------------------------------
 
-test('full quit with live sessions: detached after relaunch, re-attach works, nothing restarted, idempotent', async () => {
+test('full quit with live sessions: survive, visible one re-attached after relaunch (Phase 6 layout), others detached, re-attach works, nothing restarted, idempotent', async () => {
   test.setTimeout(150_000);
   let { page } = await launch();
   const project = await newProject('quit');
@@ -767,6 +768,10 @@ test('full quit with live sessions: detached after relaunch, re-attach works, no
   await waitAttached(page, a);
   const pidA = await tmux.panePid(a.tmuxName);
   const pidB = await tmux.panePid(b.tmuxName);
+  // Phase 6: let the debounced layout save (300 ms) land before quitting. A tab
+  // switch made just before a quit is lost — product bug, covered by
+  // phase6-workspace "layout change made right before quitting is persisted".
+  await sleep(700);
 
   await quit();
   for (const s of [a, b]) {
@@ -776,16 +781,21 @@ test('full quit with live sessions: detached after relaunch, re-attach works, no
   await expectTickerAlive(tickerA);
   const s0 = dbSessions(userDataDir);
 
-  // Relaunch #1: both detached, same tmux names, nothing restarted.
+  // Relaunch #1: same tmux names, nothing restarted. Phase 6: the saved layout is
+  // restored, so A (shown in the visible tab at quit) is re-ATTACHED automatically
+  // (live session, attach only); B (hidden tab) stays detached.
   ({ page } = await launch());
+  await expect(paneBySession(page, a.id)).toHaveAttribute('data-pane-state', 'attached', { timeout: 15_000 });
+  await expect.poll(() => tmux.clientCount(a.tmuxName), { message: 'A re-attached by the layout restore' }).toBe(1);
+  expect(await tmux.clientCount(b.tmuxName), 'B (hidden tab) is not attached').toBe(0);
   const l1 = await listing(page);
   const status1 = Object.fromEntries(l1.sessions.map((s) => [s.id, s.status]));
-  expect(status1).toEqual({ [a.id]: 'detached', [b.id]: 'detached' });
+  expect(status1).toEqual({ [a.id]: 'running', [b.id]: 'detached' });
   expect(l1.sessions.find((s) => s.id === a.id)!.tmuxSessionName).toBe(a.tmuxName);
   expect(l1.sessions.find((s) => s.id === b.id)!.tmuxSessionName).toBe(b.tmuxName);
   expect(l1.unlinked).toEqual([]);
   await ensureProject(app(), project.id);
-  await expectStatus(page, a.id, 'detached');
+  await expectStatus(page, a.id, 'running');
   await expectStatus(page, b.id, 'detached');
   await sleep(1500);
   expect(lineCount(marker), 'startup command not re-run on relaunch').toBe(1);
@@ -795,20 +805,30 @@ test('full quit with live sessions: detached after relaunch, re-attach works, no
   await quit();
   const s1 = dbSessions(userDataDir);
   const e1 = dbEvents(userDataDir);
+  // Same records and tmux names; the persisted status is the last reconciled one
+  // (Phase 6: A was re-attached by the layout restore, so it is 'running' as it
+  // was at the first quit — s0 — and B 'detached').
   expect(s1.map((r) => [r.id, r.status, r.tmux_session_name])).toEqual(
-    s0.map((r) => [r.id, 'detached', r.tmux_session_name]),
+    s0.map((r) => [r.id, status1[r.id], r.tmux_session_name]),
   );
 
   // Relaunch #2: identical reconciliation result, no new events.
   ({ page } = await launch());
+  await expect(paneBySession(page, a.id)).toHaveAttribute('data-pane-state', 'attached', { timeout: 15_000 });
+  await expect.poll(() => tmux.clientCount(a.tmuxName)).toBe(1);
   const l2 = await listing(page);
   expect(Object.fromEntries(l2.sessions.map((s) => [s.id, s.status]))).toEqual(status1);
   expect(l2.sessions.map((s) => s.tmuxSessionName)).toEqual(l1.sessions.map((s) => s.tmuxSessionName));
   // Listing twice in a row is stable too.
   expect((await listing(page)).sessions.map((s) => s.status)).toEqual(l2.sessions.map((s) => s.status));
 
-  // Re-attach: same shell, old output, new command works.
+  // Explicit detach + re-attach: same shell, old output, new command works.
   await ensureProject(app(), project.id);
+  await sessionItemById(page, a.id).click(); // already shown: back to the workspace, its pane focused
+  await waitAttached(page, a);
+  await page.getByTestId('detach-btn').click();
+  await expect.poll(() => tmux.clientCount(a.tmuxName)).toBe(0);
+  await expectStatus(page, a.id, 'detached');
   await sessionItemById(page, a.id).click();
   await waitAttached(page, a);
   expect(await tmux.panePid(a.tmuxName)).toBe(pidA);

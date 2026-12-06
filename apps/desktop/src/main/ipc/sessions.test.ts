@@ -187,7 +187,7 @@ describe('sessions:* validation', () => {
         error: { code: 'FORBIDDEN_SENDER' },
       });
     }
-    expect(handlers.size).toBe(10);
+    expect(handlers.size).toBe(11);
     for (const fn of Object.values(sessions)) expect(fn).not.toHaveBeenCalled();
     expect(workspace.selectSession).not.toHaveBeenCalled();
   });

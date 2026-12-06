@@ -4,6 +4,7 @@ import { AlertTriangle, Plus, RefreshCw, RotateCw } from 'lucide-react';
 
 import { IconButton } from '@renderer/components/ui/icon-button';
 import { ScrollArea } from '@renderer/components/ui/scroll-area';
+import { openInWorkspace } from '@renderer/lib/open-in-workspace';
 import { cn } from '@renderer/lib/utils';
 import { useProjectsStore, useSelectedProject } from '@renderer/stores/projects-store';
 import { sidebarSessions, useSessionsStore } from '@renderer/stores/sessions-store';
@@ -50,11 +51,11 @@ export function SessionList() {
   const databaseAvailable = useSessionsStore((s) => s.databaseAvailable);
   const activeSessionId = useSessionsStore((s) => s.activeSessionId);
   const load = useSessionsStore((s) => s.load);
-  const select = useSessionsStore((s) => s.select);
   const openDialog = useSessionsStore((s) => s.openDialog);
 
   const disabledReason = newSessionDisabledReason(project, databaseAvailable);
-  const onSelect = (sessionId: string): void => void select(sessionId);
+  const onSelect = (sessionId: string, { newTab }: { newTab: boolean }): void =>
+    void openInWorkspace({ kind: 'session', sessionId }, newTab);
   const projectName = (id: string): string => projects.find((p) => p.id === id)?.name ?? 'Unknown project';
 
   const renderItem = (session: TermHubSession, index: number) => (

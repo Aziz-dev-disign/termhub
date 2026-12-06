@@ -472,50 +472,55 @@ Finaliser l'expérience de travail.
 
 ### Sidebar
 
-- [ ] Liste des projets.
-- [ ] Expansion des projets.
-- [ ] Liste des sessions.
-- [ ] Indicateurs d'état.
-- [ ] Favoris.
-- [ ] Menu contextuel.
-- [ ] Création rapide.
+- [x] Liste des projets.
+- [x] Expansion des projets.
+- [x] Liste des sessions.
+- [x] Indicateurs d'état.
+- [x] Favoris.
+- [x] Menu contextuel.
+- [x] Création rapide.
 
 ### Navigation
 
-- [ ] Sélection d'un projet.
-- [ ] Sélection d'une session.
-- [ ] Onglets.
-- [ ] Fermeture d'un onglet.
-- [ ] Réouverture d'une session.
-- [ ] Raccourcis clavier.
-- [ ] Recherche globale.
+- [x] Sélection d'un projet.
+- [x] Sélection d'une session.
+- [x] Onglets.
+- [x] Fermeture d'un onglet.
+- [x] Réouverture d'une session.
+- [x] Raccourcis clavier.
+- [x] Recherche globale.
 
 ### Split view
 
-- [ ] Split vertical.
-- [ ] Split horizontal.
-- [ ] Redimensionnement.
-- [ ] Sélection du panneau actif.
-- [ ] Fermeture d'un panneau.
-- [ ] Disposition sauvegardée.
-- [ ] Restauration de la disposition.
+- [x] Split vertical.
+- [x] Split horizontal.
+- [x] Redimensionnement.
+- [x] Sélection du panneau actif.
+- [x] Fermeture d'un panneau.
+- [x] Disposition sauvegardée.
+- [x] Restauration de la disposition.
 
 Chaque panneau doit disposer de sa propre connexion PTY et être associé à une session existante.
 
 ### Création de session
 
-- [ ] Dialog.
-- [ ] Nom.
-- [ ] Projet.
-- [ ] Agent.
-- [ ] Dossier.
-- [ ] Mode de démarrage.
-- [ ] Validation.
-- [ ] Affichage des erreurs.
+- [x] Dialog.
+- [x] Nom.
+- [x] Projet.
+- [x] Agent.
+- [x] Dossier.
+- [x] Mode de démarrage.
+- [x] Validation.
+- [x] Affichage des erreurs.
 
 ### Critères d'acceptation
 
 L'interface permet de travailler quotidiennement sans ouvrir de terminal externe.
+
+### Résultat Phase 6 (2026-12-07)
+
+Statut : **en validation** — voir [`docs/PHASE6_REPORT.md`](docs/PHASE6_REPORT.md).
+Décisions utilisateur : Cmd+K = recherche globale (vider le terminal : Cmd+Shift+K et menu contextuel) ; split à l'intérieur de l'onglet (1 à 4 panneaux) ; onglets cachés détachés puis rattachés à l'affichage ; une session dans un seul panneau.
 
 ---
 
@@ -700,7 +705,7 @@ Maintenir ce tableau à jour :
 | 3 | Terminal Engine | Terminé |
 | 4 | Session Manager | Terminé |
 | 5 | Agent Manager | Terminé |
-| 6 | Workspace et interface | À faire |
+| 6 | Workspace et interface | En validation |
 | 7 | Git Integration | À faire |
 | 8 | Restauration | À faire |
 | 9 | Sécurité et tests | À faire |

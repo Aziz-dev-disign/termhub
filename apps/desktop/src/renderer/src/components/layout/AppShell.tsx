@@ -1,5 +1,6 @@
 import { ProjectDialogs } from '@renderer/components/projects/ProjectDialogs';
 import { ProjectView } from '@renderer/components/projects/ProjectView';
+import { CommandPalette } from '@renderer/components/search/CommandPalette';
 import { SessionDialogs } from '@renderer/components/sessions/SessionDialogs';
 import { SettingsPanel } from '@renderer/components/settings/SettingsPanel';
 import { WorkspaceView } from '@renderer/components/workspace/WorkspaceView';
@@ -27,6 +28,7 @@ export function AppShell() {
       <StatusBar />
       <ProjectDialogs />
       <SessionDialogs />
+      <CommandPalette />
     </div>
   );
 }

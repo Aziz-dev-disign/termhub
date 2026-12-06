@@ -1,4 +1,4 @@
-import type { TermHubSession } from '@termhub/shared';
+import type { TerminalExitedEvent, TermHubSession } from '@termhub/shared';
 import { AlertTriangle, CircleSlash, History, RotateCcw, Trash2 } from 'lucide-react';
 
 import { Button } from '@renderer/components/ui/button';
@@ -7,18 +7,22 @@ import { AGENT_LABEL } from '@renderer/lib/session-status';
 import { EmptyState } from '@renderer/components/ui/empty-state';
 import { useEngineStatus } from '@renderer/stores/system-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
-import { useTerminalStore } from '@renderer/stores/terminal-store';
 
 /**
  * A selected session whose tmux session no longer exists. Honest about what
  * happened and what is possible: a restart starts a NEW shell; the previous
  * process and its memory are never restored. Never restarts on its own.
  */
-export function SessionEndedPanel({ session }: { session: TermHubSession }) {
+export function SessionEndedPanel({
+  session,
+  lastExit = null,
+}: {
+  session: TermHubSession;
+  /** Exit seen by the pane's client, if it was attached when the session ended. */
+  lastExit?: TerminalExitedEvent | null;
+}) {
   const openDialog = useSessionsStore((s) => s.openDialog);
-  const exit = useTerminalStore((s) =>
-    s.lastExit?.sessionName === session.tmuxSessionName ? s.lastExit : null,
-  );
+  const exit = lastExit?.sessionName === session.tmuxSessionName ? lastExit : null;
   const engine = useEngineStatus();
   const agent = isAgentSession(session.agentType) ? AGENT_LABEL[session.agentType] : null;
 

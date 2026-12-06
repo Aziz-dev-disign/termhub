@@ -2,7 +2,32 @@ import { z } from 'zod';
 import type { IpcResult } from './result';
 import { PROJECT_COLORS, PROJECT_ICONS, type ProjectColor, type ProjectIcon } from './constants';
 
-import { MAX_STARTUP_COMMAND_LENGTH } from './constants';
+import {
+  MAX_PANES_PER_TAB,
+  MAX_STARTUP_COMMAND_LENGTH,
+  MAX_WORKSPACE_TABS,
+  SPLIT_RATIO_MAX,
+  SPLIT_RATIO_MIN,
+  WORKSPACE_LAYOUT_VERSION,
+  layoutPanes,
+  paneTargetKey,
+  type LayoutNode,
+  type MenuCommand,
+  type PaneTarget,
+} from './constants';
+
+// Phase 6: zod-free layout types/helpers live in ./constants (renderer-safe); re-exported here.
+export {
+  MAX_PANES_PER_TAB,
+  MAX_WORKSPACE_TABS,
+  MENU_COMMANDS,
+  SPLIT_RATIO_MAX,
+  SPLIT_RATIO_MIN,
+  WORKSPACE_LAYOUT_VERSION,
+  layoutPanes,
+  paneTargetKey,
+} from './constants';
+export type { LayoutNode, LayoutPane, LayoutSplit, MenuCommand, PaneTarget } from './constants';
 
 export {
   LIVE_SESSION_STATUSES,
@@ -62,6 +87,14 @@ export const InvokeChannel = {
   // Phase 5 — agents
   AgentsList: 'agents:list',
   AgentsOpenDocs: 'agents:open-docs',
+  // Phase 6 — workspace layout
+  WorkspaceSaveLayout: 'workspace:save-layout',
+  /**
+   * Phase 6: native paste into the calling window's focused element
+   * (`webContents.paste()`). Clipboard content never crosses IPC and no
+   * clipboard permission is granted to the page.
+   */
+  EditPaste: 'edit:paste',
 } as const;
 
 /** Renderer -> Main, fire-and-forget (ipcRenderer.send / ipcMain.on). */
@@ -81,6 +114,8 @@ export const EventChannel = {
   TerminalError: 'terminal:error',
   /** Phase 4: session metadata or reconciled status changed; the renderer re-lists. */
   SessionsChanged: 'sessions:changed',
+  /** Phase 6: a native menu item was chosen (payload: MenuCommandEvent). */
+  MenuCommand: 'menu:command',
 } as const;
 
 export type InvokeChannelName = (typeof InvokeChannel)[keyof typeof InvokeChannel];
@@ -351,6 +386,95 @@ export type RestartSessionRequest = z.infer<typeof RestartSessionRequestSchema>;
 export type DeleteSessionRequest = z.infer<typeof DeleteSessionRequestSchema>;
 export type AdoptSessionRequest = z.infer<typeof AdoptSessionRequestSchema>;
 export type SelectSessionRequest = z.infer<typeof SelectSessionRequestSchema>;
+
+// ---------------------------------------------------------------------------
+// Phase 6 — workspace layout (tabs, split panes)
+// ---------------------------------------------------------------------------
+
+/** Renderer-generated ids for tabs and panes (e.g. crypto.randomUUID()). */
+export const LayoutIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, 'Invalid layout id');
+
+/**
+ * What a pane shows. A pane always refers to an EXISTING session (or is empty
+ * while the user picks one): opening a pane never creates or starts anything.
+ * - session:  a TermHub session (by id).
+ * - unlinked: a managed tmux session without record (by tmux name).
+ * - empty:    nothing chosen yet / its session was deleted.
+ */
+export const PaneTargetSchema: z.ZodType<PaneTarget> = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('session'), sessionId: SessionIdSchema }),
+  z.object({ kind: z.literal('unlinked'), tmuxName: TmuxSessionNameSchema }),
+  z.object({ kind: z.literal('empty') }),
+]);
+
+export const LayoutNodeSchema: z.ZodType<LayoutNode> = z.lazy(() =>
+  z.discriminatedUnion('type', [
+    z.object({ type: z.literal('pane'), paneId: LayoutIdSchema, target: PaneTargetSchema }),
+    z.object({
+      type: z.literal('split'),
+      direction: z.enum(['row', 'column']),
+      ratio: z.number().finite().min(SPLIT_RATIO_MIN).max(SPLIT_RATIO_MAX),
+      first: LayoutNodeSchema,
+      second: LayoutNodeSchema,
+    }),
+  ]),
+);
+
+export const WorkspaceTabSchema = z.object({
+  id: LayoutIdSchema,
+  root: LayoutNodeSchema,
+  activePaneId: LayoutIdSchema,
+});
+export type WorkspaceTab = z.infer<typeof WorkspaceTabSchema>;
+
+
+/**
+ * Persisted workspace layout. Invariants (enforced here, so Main never stores
+ * an invalid layout):
+ * - at most MAX_WORKSPACE_TABS tabs, MAX_PANES_PER_TAB panes per tab;
+ * - tab ids and pane ids unique across the workspace;
+ * - each tab's activePaneId is one of its panes;
+ * - activeTabId is null iff there are no tabs, else one of the tab ids;
+ * - a session (or unlinked tmux session) appears in at most ONE pane.
+ */
+export const WorkspaceLayoutSchema = z
+  .object({
+    version: z.literal(WORKSPACE_LAYOUT_VERSION),
+    tabs: z.array(WorkspaceTabSchema).max(MAX_WORKSPACE_TABS),
+    activeTabId: LayoutIdSchema.nullable(),
+  })
+  .superRefine((layout, ctx) => {
+    const ids = new Set<string>();
+    const targets = new Set<string>();
+    const issue = (message: string): void => ctx.addIssue({ code: 'custom', message });
+    for (const tab of layout.tabs) {
+      if (ids.has(tab.id)) issue(`Duplicate id ${tab.id}`);
+      ids.add(tab.id);
+      const panes = layoutPanes(tab.root);
+      if (panes.length > MAX_PANES_PER_TAB) issue(`Too many panes in tab ${tab.id}`);
+      if (!panes.some((p) => p.paneId === tab.activePaneId)) issue(`activePaneId of tab ${tab.id} is not one of its panes`);
+      for (const pane of panes) {
+        if (ids.has(pane.paneId)) issue(`Duplicate id ${pane.paneId}`);
+        ids.add(pane.paneId);
+        const key = paneTargetKey(pane.target);
+        if (key !== null) {
+          if (targets.has(key)) issue('A session is shown in more than one pane');
+          targets.add(key);
+        }
+      }
+    }
+    if (layout.tabs.length === 0 ? layout.activeTabId !== null : !layout.tabs.some((t) => t.id === layout.activeTabId)) {
+      issue('activeTabId must be null without tabs, else one of the tab ids');
+    }
+  });
+export type WorkspaceLayout = z.infer<typeof WorkspaceLayoutSchema>;
+
+export const SaveWorkspaceLayoutRequestSchema = z.object({ layout: WorkspaceLayoutSchema });
+export type SaveWorkspaceLayoutRequest = z.infer<typeof SaveWorkspaceLayoutRequestSchema>;
+
+export interface MenuCommandEvent {
+  command: MenuCommand;
+}
 export type AgentLaunch = z.infer<typeof AgentLaunchSchema>;
 export type ListAgentsRequest = z.infer<typeof ListAgentsRequestSchema>;
 export type OpenAgentDocsRequest = z.infer<typeof OpenAgentDocsRequestSchema>;
@@ -528,8 +652,16 @@ export interface AgentInfo {
 
 export interface WorkspaceSnapshot {
   selectedProjectId: string | null;
-  /** Phase 4: last session shown (persisted; restored in Phase 8). */
+  /** Phase 4: last session shown (persisted; restored in Phase 8). Phase 6: the active pane's session. */
   activeSessionId: string | null;
+  /**
+   * Phase 6: saved tabs/split layout, or null (never saved, or the stored JSON
+   * no longer validates — it is then ignored, never "repaired" silently).
+   * Main replaces `session` targets whose record no longer exists by
+   * `{ kind: 'empty' }`; it does NOT check tmux liveness (the renderer shows
+   * each pane's status from the session listing).
+   */
+  layout: WorkspaceLayout | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -589,6 +721,16 @@ export interface TermHubApi {
     get(): Promise<IpcResult<WorkspaceSnapshot>>;
     selectProject(req: SelectProjectRequest): Promise<IpcResult<WorkspaceSnapshot>>;
     selectSession(req: SelectSessionRequest): Promise<IpcResult<WorkspaceSnapshot>>;
+    /** Phase 6: persists the tabs/split layout (the renderer debounces calls). */
+    saveLayout(req: SaveWorkspaceLayoutRequest): Promise<IpcResult<void>>;
+  };
+  /** Phase 6: native editing commands run by Main on the calling window. */
+  edit: {
+    paste(): Promise<IpcResult<void>>;
+  };
+  /** Phase 6: native application menu commands (Main -> Renderer). */
+  menu: {
+    onCommand(listener: (event: MenuCommandEvent) => void): Unsubscribe;
   };
   /** Phase 4 — session manager. Attach/detach stay on `terminal` (by tmux session name). */
   /** Phase 5 — agent registry. TermHub never installs or authenticates an agent. */

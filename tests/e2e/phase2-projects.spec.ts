@@ -259,6 +259,23 @@ test('canceled folder picker: no dialog, no project', async () => {
   expect(picked.canceled).toBe(false);
 });
 
+test('no project yet: the workspace offers "Add project folder…" (no disabled dead end)', async () => {
+  const { app } = await launch(newUserDataDir('empty-cta'));
+  const p = page();
+  await expect(p.getByTestId('empty-new-session-btn')).toHaveCount(0);
+  const cta = p.getByTestId('empty-add-project-btn');
+  await expect(cta).toBeEnabled();
+  const dir = makeFolder(root, 'empty-cta/first');
+  await stubPicker(app, dir);
+  await cta.click();
+  await expect(p.getByTestId('project-dialog')).toBeVisible();
+  await fillAndSubmitProjectDialog(p, {});
+  await expect(p.getByTestId('project-item')).toHaveCount(1);
+  // Once a project exists the primary action is "New session" again.
+  await expect(p.getByTestId('empty-add-project-btn')).toHaveCount(0);
+  await expect(p.getByTestId('empty-new-session-btn')).toBeEnabled();
+});
+
 // ---------------------------------------------------------------------------
 // 3. Invalid paths
 // ---------------------------------------------------------------------------
@@ -666,8 +683,13 @@ test('projects with several sessions: counts, metadata-only delete needs confirm
   expect(projects.map((r) => r.id).sort()).toEqual([live.id, empty.id].sort());
   const rows = readRows<{ project_id: string; status: string }>(userDataDir, 'SELECT project_id, status FROM sessions');
   expect(rows.filter((r) => r.project_id === dead.id)).toEqual([]);
-  // The real live session was reconciled as detached at launch (no client attached since).
-  expect(rows.filter((r) => r.project_id === live.id).map((r) => r.status).sort()).toEqual(['detached', 'process_exited']);
+  // The real live session stays LIVE (Phase 6: it is the session shown in the
+  // restored layout, so it is re-attached at launch -> 'running'; without a
+  // client it would be 'detached'). The other one stays process_exited.
+  const liveStatuses = rows.filter((r) => r.project_id === live.id).map((r) => r.status).sort();
+  expect(liveStatuses).toHaveLength(2);
+  expect(liveStatuses).toContain('process_exited');
+  expect(['running', 'detached']).toContain(liveStatuses.find((x) => x !== 'process_exited'));
   expect(await tmux.hasSession(devServer.tmuxName), 'project delete attempts never touch tmux').toBe(true);
   expect(existsSync(deadDir) && existsSync(liveDir)).toBe(true);
 });
@@ -776,10 +798,11 @@ test('renderer API surface: projects/workspace expose exactly the contract metho
       workspace: api?.workspace ? Object.keys(api.workspace).sort() : null,
     };
   });
-  // Phase 4 added the `sessions` namespace and workspace.selectSession, Phase 5 `agents`.
-  expect(probe.keys).toEqual(['agents', 'projects', 'sessions', 'system', 'terminal', 'workspace']);
+  // Phase 4 added the `sessions` namespace and workspace.selectSession, Phase 5 `agents`,
+  // Phase 6 `edit`, `menu` and workspace.saveLayout.
+  expect(probe.keys).toEqual(['agents', 'edit', 'menu', 'projects', 'sessions', 'system', 'terminal', 'workspace']);
   expect(probe.projects).toEqual(['create', 'delete', 'list', 'listSessions', 'pickDirectory', 'relocate', 'update']);
-  expect(probe.workspace).toEqual(['get', 'selectProject', 'selectSession']);
+  expect(probe.workspace).toEqual(['get', 'saveLayout', 'selectProject', 'selectSession']);
   expectErrorCode(await projectsApi.update(page(), { id: 'not-a-uuid', name: 'x' }), 'VALIDATION_ERROR', 'bad id');
   expectErrorCode(
     await projectsApi.listSessions(page(), '00000000-0000-4000-8000-000000000000'),

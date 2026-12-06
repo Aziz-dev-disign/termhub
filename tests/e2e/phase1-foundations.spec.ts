@@ -490,8 +490,9 @@ test('renderer isolation still holds with the Phase 1 UI', async () => {
     expect(probe.processType, view).toBe('undefined');
     expect(probe.nodeVersion, view).toBeNull();
     expect(probe.bufferType, view).toBe('undefined');
-    // Phase 2 added the `projects` and `workspace` namespaces, Phase 4 `sessions`, Phase 5 `agents`.
-    expect(probe.apiKeys, view).toEqual(['agents', 'projects', 'sessions', 'system', 'terminal', 'workspace']);
+    // Phase 2 added the `projects` and `workspace` namespaces, Phase 4 `sessions`, Phase 5 `agents`,
+    // Phase 6 `edit` (paste through Main) and `menu` (native menu commands).
+    expect(probe.apiKeys, view).toEqual(['agents', 'edit', 'menu', 'projects', 'sessions', 'system', 'terminal', 'workspace']);
     expect(probe.systemKeys, view).toEqual(['getInfo']);
   }
 });

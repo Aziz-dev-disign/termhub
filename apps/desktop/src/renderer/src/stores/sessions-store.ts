@@ -12,11 +12,11 @@ import type {
 
 import type { RestartAgentAction } from '@renderer/lib/agents';
 import { fromThrown, preloadMissing, toAppError, type AppError } from '@renderer/lib/app-error';
-import { isLiveSession } from '@renderer/lib/session-status';
 import { getTermHubApi } from '@renderer/lib/termhub-api';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { setSessionsRefresher, useTerminalStore } from '@renderer/stores/terminal-store';
 import { useUiStore } from '@renderer/stores/ui-store';
+import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 
 /**
  * TermHub sessions (Phase 4). Main is the source of truth: it reconciles every
@@ -49,9 +49,8 @@ interface SessionsState {
   /** Error of the last listing request. */
   error: AppError | null;
   /**
-   * TermHub session selected in the Workspace (persisted with
-   * workspace.selectSession). NOT restored at startup and nothing is
-   * attached at launch: workspace restoration is Phase 8.
+   * TermHub session of the ACTIVE workspace pane (persisted with
+   * workspace.selectSession). Phase 6: maintained by the workspace store.
    */
   activeSessionId: string | null;
   dialog: SessionDialogState | null;
@@ -77,15 +76,17 @@ interface SessionsState {
   remove: (id: string) => Promise<ActionResult<void>>;
   adopt: (req: AdoptSessionRequest) => Promise<ActionResult<TermHubSession>>;
   /**
-   * Shows a session in the Workspace: a live one is attached (by its tmux
-   * name), a non-live one shows the "ended" panel (any other client is
-   * detached). Never restarts anything.
+   * Shows a session in the Workspace (`openSession(…, 'active-pane')`): a
+   * session already in a pane is focused there; a live one is attached, a
+   * non-live one shows the "ended" panel. Never restarts anything.
    */
   select: (sessionId: string) => Promise<void>;
-  /** Attaches an unlinked managed tmux session (no TermHub record). */
+  /** Shows an unlinked managed tmux session (no TermHub record) in the active pane. */
   selectUnlinked: (sessionName: string) => Promise<void>;
-  /** Attaches the active session if it is live (explicit "Attach" action). */
+  /** Attaches the active pane if its session is live (explicit "Attach" action). */
   attachActive: () => Promise<void>;
+  /** Workspace store only: the active pane's session changed. */
+  setActiveSession: (sessionId: string | null) => void;
   openDialog: (dialog: SessionDialogState) => void;
   closeDialog: () => void;
 }
@@ -230,8 +231,8 @@ export const useSessionsStore = create<SessionsState>()((set, get) => {
       if (result.ok) {
         upsert(result.data);
         useUiStore.getState().navigate('workspace');
-        setActive(result.data.id);
-        void useTerminalStore.getState().attach(result.data.tmuxSessionName);
+        // Opens in the pane whose picker asked for it, else the active pane.
+        void useWorkspaceStore.getState().openCreatedSession(result.data.id);
       }
       void get().load();
       return result;
@@ -263,10 +264,9 @@ export const useSessionsStore = create<SessionsState>()((set, get) => {
       );
       if (result.ok) {
         upsert(result.data);
-        useUiStore.getState().navigate('workspace');
-        setActive(result.data.id);
-        // The restarted session lives under a NEW tmux name.
-        void useTerminalStore.getState().attach(result.data.tmuxSessionName);
+        // The restarted session lives under a NEW tmux name: its pane (or the
+        // active pane) attaches to it.
+        void useWorkspaceStore.getState().openSession({ kind: 'session', sessionId: result.data.id });
       }
       void get().load();
       return result;
@@ -287,36 +287,27 @@ export const useSessionsStore = create<SessionsState>()((set, get) => {
       if (result.ok) {
         upsert(result.data);
         set((s) => ({ unlinked: s.unlinked.filter((x) => x.name !== req.sessionName) }));
-        // Keep showing it if it is the session on screen.
-        const terminal = useTerminalStore.getState();
-        const shown = terminal.targetSessionName ?? terminal.currentClient?.sessionName ?? null;
-        if (shown === req.sessionName) setActive(result.data.id);
+        // A pane showing the unlinked session now shows the session record
+        // (the workspace reconciles unlinked targets with the listing).
       }
       void get().load();
       return result;
     },
 
     select: async (sessionId) => {
-      const session = get().sessions.find((x) => x.id === sessionId);
-      if (!session) return;
-      useUiStore.getState().navigate('workspace');
-      setActive(sessionId);
-      const terminal = useTerminalStore.getState();
-      if (isLiveSession(session)) await terminal.attach(session.tmuxSessionName);
-      else await terminal.release();
+      if (!get().sessions.some((x) => x.id === sessionId)) return;
+      await useWorkspaceStore.getState().openSession({ kind: 'session', sessionId }, { placement: 'active-pane' });
     },
 
     selectUnlinked: async (sessionName) => {
-      useUiStore.getState().navigate('workspace');
-      setActive(null);
-      await useTerminalStore.getState().attach(sessionName);
+      await useWorkspaceStore.getState().openSession({ kind: 'unlinked', tmuxName: sessionName }, { placement: 'active-pane' });
     },
 
     attachActive: async () => {
-      const { activeSessionId, sessions } = get();
-      const session = sessions.find((x) => x.id === activeSessionId);
-      if (session && isLiveSession(session)) await useTerminalStore.getState().attach(session.tmuxSessionName);
+      await useWorkspaceStore.getState().attachPane();
     },
+
+    setActiveSession: (sessionId) => setActive(sessionId),
 
     openDialog: (dialog) => set({ dialog }),
     closeDialog: () => set({ dialog: null }),

@@ -1,24 +1,35 @@
 import { useEffect } from 'react';
 
+import { matchShortcut, type ShortcutAction } from '@renderer/lib/shortcuts';
+import { getTermHubApi } from '@renderer/lib/termhub-api';
+import { terminalActions } from '@renderer/lib/terminal-registry';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { sidebarSessions, useSessionsStore } from '@renderer/stores/sessions-store';
+import { useTerminalStore } from '@renderer/stores/terminal-store';
 import { useUiStore } from '@renderer/stores/ui-store';
+import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 
+/** A modal surface owns the keyboard: app shortcuts are ignored meanwhile. */
 const anyDialogOpen = (): boolean =>
-  useProjectsStore.getState().dialog !== null || useSessionsStore.getState().dialog !== null;
+  useProjectsStore.getState().dialog !== null ||
+  useSessionsStore.getState().dialog !== null ||
+  useUiStore.getState().paletteOpen;
 
 /** Cmd+N: new session dialog, preselecting the selected project. */
 function openNewSession(): void {
-  if (anyDialogOpen()) return;
   const { projects, selectedProjectId } = useProjectsStore.getState();
   const sessions = useSessionsStore.getState();
   if (projects.length === 0 || !sessions.databaseAvailable) return;
   sessions.openDialog({ kind: 'new', projectId: selectedProjectId });
 }
 
-/** Cmd+1…9: the nth session of the sidebar list. */
-function selectNthSession(n: number): void {
-  if (anyDialogOpen()) return;
+/** Cmd+1…9: the nth TAB; without any tab, the nth session of the sidebar list (Phase 4 behaviour). */
+function selectNth(n: number): void {
+  const workspace = useWorkspaceStore.getState();
+  if (workspace.tabs.length > 0) {
+    void workspace.activateNthTab(n);
+    return;
+  }
   const { projects, selectedProjectId } = useProjectsStore.getState();
   const { sessions, select } = useSessionsStore.getState();
   const target = sidebarSessions(
@@ -29,10 +40,91 @@ function selectNthSession(n: number): void {
   if (target) void select(target.id);
 }
 
-/** Digit1…Digit9 → 1…9 (by physical key: `key` varies with the layout). */
-export function sessionShortcutIndex(event: Pick<KeyboardEvent, 'code'>): number | null {
-  const match = /^Digit([1-9])$/.exec(event.code);
-  return match ? Number(match[1]) : null;
+/**
+ * Cmd+W reaches the renderer through the native menu (`menu:command
+ * close-pane`) and possibly ALSO as a keydown for the same press (depending
+ * on whether the menu accelerator consumes it). Deduplication is per
+ * keypress, never by a time window across presses (a fast double Cmd+W must
+ * close two panes):
+ * - a keydown waits briefly for its menu event; the menu event then closes
+ *   the pane and consumes that keydown;
+ * - a keydown whose menu event did not come within KEYDOWN_FALLBACK_MS
+ *   closes the pane itself (Playwright's synthetic keys never trigger the
+ *   menu accelerator; when both paths fire for one real press, the menu event
+ *   arrives in the same burst, well inside that delay);
+ * - a new keydown first completes the previous pending one;
+ * - a menu event with no keydown around (menu click) closes immediately.
+ */
+const KEYDOWN_FALLBACK_MS = 120;
+let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+
+function closeActivePane(): void {
+  if (anyDialogOpen()) return;
+  if (useUiStore.getState().view !== 'workspace') return;
+  void useWorkspaceStore.getState().closePane();
+}
+
+function runKeydownClose(): void {
+  fallbackTimer = undefined;
+  closeActivePane();
+}
+
+function closeFromKeydown(): void {
+  if (fallbackTimer !== undefined) {
+    // The previous press never got its menu event: complete it first.
+    clearTimeout(fallbackTimer);
+    runKeydownClose();
+  }
+  fallbackTimer = setTimeout(runKeydownClose, KEYDOWN_FALLBACK_MS);
+}
+
+function closeFromMenu(): void {
+  if (fallbackTimer !== undefined) {
+    // Same press as the pending keydown: one close.
+    clearTimeout(fallbackTimer);
+    fallbackTimer = undefined;
+  }
+  closeActivePane();
+}
+
+function run(action: ShortcutAction): void {
+  const ui = useUiStore.getState();
+  const workspace = useWorkspaceStore.getState();
+  switch (action.type) {
+    case 'settings':
+      ui.navigate('settings');
+      return;
+    case 'new-project':
+      void useProjectsStore.getState().startCreate();
+      return;
+    case 'new-session':
+      openNewSession();
+      return;
+    case 'palette':
+      ui.openPalette();
+      return;
+    case 'new-tab':
+      void workspace.newTab();
+      return;
+    case 'split':
+      void workspace.split(action.direction);
+      return;
+    case 'nth':
+      selectNth(action.n);
+      return;
+    case 'step-tab':
+      void workspace.stepTab(action.delta);
+      return;
+    case 'focus-pane':
+      if (ui.view === 'workspace') workspace.focusNeighborPane(action.direction);
+      return;
+    case 'clear-terminal':
+      terminalActions(useTerminalStore.getState().activePaneId)?.clear();
+      return;
+    case 'close-pane':
+      closeFromKeydown();
+      return;
+  }
 }
 
 /**
@@ -40,53 +132,42 @@ export function sessionShortcutIndex(event: Pick<KeyboardEvent, 'code'>): number
  * `window` so they run before xterm's textarea listener: the event is
  * stopped there and never reaches the terminal (no input is sent to the PTY).
  *
- * - Cmd+,        open Settings
- * - Cmd+Shift+N  new project (native folder picker, then the project dialog)
- * - Cmd+N        new session (dialog; preselects the selected project)
- * - Cmd+1…9      show the nth session of the sidebar list
- * - Escape       leave Settings (only while Settings is shown; the terminal is
- *                hidden then, so Escape is not stolen from it). Ignored while a
- *                dialog is open or a text field has focus: they own Escape.
+ * - Cmd+K            global search palette
+ * - Cmd+,            Settings
+ * - Cmd+Shift+N      new project (native folder picker, then the project dialog)
+ * - Cmd+N            new session (dialog; preselects the selected project)
+ * - Cmd+T            new tab (empty pane: session picker)
+ * - Cmd+D / Cmd+Shift+D  split the active pane side by side / stacked
+ * - Cmd+W            close the active pane (detach only; native menu, keydown fallback)
+ * - Cmd+1…9          nth tab (without tabs: nth session of the sidebar)
+ * - Cmd+Shift+[ / ]  previous / next tab
+ * - Cmd+Option+Arrow move the active pane
+ * - Cmd+Shift+K      clear the active terminal (local xterm only)
+ * - Escape           leave Settings (only while Settings is shown; ignored
+ *                    while a dialog is open or a text field has focus).
+ *
+ * While a dialog or the palette is open, app shortcuts are ignored (but
+ * still kept away from the terminal).
  */
 export function useGlobalShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
+      const action = matchShortcut(event);
+      if (action) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.repeat) return;
+        // Cmd+W: dedup with the menu even while a dialog is open (it is a no-op then).
+        if (action.type === 'close-pane') {
+          closeFromKeydown();
+          return;
+        }
+        if (anyDialogOpen()) return;
+        run(action);
+        return;
+      }
+
       const { view, navigate } = useUiStore.getState();
-
-      const isCmdComma =
-        event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && event.key === ',';
-      if (isCmdComma) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!event.repeat) navigate('settings');
-        return;
-      }
-
-      // `code`, not `key`: with Shift held, `key` is "N" (or a layout-specific glyph).
-      const isCmdShiftN =
-        event.metaKey && event.shiftKey && !event.ctrlKey && !event.altKey && event.code === 'KeyN';
-      if (isCmdShiftN) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!event.repeat) void useProjectsStore.getState().startCreate();
-        return;
-      }
-
-      const plainCmd = event.metaKey && !event.shiftKey && !event.ctrlKey && !event.altKey;
-      if (plainCmd && event.code === 'KeyN') {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!event.repeat) openNewSession();
-        return;
-      }
-      const index = plainCmd ? sessionShortcutIndex(event) : null;
-      if (index !== null) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!event.repeat) selectNthSession(index);
-        return;
-      }
-
       if (
         event.key === 'Escape' &&
         view === 'settings' &&
@@ -99,6 +180,17 @@ export function useGlobalShortcuts(): void {
       }
     };
     window.addEventListener('keydown', onKeyDown, { capture: true });
-    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
+
+    const api = getTermHubApi();
+    const unsubscribeMenu = api?.menu?.onCommand(({ command }) => {
+      if (command === 'close-pane') closeFromMenu();
+    });
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
+      unsubscribeMenu?.();
+      clearTimeout(fallbackTimer);
+      fallbackTimer = undefined;
+    };
   }, []);
 }

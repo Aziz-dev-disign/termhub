@@ -160,6 +160,8 @@ test('renderer is sandboxed: no Node, minimal window.termhub API', async () => {
       terminalKeys: api ? Object.keys(api.terminal as object).sort() : null,
       sessionsKeys: api ? Object.keys(api.sessions as object).sort() : null,
       workspaceKeys: api ? Object.keys(api.workspace as object).sort() : null,
+      editKeys: api ? Object.keys(api.edit as object).sort() : null,
+      menuKeys: api ? Object.keys(api.menu as object).sort() : null,
       apiFrozen: api ? Object.isFrozen(api) : null,
     };
   });
@@ -167,8 +169,9 @@ test('renderer is sandboxed: no Node, minimal window.termhub API', async () => {
   expect(probe.moduleType).toBe('undefined');
   expect(probe.nodeVersion).toBeNull();
   expect(probe.bufferType).toBe('undefined');
-  // Phase 2 added the `projects` and `workspace` namespaces, Phase 4 `sessions`, Phase 5 `agents`.
-  expect(probe.apiKeys).toEqual(['agents', 'projects', 'sessions', 'system', 'terminal', 'workspace']);
+  // Phase 2 added the `projects` and `workspace` namespaces, Phase 4 `sessions`, Phase 5 `agents`,
+  // Phase 6 `edit` (paste through Main) and `menu` (native menu commands).
+  expect(probe.apiKeys).toEqual(['agents', 'edit', 'menu', 'projects', 'sessions', 'system', 'terminal', 'workspace']);
   expect(probe.systemKeys).toEqual(['getInfo']);
   expect(probe.terminalKeys).toEqual(
     [
@@ -191,7 +194,10 @@ test('renderer is sandboxed: no Node, minimal window.termhub API', async () => {
   expect(probe.sessionsKeys).toEqual(
     ['adopt', 'create', 'delete', 'list', 'onChanged', 'rename', 'restart', 'stop'].sort(),
   );
-  expect(probe.workspaceKeys).toEqual(['get', 'selectProject', 'selectSession']);
+  // Phase 6 added workspace.saveLayout.
+  expect(probe.workspaceKeys).toEqual(['get', 'saveLayout', 'selectProject', 'selectSession']);
+  expect(probe.editKeys).toEqual(['paste']);
+  expect(probe.menuKeys).toEqual(['onCommand']);
 
   // The bridge works and reports the isolated socket, not the real one.
   const info = await page.evaluate(() =>

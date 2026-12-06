@@ -1,40 +1,68 @@
 import type { TermHubSession, TmuxSessionInfo } from '@termhub/shared';
+import type { PaneTarget } from '@termhub/shared/constants';
 
+import { paneViewState, resolvePaneTarget, type PaneViewState } from '@renderer/lib/pane-state';
+import { activePane } from '@renderer/lib/workspace-layout';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
-import { useTerminalStore } from '@renderer/stores/terminal-store';
+import { useTerminalStore, type PaneClient } from '@renderer/stores/terminal-store';
+import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 
 export interface ShownSession {
-  /** The TermHub session on screen, if the shown tmux session has a record. */
+  /** The TermHub session of the active pane, if its target is a session with a record. */
   record: TermHubSession | null;
-  /** The unlinked managed tmux session on screen, if any. */
+  /** The unlinked managed tmux session of the active pane, while it exists. */
   unlinked: TmuxSessionInfo | null;
-  /** tmux name of what the Workspace shows (attached, being attached, or last shown). */
+  /** tmux name the active pane is about (null: no pane, empty pane, unknown record). */
   tmuxName: string | null;
 }
 
-/**
- * What the Workspace is about. While a client is attached (or attaching), the
- * tmux name decides; otherwise the selected TermHub session, then the last
- * shown tmux session (e.g. an unlinked one after Detach).
- */
-export function useShownSession(): ShownSession {
-  const liveName = useTerminalStore((s) => s.targetSessionName ?? s.currentClient?.sessionName ?? null);
-  const lastSessionName = useTerminalStore((s) => s.lastSessionName);
-  const activeSessionId = useSessionsStore((s) => s.activeSessionId);
-  const sessions = useSessionsStore((s) => s.sessions);
-  const unlinkedList = useSessionsStore((s) => s.unlinked);
+export interface PaneSession extends ShownSession {
+  paneId: string;
+  target: PaneTarget;
+  /** The tmux session exists per the latest listing (null: no listing yet / empty pane). */
+  live: boolean | null;
+  /** Terminal-layer state of the pane, when it has one. */
+  client: PaneClient | undefined;
+  state: PaneViewState;
+}
 
-  if (liveName !== null) {
-    const record = sessions.find((x) => x.tmuxSessionName === liveName) ?? null;
-    const unlinked = record ? null : (unlinkedList.find((x) => x.name === liveName) ?? null);
-    return { record, unlinked, tmuxName: liveName };
-  }
-  const active = activeSessionId !== null ? sessions.find((x) => x.id === activeSessionId) : undefined;
-  if (active) return { record: active, unlinked: null, tmuxName: active.tmuxSessionName };
-  if (lastSessionName !== null) {
-    const record = sessions.find((x) => x.tmuxSessionName === lastSessionName) ?? null;
-    const unlinked = record ? null : (unlinkedList.find((x) => x.name === lastSessionName) ?? null);
-    return { record, unlinked, tmuxName: lastSessionName };
-  }
-  return { record: null, unlinked: null, tmuxName: null };
+const NONE: ShownSession = { record: null, unlinked: null, tmuxName: null };
+
+/** What a given pane shows (target resolved against the listing + its client state). */
+export function usePaneSession(paneId: string, target: PaneTarget): PaneSession {
+  const sessions = useSessionsStore((s) => s.sessions);
+  const unlinked = useSessionsStore((s) => s.unlinked);
+  const loaded = useSessionsStore((s) => s.loaded);
+  const client = useTerminalStore((s) => s.panes[paneId]);
+  const resolved = resolvePaneTarget(target, { sessions, unlinked, loaded });
+  return {
+    paneId,
+    target,
+    record: resolved.record,
+    unlinked: resolved.unlinked,
+    tmuxName: resolved.tmuxName,
+    live: resolved.live,
+    client,
+    state: paneViewState(target, resolved, client),
+  };
+}
+
+const EMPTY_TARGET: PaneTarget = { kind: 'empty' };
+
+/**
+ * The ACTIVE pane's session (what the SessionInfoBar and the sidebar
+ * highlight are about). Follows the pane's target, not the last attached
+ * client: an unlinked session is "shown" only while it is a pane's target.
+ */
+export function useActivePaneSession(): PaneSession | null {
+  const pane = useWorkspaceStore((s) => activePane(s)?.pane ?? null);
+  const session = usePaneSession(pane?.paneId ?? '', pane?.target ?? EMPTY_TARGET);
+  return pane ? session : null;
+}
+
+/** `{ record, unlinked, tmuxName }` of the active pane (all null without one). */
+export function useShownSession(): ShownSession {
+  const session = useActivePaneSession();
+  if (!session) return NONE;
+  return { record: session.record, unlinked: session.unlinked, tmuxName: session.tmuxName };
 }

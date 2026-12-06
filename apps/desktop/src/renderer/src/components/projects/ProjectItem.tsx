@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Project } from '@termhub/shared';
-import { MoreHorizontal } from 'lucide-react';
+import { ChevronRight, MoreHorizontal, Plus } from 'lucide-react';
 
 import { cn } from '@renderer/lib/utils';
 
@@ -19,10 +19,26 @@ interface ProjectItemProps {
   /** The project view is on screen (stronger highlight). */
   emphasized: boolean;
   onSelect: (projectId: string) => void;
+  /** Its sessions are shown inline under the row. */
+  expanded: boolean;
+  onToggleExpand: (projectId: string) => void;
+  /** "+" quick create: new session dialog prefilled with this project. */
+  onQuickCreate: (projectId: string) => void;
+  /** Why quick create is unavailable, or null. */
+  quickCreateDisabledReason: string | null;
 }
 
 /** One project row in the sidebar: select on click, actions in the "⋯" / context menu. */
-export function ProjectItem({ project, selected, emphasized, onSelect }: ProjectItemProps) {
+export function ProjectItem({
+  project,
+  selected,
+  emphasized,
+  onSelect,
+  expanded,
+  onToggleExpand,
+  onQuickCreate,
+  quickCreateDisabledReason,
+}: ProjectItemProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const hint = AVAILABILITY_HINT[project.availability];
   const unavailable = hint !== null;
@@ -51,10 +67,27 @@ export function ProjectItem({ project, selected, emphasized, onSelect }: Project
       ) : null}
       <button
         type="button"
+        data-testid="project-expand-btn"
+        data-expanded={expanded ? 'true' : 'false'}
+        aria-expanded={expanded}
+        aria-controls={`project-sessions-${project.id}`}
+        aria-label={`${expanded ? 'Collapse' : 'Expand'} ${project.name}`}
+        title={expanded ? 'Hide sessions' : 'Show sessions'}
+        onClick={() => onToggleExpand(project.id)}
+        className="app-no-drag ml-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-subtle-foreground outline-none hover:bg-surface-4 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3"
+      >
+        <ChevronRight className={cn('transition-transform duration-100', expanded && 'rotate-90')} />
+      </button>
+      <button
+        type="button"
         title={title}
         aria-current={selected ? 'true' : undefined}
         onClick={() => onSelect(project.id)}
-        className="app-no-drag flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-md pr-7 pl-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className={cn(
+          'app-no-drag flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pr-7 pl-1 text-left outline-none transition-[padding] focus-visible:ring-2 focus-visible:ring-ring/50',
+          'group-focus-within:pr-13 group-hover:pr-13',
+          menuOpen && 'pr-13',
+        )}
       >
         <ProjectAvatar project={project} />
         <span
@@ -68,12 +101,27 @@ export function ProjectItem({ project, selected, emphasized, onSelect }: Project
         </span>
         {project.liveSessionCount > 0 ? (
           <span
-            className="shrink-0 font-mono text-2xs text-success tabular-nums group-hover:opacity-0"
+            className="shrink-0 font-mono text-2xs text-success tabular-nums group-focus-within:opacity-0 group-hover:opacity-0"
             title={`${project.liveSessionCount} live`}
           >
             {project.liveSessionCount}
           </span>
         ) : null}
+      </button>
+      <button
+        type="button"
+        aria-label={`New session in ${project.name}`}
+        title={quickCreateDisabledReason ?? `New session in ${project.name}`}
+        data-testid="project-quick-session-btn"
+        disabled={quickCreateDisabledReason !== null}
+        onClick={() => onQuickCreate(project.id)}
+        className={cn(
+          'app-no-drag absolute right-7 inline-flex size-6 items-center justify-center rounded-sm text-muted-foreground outline-none transition-opacity',
+          'hover:bg-surface-4 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:text-subtle-foreground [&_svg]:size-3.5',
+          menuOpen ? 'opacity-100' : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100',
+        )}
+      >
+        <Plus />
       </button>
       <ProjectMenu project={project} open={menuOpen} onOpenChange={setMenuOpen}>
         <button

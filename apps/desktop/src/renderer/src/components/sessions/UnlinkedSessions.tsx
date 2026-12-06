@@ -3,11 +3,12 @@ import { Link2, Square } from 'lucide-react';
 
 import { IconButton } from '@renderer/components/ui/icon-button';
 import { StatusIndicator } from '@renderer/components/ui/status-indicator';
+import { useShownSession } from '@renderer/hooks/use-shown-session';
+import { openInWorkspace } from '@renderer/lib/open-in-workspace';
 import { shortSessionId } from '@renderer/lib/tmux-names';
 import { cn } from '@renderer/lib/utils';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
-import { useTerminalStore } from '@renderer/stores/terminal-store';
 
 const SECTION_HEADING = 'text-2xs font-semibold tracking-[0.06em] text-subtle-foreground uppercase';
 
@@ -21,9 +22,7 @@ export function UnlinkedSessions() {
   const databaseAvailable = useSessionsStore((s) => s.databaseAvailable);
   const hasProjects = useProjectsStore((s) => s.projects.length > 0);
   const openDialog = useSessionsStore((s) => s.openDialog);
-  const selectUnlinked = useSessionsStore((s) => s.selectUnlinked);
-  const shownName = useTerminalStore((s) => s.targetSessionName ?? s.currentClient?.sessionName ?? null);
-  const activeSessionId = useSessionsStore((s) => s.activeSessionId);
+  const shownUnlinkedName = useShownSession().unlinked?.name ?? null;
 
   if (unlinked.length === 0) return null;
 
@@ -48,9 +47,9 @@ export function UnlinkedSessions() {
           <li key={session.name}>
             <UnlinkedItem
               session={session}
-              active={activeSessionId === null && shownName === session.name}
+              active={shownUnlinkedName === session.name}
               adoptDisabledReason={adoptDisabledReason}
-              onAttach={() => void selectUnlinked(session.name)}
+              onAttach={(newTab) => void openInWorkspace({ kind: 'unlinked', tmuxName: session.name }, newTab)}
               onAdopt={() => openDialog({ kind: 'adopt', sessionName: session.name })}
               onStop={() => openDialog({ kind: 'stop-unlinked', sessionName: session.name })}
             />
@@ -65,7 +64,8 @@ interface UnlinkedItemProps {
   session: TmuxSessionInfo;
   active: boolean;
   adoptDisabledReason: string | null;
-  onAttach: () => void;
+  /** `newTab`: Option was held (open in a new Workspace tab). */
+  onAttach: (newTab: boolean) => void;
   onAdopt: () => void;
   onStop: () => void;
 }
@@ -88,8 +88,8 @@ function UnlinkedItem({ session, active, adoptDisabledReason, onAttach, onAdopt,
       ) : null}
       <button
         type="button"
-        title={`${session.name}\nClick to attach`}
-        onClick={onAttach}
+        title={`${session.name}\nClick to attach (⌥-click: new tab)`}
+        onClick={(event) => onAttach(event.altKey)}
         className="app-no-drag flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-md pr-14 pl-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         <StatusIndicator

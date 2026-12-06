@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Settings, SquareTerminal } from 'lucide-react';
+import { Search, Settings, SquareTerminal } from 'lucide-react';
 
 import { ProjectList } from '@renderer/components/projects/ProjectList';
 import { ProjectSearch } from '@renderer/components/projects/ProjectSearch';
@@ -27,6 +27,7 @@ export function Sidebar() {
         <NavItem view="workspace" testId="nav-workspace" icon={<SquareTerminal />}>
           Workspace
         </NavItem>
+        <SearchItem />
       </nav>
 
       <ProjectList />
@@ -44,6 +45,28 @@ export function Sidebar() {
         </NavItem>
       </div>
     </aside>
+  );
+}
+
+const NAV_ITEM_CLASS = cn(
+  'app-no-drag flex h-7 w-full items-center gap-2.5 rounded-md px-2.5 text-base outline-none transition-colors',
+  'focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-[15px] [&_svg]:shrink-0',
+);
+
+/** Opens the global search palette (same as ⌘K). */
+function SearchItem() {
+  const openPalette = useUiStore((s) => s.openPalette);
+  return (
+    <button
+      type="button"
+      data-testid="nav-search"
+      onClick={openPalette}
+      className={cn(NAV_ITEM_CLASS, 'text-muted-foreground hover:bg-surface-3/70 hover:text-foreground')}
+    >
+      <Search />
+      <span className="flex-1 text-left">Search</span>
+      <Kbd>⌘K</Kbd>
+    </button>
   );
 }
 
@@ -66,8 +89,7 @@ function NavItem({ view, testId, icon, trailing, children }: NavItemProps) {
       aria-current={active ? 'page' : undefined}
       onClick={() => navigate(view)}
       className={cn(
-        'app-no-drag flex h-7 w-full items-center gap-2.5 rounded-md px-2.5 text-base outline-none transition-colors',
-        'focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-[15px] [&_svg]:shrink-0',
+        NAV_ITEM_CLASS,
         active
           ? 'bg-surface-3 text-foreground [&_svg]:text-primary'
           : 'text-muted-foreground hover:bg-surface-3/70 hover:text-foreground',

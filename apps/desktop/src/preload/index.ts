@@ -15,6 +15,7 @@ import type {
  */
 const InvokeChannel = {
   SystemGetInfo: 'system:get-info',
+  EditPaste: 'edit:paste',
   TerminalAttach: 'terminal:attach',
   TerminalDetach: 'terminal:detach',
   TerminalGetSessionInfo: 'terminal:get-session-info',
@@ -38,6 +39,7 @@ const InvokeChannel = {
   WorkspaceSelectSession: 'workspace:select-session',
   AgentsList: 'agents:list',
   AgentsOpenDocs: 'agents:open-docs',
+  WorkspaceSaveLayout: 'workspace:save-layout',
 } as const satisfies typeof InvokeChannelMap;
 
 const SendChannel = {
@@ -53,6 +55,7 @@ const EventChannel = {
   TerminalExited: 'terminal:exited',
   TerminalError: 'terminal:error',
   SessionsChanged: 'sessions:changed',
+  MenuCommand: 'menu:command',
 } as const satisfies typeof EventChannelMap;
 
 type EventChannelName = (typeof EventChannel)[keyof typeof EventChannel];
@@ -70,6 +73,9 @@ const api: TermHubApi = {
   system: {
     getInfo: () => ipcRenderer.invoke(InvokeChannel.SystemGetInfo),
   },
+  edit: {
+    paste: () => ipcRenderer.invoke(InvokeChannel.EditPaste),
+  },
   projects: {
     list: () => ipcRenderer.invoke(InvokeChannel.ProjectsList),
     pickDirectory: (req) => ipcRenderer.invoke(InvokeChannel.ProjectsPickDirectory, req),
@@ -83,6 +89,10 @@ const api: TermHubApi = {
     get: () => ipcRenderer.invoke(InvokeChannel.WorkspaceGet),
     selectProject: (req) => ipcRenderer.invoke(InvokeChannel.WorkspaceSelectProject, req),
     selectSession: (req) => ipcRenderer.invoke(InvokeChannel.WorkspaceSelectSession, req),
+    saveLayout: (req) => ipcRenderer.invoke(InvokeChannel.WorkspaceSaveLayout, req),
+  },
+  menu: {
+    onCommand: (listener) => subscribe(EventChannel.MenuCommand, listener),
   },
   agents: {
     list: (req) => ipcRenderer.invoke(InvokeChannel.AgentsList, req),

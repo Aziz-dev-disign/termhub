@@ -1,0 +1,161 @@
+import { useEffect, useRef } from 'react';
+import type { PaneTarget } from '@termhub/shared/constants';
+import { X } from 'lucide-react';
+
+import { SessionAgent } from '@renderer/components/agents/AgentIcon';
+import { TerminalView } from '@renderer/components/terminal/TerminalView';
+import { IconButton } from '@renderer/components/ui/icon-button';
+import { StatusIndicator } from '@renderer/components/ui/status-indicator';
+import { usePaneSession, type PaneSession } from '@renderer/hooks/use-shown-session';
+import { PANE_STATE_META } from '@renderer/lib/pane-state-meta';
+import { estimateTerminalSize, terminalActions } from '@renderer/lib/terminal-registry';
+import { cn } from '@renderer/lib/utils';
+import { useTerminalStore } from '@renderer/stores/terminal-store';
+import { useWorkspaceStore } from '@renderer/stores/workspace-store';
+
+import { PaneSessionPicker } from './PaneSessionPicker';
+import { SessionEndedPanel } from './SessionEndedPanel';
+import { TerminalEmptyState } from './TerminalEmptyState';
+
+/** Padding around xterm inside a pane (must match the host classes below). */
+const PAD_X = 16;
+const PAD_Y = 12;
+
+interface PaneViewProps {
+  paneId: string;
+  target: PaneTarget;
+  active: boolean;
+  /** The tab holds more than one pane: show the pane header and the active ring. */
+  split: boolean;
+  /** The workspace view is shown (focus is only given while visible). */
+  visible: boolean;
+}
+
+function paneLabel(pane: PaneSession): string {
+  if (pane.record) return pane.record.name;
+  if (pane.tmuxName) return pane.tmuxName;
+  return pane.target.kind === 'empty' ? 'Empty pane' : 'Unknown session';
+}
+
+function PaneHeader({ pane, active }: { pane: PaneSession; active: boolean }) {
+  const meta = PANE_STATE_META[pane.state];
+  return (
+    <div
+      data-testid="pane-header"
+      className={cn(
+        'flex h-6 shrink-0 items-center gap-1.5 border-b border-border-subtle pr-1 pl-2.5 text-xs',
+        active ? 'bg-surface/80 text-foreground/90' : 'bg-background text-muted-foreground',
+      )}
+    >
+      <StatusIndicator state={meta.indicator} label={meta.label} />
+      {pane.record ? <SessionAgent agentType={pane.record.agentType} /> : null}
+      <span className={cn('min-w-0 flex-1 truncate', !pane.record && pane.tmuxName && 'font-mono text-2xs')}>
+        {paneLabel(pane)}
+      </span>
+      <IconButton
+        size="sm"
+        label="Close pane (⌘W) — the session keeps running"
+        data-testid="pane-close-btn"
+        onClick={(event) => {
+          event.stopPropagation();
+          void useWorkspaceStore.getState().closePane(pane.paneId);
+        }}
+      >
+        <X />
+      </IconButton>
+    </div>
+  );
+}
+
+/**
+ * One pane: its own TerminalView + tmux client when attached, otherwise its
+ * state (picker, not attached, disconnected, ended). Clicking or focusing it
+ * makes it the active pane.
+ */
+export function PaneView({ paneId, target, active, split, visible }: PaneViewProps) {
+  const pane = usePaneSession(paneId, target);
+  const focusRequest = useWorkspaceStore((s) => s.focusRequest);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const client = pane.client?.client ?? null;
+
+  // Estimated size for the first attach of a pane never measured by a terminal
+  // (a measured size always wins: see terminal-store setPaneSize).
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host || client) return;
+    const measure = (): void => {
+      const width = host.clientWidth - PAD_X;
+      const height = host.clientHeight - PAD_Y;
+      if (width <= 0 || height <= 0) return;
+      useTerminalStore.getState().setPaneSize(paneId, estimateTerminalSize(width, height), 'estimate');
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [paneId, client]);
+
+  // The active pane's terminal takes the keyboard focus when asked (tab /
+  // pane switch, open from the sidebar or the palette). Retried once: a
+  // closing dialog restores its own focus first.
+  useEffect(() => {
+    if (!active || !visible) return;
+    const focus = (): void => {
+      const actions = terminalActions(paneId);
+      if (actions && !actions.hasFocus()) actions.focus();
+    };
+    const frame = requestAnimationFrame(focus);
+    const timer = setTimeout(focus, 180);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [active, visible, focusRequest, paneId, client?.clientId]);
+
+  const activate = (): void => useWorkspaceStore.getState().activatePane(paneId);
+
+  return (
+    <div
+      data-testid="pane"
+      data-pane-id={paneId}
+      data-active={active ? 'true' : 'false'}
+      data-session-id={target.kind === 'session' ? target.sessionId : ''}
+      data-tmux-name={pane.tmuxName ?? ''}
+      data-client-id={client?.clientId ?? ''}
+      data-pane-state={pane.state}
+      onPointerDownCapture={activate}
+      onFocusCapture={activate}
+      className={cn(
+        'relative flex min-h-0 min-w-0 flex-1 flex-col bg-background',
+        split &&
+          (active
+            ? 'after:pointer-events-none after:absolute after:inset-0 after:z-10 after:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_55%,transparent)]'
+            : 'opacity-[0.93]'),
+      )}
+    >
+      {split ? <PaneHeader pane={pane} active={active} /> : null}
+      <div ref={hostRef} className="relative min-h-0 flex-1">
+        {client ? (
+          <div
+            // Subtle focus indicator: a faint inset ring while the terminal has focus.
+            className="absolute inset-0 pt-2 pr-1 pb-1 pl-3 shadow-[inset_0_0_0_1px_transparent] transition-shadow duration-150 has-[[data-focused=true]]:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_22%,transparent)]"
+          >
+            <TerminalView
+              key={client.clientId}
+              paneId={paneId}
+              clientId={client.clientId}
+              initialSize={client.attachSize}
+              autoFocus={active && visible}
+            />
+          </div>
+        ) : target.kind === 'empty' ? (
+          <PaneSessionPicker paneId={paneId} />
+        ) : pane.state === 'ended' && pane.record ? (
+          <SessionEndedPanel session={pane.record} lastExit={pane.client?.lastExit ?? null} />
+        ) : (
+          <TerminalEmptyState pane={pane} />
+        )}
+      </div>
+    </div>
+  );
+}

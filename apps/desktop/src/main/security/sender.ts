@@ -20,6 +20,11 @@ export class SenderValidator {
     contents.once('destroyed', () => this.trusted.delete(id));
   }
 
+  /** True for a live webContents we created (used before Main pushes an event to it). */
+  isTrustedContents(contents: WebContents): boolean {
+    return !contents.isDestroyed() && this.trusted.has(contents.id);
+  }
+
   isTrusted(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
     const contents = event.sender;
     if (contents.isDestroyed() || !this.trusted.has(contents.id)) return false;

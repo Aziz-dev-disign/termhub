@@ -16,9 +16,16 @@ export type View = 'workspace' | 'settings' | 'project';
 interface UiState {
   view: View;
   navigate: (view: View) => void;
+  /** Phase 6: global search palette (Cmd+K). */
+  paletteOpen: boolean;
+  openPalette: () => void;
+  closePalette: () => void;
 }
 
 export const useUiStore = create<UiState>()((set) => ({
   view: 'workspace',
   navigate: (view) => set({ view }),
+  paletteOpen: false,
+  openPalette: () => set({ paletteOpen: true }),
+  closePalette: () => set({ paletteOpen: false }),
 }));

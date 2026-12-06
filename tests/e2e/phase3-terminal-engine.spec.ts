@@ -671,7 +671,7 @@ test('lossless output: a fast burst keeps every line, live and after re-attach',
   await expectEachLineOnce(page, uniq, 'after re-attach');
 });
 
-test('search overlay (Cmd+F), next/prev, Esc returns focus; Cmd+K clears the local viewport', async () => {
+test('search overlay (Cmd+F), next/prev, Esc returns focus; Cmd+Shift+K clears the local viewport (Cmd+K does not)', async () => {
   test.setTimeout(120_000);
   const { page } = await launch();
   const session = await createSessionViaUi(page, tmux);
@@ -726,12 +726,22 @@ test('search overlay (Cmd+F), next/prev, Esc returns focus; Cmd+K clears the loc
   await page.getByTestId('terminal-search-close').click();
   await expect(page.getByTestId('terminal-search')).toBeHidden();
 
-  // Cmd+K: local viewport cleared, tmux pane untouched, still interactive.
+  // Phase 6: Cmd+K is the global search palette (it must NOT clear); clearing moved to Cmd+Shift+K.
   await page.getByTestId('terminal-container').click();
+  const rowsBeforeK = await visibleLines(page);
+  expect(rowsBeforeK.join('').length).toBeGreaterThan(0);
   await page.keyboard.press('Meta+k');
+  await expect(page.getByTestId('command-palette')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('command-palette')).toBeHidden();
+  expect(await visibleLines(page), 'Cmd+K must not clear the viewport').toEqual(rowsBeforeK);
+  expect(await scrollToTop(page, '1'), 'nor the local scrollback').toBe(true);
+  // Cmd+Shift+K: local viewport cleared, tmux pane untouched, still interactive.
+  await page.getByTestId('terminal-container').click();
+  await page.keyboard.press('Meta+Shift+k');
   await expect(terminalRows(page)).not.toContainText('NEEDLE_2500_3');
   expect(await tmux.capturePane(session)).toContain('NEEDLE_2500_3');
-  expect(await scrollToTop(page, '1'), 'Cmd+K also clears local scrollback').toBe(false);
+  expect(await scrollToTop(page, '1'), 'Cmd+Shift+K also clears local scrollback').toBe(false);
   await runInTerminal(page, 'echo CLEARED_$((40+2))');
   await expect(terminalRows(page)).toContainText('CLEARED_42');
 });

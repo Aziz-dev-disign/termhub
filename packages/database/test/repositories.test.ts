@@ -112,6 +112,7 @@ describe('workspaceState', () => {
       selectedProjectId: null,
       activeSessionId: null,
       layoutConfig: null,
+      layoutConfigUnreadable: false,
       updatedAt: 0,
     });
     expect(count(raw, 'workspace_state')).toBe(0);
@@ -126,6 +127,7 @@ describe('workspaceState', () => {
       selectedProjectId: 'p1',
       activeSessionId: null,
       layoutConfig: null,
+      layoutConfigUnreadable: false,
       updatedAt: 5_000,
     });
 
@@ -135,6 +137,7 @@ describe('workspaceState', () => {
       selectedProjectId: 'p1',
       activeSessionId: 's1',
       layoutConfig: layout,
+      layoutConfigUnreadable: false,
       updatedAt: 6_000,
     });
 
@@ -144,12 +147,14 @@ describe('workspaceState', () => {
       selectedProjectId: 'p1',
       activeSessionId: 's1',
       layoutConfig: null,
+      layoutConfigUnreadable: false,
       updatedAt: 7_000,
     });
     expect(db.workspaceState.get()).toEqual({
       selectedProjectId: 'p1',
       activeSessionId: 's1',
       layoutConfig: null,
+      layoutConfigUnreadable: false,
       updatedAt: 7_000,
     });
     expect(raw.prepare('SELECT id FROM workspace_state').pluck().all()).toEqual([1]);

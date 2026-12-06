@@ -9,15 +9,16 @@ import { Separator } from '@renderer/components/ui/separator';
 import { StatusIndicator, type IndicatorState } from '@renderer/components/ui/status-indicator';
 import { SessionStatusBadge } from '@renderer/components/sessions/SessionStatusBadge';
 import { useSessionDetails } from '@renderer/hooks/use-session-details';
-import type { ShownSession } from '@renderer/hooks/use-shown-session';
-import { isLiveSession } from '@renderer/lib/session-status';
+import type { PaneSession } from '@renderer/hooks/use-shown-session';
+import type { PaneViewState } from '@renderer/lib/pane-state';
 import { useProjectsStore } from '@renderer/stores/projects-store';
-import { useTerminalStore, type TerminalStatus } from '@renderer/stores/terminal-store';
+import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 
 import { StopSessionDialog, type StopTarget } from './StopSessionDialog';
 
+/** `terminal-status` badge of the ACTIVE pane (`data-status` keeps the Phase 3 values). */
 const STATUS: Record<
-  TerminalStatus,
+  PaneViewState | 'idle',
   {
     label: string;
     variant: 'success' | 'default' | 'secondary' | 'warning' | 'destructive';
@@ -25,6 +26,7 @@ const STATUS: Record<
   }
 > = {
   idle: { label: 'No client', variant: 'secondary', indicator: 'neutral' },
+  empty: { label: 'No client', variant: 'secondary', indicator: 'neutral' },
   attaching: { label: 'Attaching', variant: 'default', indicator: 'pending' },
   attached: { label: 'Attached', variant: 'success', indicator: 'running' },
   detached: { label: 'Detached', variant: 'secondary', indicator: 'detached' },
@@ -150,26 +152,30 @@ function ExternalSessionId({ id }: { id: string }) {
   );
 }
 
-/** Header of the Workspace: shown session, client status, detach / re-attach / stop. */
-export function SessionInfoBar({ shown }: { shown: ShownSession }) {
-  const status = useTerminalStore((s) => s.status);
-  const currentClient = useTerminalStore((s) => s.currentClient);
-  const busy = useTerminalStore((s) => s.busy);
-  const detach = useTerminalStore((s) => s.detach);
-  const attach = useTerminalStore((s) => s.attach);
+/** Header of the Workspace: the ACTIVE pane's session, client status, detach / re-attach / stop. */
+export function SessionInfoBar({ pane }: { pane: PaneSession | null }) {
+  const attachPane = useWorkspaceStore((s) => s.attachPane);
+  const detachPane = useWorkspaceStore((s) => s.detachPane);
+  const record = pane?.record ?? null;
+  const unlinked = pane?.unlinked ?? null;
+  const tmuxName = pane?.tmuxName ?? null;
+  const currentClient = pane?.client?.client ?? null;
+  const busy = pane?.client?.busy ?? false;
   const projectName = useProjectsStore((s) =>
-    shown.record ? (s.projects.find((p) => p.id === shown.record?.projectId)?.name ?? null) : null,
+    record ? (s.projects.find((p) => p.id === record.projectId)?.name ?? null) : null,
   );
 
   const { details } = useSessionDetails(currentClient?.sessionName ?? null, currentClient?.clientId ?? null);
   const [stopOpen, setStopOpen] = useState(false);
 
-  const { record, unlinked, tmuxName } = shown;
+  /** `data-status` values of Phase 3/4: idle without a pane or for an empty pane. */
+  const status: PaneViewState | 'idle' = !pane || pane.state === 'empty' ? 'idle' : pane.state;
   /** The shown tmux session still exists (per the latest listing). */
-  const exists = record ? isLiveSession(record) : unlinked !== null;
+  const exists = pane?.live === true;
   const meta = STATUS[status];
-  const canReattach = !currentClient && exists && tmuxName !== null && status !== 'attaching';
-  const canStop = exists && tmuxName !== null && status !== 'attaching';
+  const attaching = status === 'attaching';
+  const canReattach = !currentClient && exists && tmuxName !== null && !attaching;
+  const canStop = exists && tmuxName !== null && !attaching;
   const stopTarget: StopTarget | null = !tmuxName
     ? null
     : record
@@ -232,7 +238,7 @@ export function SessionInfoBar({ shown }: { shown: ShownSession }) {
               ) : null}
             </>
           ) : (
-            <span className="text-sm text-muted-foreground">No session selected</span>
+            <span className="text-sm text-muted-foreground">{pane ? 'Empty pane' : 'No session selected'}</span>
           )}
         </div>
 
@@ -242,7 +248,7 @@ export function SessionInfoBar({ shown }: { shown: ShownSession }) {
             size="sm"
             data-testid="detach-btn"
             disabled={busy}
-            onClick={() => void detach()}
+            onClick={() => void detachPane(pane?.paneId)}
             title="Detach this view. The tmux session keeps running."
           >
             <Unplug />
@@ -255,7 +261,7 @@ export function SessionInfoBar({ shown }: { shown: ShownSession }) {
             size="sm"
             data-testid="reattach-btn"
             disabled={busy}
-            onClick={() => void attach(tmuxName)}
+            onClick={() => void attachPane(pane?.paneId)}
             title={`Attach a new view to ${record?.name ?? tmuxName}`}
           >
             <RotateCcw />

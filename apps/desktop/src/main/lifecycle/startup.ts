@@ -12,6 +12,7 @@ import {
 import { InvalidConfigError, loadAppConfig, type AppConfig } from '../config';
 import { registerIpcHandlers } from '../ipc';
 import { createLogger, describeError } from '../logger';
+import { installAppMenu } from '../menu/app-menu';
 import { registerAppProtocolHandler, registerAppSchemePrivileges } from '../security/app-protocol';
 import { buildDevCsp, installCspHeaders, PRODUCTION_CSP } from '../security/csp';
 import { denyAllPermissions } from '../security/hardening';
@@ -48,7 +49,8 @@ const DATABASE_CLOSE_TIMEOUT_MS = 1000;
  *   6. database: open + migrate (failure => degraded status, app continues)
  *   7. services: terminal, system info, projects, workspace, agents (registry,
  *      detection lazy and cached: nothing is started) -> AppContext
- *   8. IPC handlers
+ *   8. IPC handlers, native application menu (set once; renderer-owned
+ *      shortcuts are never menu accelerators)
  *   9. terminal engine warm-up (async, non-fatal): write <userData>/tmux.conf,
  *      create the engine with it, ensure the tmux server runs
  *  10. main window
@@ -86,6 +88,7 @@ export function startApp(): void {
       installRuntimeSecurity(config);
       context = createAppContext(config, coordinator);
       registerIpcHandlers(context);
+      installAppMenu(context, createLogger('menu'));
       void reconcileAtStartup(context);
       log.info('starting', {
         version: app.getVersion(),
@@ -173,7 +176,7 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     systemInfo,
     // Both return DATABASE_UNAVAILABLE while the store is not open.
     projects: new ProjectService({ database }),
-    workspace: new WorkspaceService({ database }),
+    workspace: new WorkspaceService({ database, logger: createLogger('workspace') }),
     sessions,
     agents,
   };

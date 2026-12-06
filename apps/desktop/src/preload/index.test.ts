@@ -1,0 +1,47 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { MenuCommandEvent, TermHubApi } from '@termhub/shared';
+
+type Handler = (event: unknown, payload: unknown) => void;
+
+const exposed: { api?: TermHubApi } = {};
+const listeners = new Map<string, Set<Handler>>();
+const invoke = vi.fn(async () => ({ ok: true, data: undefined }));
+
+vi.mock('electron', () => ({
+  contextBridge: {
+    exposeInMainWorld: (key: string, api: TermHubApi) => {
+      if (key === 'termhub') exposed.api = api;
+    },
+  },
+  ipcRenderer: {
+    invoke,
+    send: vi.fn(),
+    on: (channel: string, handler: Handler) => {
+      if (!listeners.has(channel)) listeners.set(channel, new Set());
+      listeners.get(channel)!.add(handler);
+    },
+    removeListener: (channel: string, handler: Handler) => listeners.get(channel)?.delete(handler),
+  },
+}));
+
+await import('./index');
+const api = exposed.api!;
+
+describe('preload Phase 6 API', () => {
+  it('workspace.saveLayout invokes workspace:save-layout with the request', async () => {
+    const req = { layout: { version: 1 as const, tabs: [], activeTabId: null } };
+    await api.workspace.saveLayout(req);
+    expect(invoke).toHaveBeenCalledWith('workspace:save-layout', req);
+  });
+
+  it('menu.onCommand forwards the payload only and removes its listener on unsubscribe', () => {
+    const received: MenuCommandEvent[] = [];
+    const unsubscribe = api.menu.onCommand((event) => received.push(event));
+    const handlers = listeners.get('menu:command')!;
+    expect(handlers.size).toBe(1);
+    for (const handler of handlers) handler({ sender: 'ipc-event' }, { command: 'close-pane' });
+    expect(received).toEqual([{ command: 'close-pane' }]);
+    unsubscribe();
+    expect(handlers.size).toBe(0);
+  });
+});

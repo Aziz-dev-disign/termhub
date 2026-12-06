@@ -43,11 +43,16 @@ export interface WorkspaceState {
   selectedProjectId: string | null;
   activeSessionId: string | null;
   layoutConfig: JsonValue | null;
+  /**
+   * Phase 6: true when layout_config holds text that is not valid JSON
+   * (layoutConfig is then null). Never throws, never echoes the content.
+   */
+  layoutConfigUnreadable: boolean;
   /** Epoch milliseconds; 0 when the singleton row has never been persisted. */
   updatedAt: number;
 }
 
-export type WorkspaceStatePatch = Partial<Omit<WorkspaceState, 'updatedAt'>>;
+export type WorkspaceStatePatch = Partial<Omit<WorkspaceState, 'updatedAt' | 'layoutConfigUnreadable'>>;
 
 /** workspace_state is a singleton row (id = 1). */
 export interface WorkspaceStateRepository {

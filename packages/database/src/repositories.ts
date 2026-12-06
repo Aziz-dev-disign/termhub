@@ -90,11 +90,43 @@ function assertWorkspaceStatePatch(patch: unknown): asserts patch is WorkspaceSt
   if (p.layoutConfig !== undefined) assertJsonValue(p.layoutConfig, 'layoutConfig');
 }
 
-function toWorkspaceState(row: schema.WorkspaceStateRow): WorkspaceState {
+/**
+ * workspace_state columns, with layout_config read as RAW text: drizzle's JSON
+ * mode would throw on a corrupted value (and its error message would echo the
+ * content). It is parsed here instead; unreadable JSON is reported, not thrown.
+ */
+function workspaceStateColumns() {
+  const { workspaceState } = schema;
+  return {
+    selectedProjectId: workspaceState.selectedProjectId,
+    activeSessionId: workspaceState.activeSessionId,
+    layoutConfigRaw: sql<string | null>`${sql.identifier('layout_config')}`,
+    updatedAt: workspaceState.updatedAt,
+  };
+}
+
+interface RawWorkspaceStateRow {
+  selectedProjectId: string | null;
+  activeSessionId: string | null;
+  layoutConfigRaw: string | null;
+  updatedAt: number;
+}
+
+function toWorkspaceState(row: RawWorkspaceStateRow): WorkspaceState {
+  let layoutConfig: JsonValue | null = null;
+  let layoutConfigUnreadable = false;
+  if (row.layoutConfigRaw !== null) {
+    try {
+      layoutConfig = JSON.parse(row.layoutConfigRaw) as JsonValue;
+    } catch {
+      layoutConfigUnreadable = true;
+    }
+  }
   return {
     selectedProjectId: row.selectedProjectId,
     activeSessionId: row.activeSessionId,
-    layoutConfig: row.layoutConfig ?? null,
+    layoutConfig,
+    layoutConfigUnreadable,
     updatedAt: row.updatedAt,
   };
 }
@@ -103,11 +135,15 @@ export function createWorkspaceStateRepository(getDb: DbAccessor): WorkspaceStat
   const { workspaceState } = schema;
   return {
     get() {
-      const row = getDb().select().from(workspaceState).where(eq(workspaceState.id, WORKSPACE_STATE_ID)).get();
+      const row = getDb()
+        .select(workspaceStateColumns())
+        .from(workspaceState)
+        .where(eq(workspaceState.id, WORKSPACE_STATE_ID))
+        .get();
       // updatedAt = 0 means "never persisted".
       return row
         ? toWorkspaceState(row)
-        : { selectedProjectId: null, activeSessionId: null, layoutConfig: null, updatedAt: 0 };
+        : { selectedProjectId: null, activeSessionId: null, layoutConfig: null, layoutConfigUnreadable: false, updatedAt: 0 };
     },
     update(patch) {
       assertWorkspaceStatePatch(patch);
@@ -121,7 +157,7 @@ export function createWorkspaceStateRepository(getDb: DbAccessor): WorkspaceStat
         .insert(workspaceState)
         .values({ id: WORKSPACE_STATE_ID, ...set, updatedAt })
         .onConflictDoUpdate({ target: workspaceState.id, set })
-        .returning()
+        .returning(workspaceStateColumns())
         .get();
       return toWorkspaceState(row);
     },

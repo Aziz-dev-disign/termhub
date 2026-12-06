@@ -16,19 +16,32 @@ interface SessionItemProps {
   active: boolean;
   /** 1-based position for the ⌘1…⌘9 shortcut hint, if any. */
   shortcutIndex: number | null;
-  onSelect: (sessionId: string) => void;
+  /** `newTab`: Option was held (open in a new Workspace tab). */
+  onSelect: (sessionId: string, options: { newTab: boolean }) => void;
+  /** Row test id (`session-item` in the session list, `project-session-item` under an expanded project). */
+  testId?: string;
+  /** Compact, indented row under an expanded sidebar project. */
+  nested?: boolean;
 }
 
 /** One TermHub session in the sidebar: select on click, actions in the "⋯" / context menu. */
-export function SessionItem({ session, active, shortcutIndex, onSelect }: SessionItemProps) {
+export function SessionItem({
+  session,
+  active,
+  shortcutIndex,
+  onSelect,
+  testId = 'session-item',
+  nested = false,
+}: SessionItemProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const meta = SESSION_STATUS_META[session.status];
   const shortcut = shortcutIndex !== null ? ` (⌘${shortcutIndex})` : '';
 
   return (
     <div
-      data-testid="session-item"
+      data-testid={testId}
       data-session-id={session.id}
+      data-project-id={session.projectId}
       data-tmux-name={session.tmuxSessionName}
       data-status={session.status}
       data-active={active ? 'true' : 'false'}
@@ -38,7 +51,8 @@ export function SessionItem({ session, active, shortcutIndex, onSelect }: Sessio
         setMenuOpen(true);
       }}
       className={cn(
-        'group relative flex h-8 items-center rounded-md transition-colors',
+        'group relative flex items-center rounded-md transition-colors',
+        nested ? 'h-7' : 'h-8',
         active ? 'bg-primary/12' : 'hover:bg-surface-3',
         menuOpen && !active && 'bg-surface-3',
       )}
@@ -48,15 +62,19 @@ export function SessionItem({ session, active, shortcutIndex, onSelect }: Sessio
       ) : null}
       <button
         type="button"
-        title={`${session.name} — ${AGENT_LABEL[session.agentType]} · ${meta.label}${shortcut}\n${session.workingDirectory}`}
-        onClick={() => onSelect(session.id)}
-        className="app-no-drag flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-md pr-1 pl-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        title={`${session.name} — ${AGENT_LABEL[session.agentType]} · ${meta.label}${shortcut}\n${session.workingDirectory}\n⌥-click: open in a new tab`}
+        onClick={(event) => onSelect(session.id, { newTab: event.altKey })}
+        className={cn(
+          'app-no-drag flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-md pr-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+          nested ? 'pl-8' : 'pl-2.5',
+        )}
       >
         <StatusIndicator state={meta.indicator} />
         <SessionAgent agentType={session.agentType} className="-mr-1" />
         <span
           className={cn(
-            'min-w-0 flex-1 truncate text-base',
+            'min-w-0 flex-1 truncate',
+            nested ? 'text-sm' : 'text-base',
             active ? 'text-foreground' : 'text-foreground/85',
             !(session.status === 'running' || session.status === 'detached') && 'text-muted-foreground',
           )}

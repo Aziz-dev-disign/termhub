@@ -6,11 +6,14 @@ import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { ArrowDownToLine } from 'lucide-react';
 
+import { isAppShortcut } from '@renderer/lib/shortcuts';
 import { getTermHubApi } from '@renderer/lib/termhub-api';
 import { subscribeTerminalData } from '@renderer/lib/terminal-data-bus';
+import { registerTerminal, setCellSize } from '@renderer/lib/terminal-registry';
 import { cn } from '@renderer/lib/utils';
 import { useTerminalStore } from '@renderer/stores/terminal-store';
 
+import { TerminalContextMenu } from './TerminalContextMenu';
 import { TerminalSearchOverlay, type SearchQuery, type SearchResults } from './TerminalSearchOverlay';
 
 const TERMINAL_FONT_FAMILY = '"JetBrains Mono", ui-monospace, Menlo, monospace';
@@ -59,9 +62,13 @@ const TERMINAL_THEME: ITheme = {
 };
 
 interface TerminalViewProps {
+  /** Workspace pane owning this terminal (size reporting, action registry). */
+  paneId: string;
   clientId: string;
-  /** Size the client was attached with: xterm starts at exactly this size (see CurrentClient.attachSize). */
+  /** Size the client was attached with: xterm starts at exactly this size (see AttachedClient.attachSize). */
   initialSize: { cols: number; rows: number };
+  /** Take keyboard focus once opened (the active pane). */
+  autoFocus?: boolean;
   className?: string;
 }
 
@@ -89,6 +96,17 @@ function copySelection(term: Terminal): void {
   });
 }
 
+/**
+ * Pastes the clipboard (context menu): Main runs the native paste on this
+ * window (`webContents.paste()`), so xterm's focused textarea receives a real
+ * `paste` event, exactly like Cmd+V (bracketed paste when enabled). The page
+ * never reads the clipboard itself (no clipboard permission is granted).
+ */
+function pasteClipboard(term: Terminal): void {
+  term.focus();
+  void getTermHubApi()?.edit.paste();
+}
+
 function isValidRegex(source: string): boolean {
   try {
     new RegExp(source);
@@ -109,13 +127,18 @@ const EMPTY_QUERY: SearchQuery = { text: '', caseSensitive: false, regex: false 
  * - Cmd+C             copy the selection (falls through when nothing is selected)
  * - Cmd+V             paste (native `paste` event; xterm applies bracketed paste)
  * - Cmd+A             select the whole terminal buffer
- * - Cmd+K             clear xterm's viewport and scrollback. Local only: the
- *                     tmux pane history is untouched and comes back (prefilled)
- *                     on the next attach.
+ * - Cmd+Shift+K       clear xterm's viewport and scrollback (handled by the
+ *                     global shortcut listener through the terminal registry,
+ *                     also in the right-click menu). Local only: the tmux pane
+ *                     history is untouched and comes back (prefilled) on the
+ *                     next attach.
  * - Shift+PageUp/Down scroll one page; Cmd+Up/Down scroll to top / bottom
- * - Cmd+N, Cmd+Shift+N, Cmd+1…9: app shortcuts, never typed into the terminal
+ * - App shortcuts (Cmd+K palette, Cmd+N, Cmd+T, Cmd+D, Cmd+W, Cmd+1…9, …):
+ *   never typed into the terminal.
+ *
+ * Right click opens a context menu: Copy, Paste, Select all, Clear, Find.
  */
-export function TerminalView({ clientId, initialSize, className }: TerminalViewProps) {
+export function TerminalView({ paneId, clientId, initialSize, autoFocus = true, className }: TerminalViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const searchAddonRef = useRef<SearchAddon | null>(null);
@@ -128,6 +151,8 @@ export function TerminalView({ clientId, initialSize, className }: TerminalViewP
   const [atBottom, setAtBottom] = useState(true);
   const [focused, setFocused] = useState(false);
 
+  const autoFocusRef = useRef(autoFocus);
+  autoFocusRef.current = autoFocus;
   const queryRef = useRef(query);
   const searchOpenRef = useRef(searchOpen);
   searchOpenRef.current = searchOpen;
@@ -291,6 +316,9 @@ export function TerminalView({ clientId, initialSize, className }: TerminalViewP
         return consume(event);
       }
 
+      // App shortcuts belong to the window-level listener: never sent to the PTY.
+      if (isAppShortcut(event)) return false;
+
       switch (event.code) {
         case 'KeyF':
           if (!shiftKey) {
@@ -317,26 +345,6 @@ export function TerminalView({ clientId, initialSize, className }: TerminalViewP
         case 'KeyA':
           if (!shiftKey) {
             term.selectAll();
-            return consume(event);
-          }
-          return true;
-        case 'KeyN':
-        case 'Digit1':
-        case 'Digit2':
-        case 'Digit3':
-        case 'Digit4':
-        case 'Digit5':
-        case 'Digit6':
-        case 'Digit7':
-        case 'Digit8':
-        case 'Digit9':
-          // App shortcuts (new project / new session / nth session), handled
-          // by the window-level listener: never sent to the PTY.
-          return false;
-        case 'KeyK':
-          if (!shiftKey) {
-            term.clear();
-            updateAtBottom();
             return consume(event);
           }
           return true;
@@ -368,7 +376,8 @@ export function TerminalView({ clientId, initialSize, className }: TerminalViewP
         return;
       }
       const { cols, rows } = term;
-      useTerminalStore.getState().setTerminalSize({ cols, rows });
+      setCellSize(container.clientWidth / cols, container.clientHeight / rows);
+      useTerminalStore.getState().setPaneSize(paneId, { cols, rows });
       if (lastSent && lastSent.cols === cols && lastSent.rows === rows) return;
       lastSent = { cols, rows };
       api.terminal.resize({ clientId, cols, rows });
@@ -399,8 +408,20 @@ export function TerminalView({ clientId, initialSize, className }: TerminalViewP
       term.open(container);
       fitAndResize();
       resizeObserver.observe(container);
-      term.focus();
+      if (autoFocusRef.current) term.focus();
     });
+
+    const clear = (): void => {
+      term.clear();
+      updateAtBottom();
+    };
+    cleanups.push(
+      registerTerminal(paneId, {
+        focus: () => term.focus(),
+        clear,
+        hasFocus: () => container.contains(document.activeElement),
+      }),
+    );
 
     return () => {
       disposed = true;
@@ -411,7 +432,7 @@ export function TerminalView({ clientId, initialSize, className }: TerminalViewP
       term.dispose();
     };
   // initialSize is fixed for a given client (the view is keyed by clientId).
-  }, [clientId]);
+  }, [clientId, paneId]);
 
   const scrollToBottom = (): void => {
     termRef.current?.scrollToBottom();
@@ -424,12 +445,32 @@ export function TerminalView({ clientId, initialSize, className }: TerminalViewP
       data-focused={focused ? 'true' : 'false'}
       className={cn('relative h-full w-full', className)}
     >
-      <div
-        ref={containerRef}
-        data-testid="terminal-container"
-        data-client-id={clientId}
-        className="h-full w-full overflow-hidden"
-      />
+      <TerminalContextMenu
+        hasSelection={() => termRef.current?.hasSelection() ?? false}
+        onCopy={() => {
+          const term = termRef.current;
+          if (term?.hasSelection()) copySelection(term);
+        }}
+        onPaste={() => {
+          if (termRef.current) pasteClipboard(termRef.current);
+        }}
+        onSelectAll={() => termRef.current?.selectAll()}
+        onClear={() => {
+          termRef.current?.clear();
+          setAtBottom(true);
+        }}
+        onFind={openSearch}
+        onClosed={() => {
+          if (!searchOpenRef.current) termRef.current?.focus();
+        }}
+      >
+        <div
+          ref={containerRef}
+          data-testid="terminal-container"
+          data-client-id={clientId}
+          className="h-full w-full overflow-hidden"
+        />
+      </TerminalContextMenu>
       {searchOpen ? (
         <TerminalSearchOverlay
           query={query}

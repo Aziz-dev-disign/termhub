@@ -47,3 +47,74 @@ export const LIVE_SESSION_STATUSES = ['running', 'detached'] as const;
 
 /** Phase 4: max length of a session startup command line. */
 export const MAX_STARTUP_COMMAND_LENGTH = 4096;
+
+// ---------------------------------------------------------------------------
+// Phase 6 — workspace layout (tabs + split panes)
+// ---------------------------------------------------------------------------
+
+/** Version of the persisted `WorkspaceLayout` JSON (workspace_state.layout_config). */
+export const WORKSPACE_LAYOUT_VERSION = 1;
+/** Max open tabs. */
+export const MAX_WORKSPACE_TABS = 16;
+/** Max panes in one tab (binary split tree, so depth <= 3). */
+export const MAX_PANES_PER_TAB = 4;
+/** Bounds of a split ratio (share of the FIRST child). */
+export const SPLIT_RATIO_MIN = 0.15;
+export const SPLIT_RATIO_MAX = 0.85;
+
+/**
+ * Commands sent by the native application menu (Main -> Renderer, event
+ * `menu:command`). The menu owns these accelerators so macOS does not apply
+ * its defaults (e.g. Cmd+W closing the window).
+ * - close-pane: Cmd+W — closes the active pane (detach only, never kills); the
+ *   tab closes with its last pane. No-op without tabs (the window stays open).
+ */
+export const MENU_COMMANDS = ['close-pane'] as const;
+export type MenuCommand = (typeof MENU_COMMANDS)[number];
+
+/**
+ * What a pane shows. A pane always refers to an EXISTING session (or is empty
+ * while the user picks one): opening a pane never creates or starts anything.
+ * - session:  a TermHub session (by id).
+ * - unlinked: a managed tmux session without record (by tmux name).
+ * - empty:    nothing chosen yet / its session was deleted.
+ * Validated by `PaneTargetSchema` (ipc.ts).
+ */
+export type PaneTarget =
+  | { kind: 'session'; sessionId: string }
+  | { kind: 'unlinked'; tmuxName: string }
+  | { kind: 'empty' };
+
+export interface LayoutPane {
+  type: 'pane';
+  paneId: string;
+  target: PaneTarget;
+}
+
+/**
+ * Binary split. `direction` uses flex semantics:
+ * - row:    children side by side, vertical divider (Cmd+D, "split vertical");
+ * - column: children stacked, horizontal divider (Cmd+Shift+D, "split horizontal").
+ * `ratio` is the share of `first` (SPLIT_RATIO_MIN..SPLIT_RATIO_MAX).
+ */
+export interface LayoutSplit {
+  type: 'split';
+  direction: 'row' | 'column';
+  ratio: number;
+  first: LayoutNode;
+  second: LayoutNode;
+}
+
+export type LayoutNode = LayoutPane | LayoutSplit;
+
+/** Leaves of a layout tree, left-to-right / top-to-bottom. */
+export function layoutPanes(node: LayoutNode): LayoutPane[] {
+  return node.type === 'pane' ? [node] : [...layoutPanes(node.first), ...layoutPanes(node.second)];
+}
+
+/** Stable key of a non-empty target ("one session per pane" across the whole workspace). */
+export function paneTargetKey(target: PaneTarget): string | null {
+  if (target.kind === 'session') return `session:${target.sessionId}`;
+  if (target.kind === 'unlinked') return `tmux:${target.tmuxName}`;
+  return null;
+}

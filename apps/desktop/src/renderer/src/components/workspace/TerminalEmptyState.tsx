@@ -1,46 +1,39 @@
-import { AlertTriangle, CircleSlash, Loader2, Plug, Plus, RotateCcw, SquareTerminal, Unplug } from 'lucide-react';
+import { AlertTriangle, CircleSlash, FolderPlus, Loader2, Plug, Plus, RotateCcw, SquareTerminal, Unplug } from 'lucide-react';
 
 import { Button } from '@renderer/components/ui/button';
 import { EmptyState } from '@renderer/components/ui/empty-state';
-import type { ShownSession } from '@renderer/hooks/use-shown-session';
-import { isLiveSession } from '@renderer/lib/session-status';
+import type { PaneSession } from '@renderer/hooks/use-shown-session';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useEngineStatus } from '@renderer/stores/system-store';
-import { useTerminalStore } from '@renderer/stores/terminal-store';
+import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 
-/** What the Workspace shows when no visual client is attached (and the shown session is not an ended one). */
-export function TerminalEmptyState({ shown }: { shown: ShownSession }) {
-  const status = useTerminalStore((s) => s.status);
-  const exit = useTerminalStore((s) => s.lastExit);
-  const busy = useTerminalStore((s) => s.busy);
-  const attach = useTerminalStore((s) => s.attach);
-  const targetSessionName = useTerminalStore((s) => s.targetSessionName);
-  const hasSessions = useSessionsStore((s) => s.sessions.length + s.unlinked.length > 0);
+/** "New session" (or "Add project folder…" when there is no project yet). */
+function NewSessionAction({ outline }: { outline: boolean }) {
   const databaseAvailable = useSessionsStore((s) => s.databaseAvailable);
   const openDialog = useSessionsStore((s) => s.openDialog);
   const hasProjects = useProjectsStore((s) => s.projects.length > 0);
   const selectedProjectId = useProjectsStore((s) => s.selectedProjectId);
+  const startCreateProject = useProjectsStore((s) => s.startCreate);
   const engine = useEngineStatus();
-
-  const label = shown.record?.name ?? shown.tmuxName ?? 'session';
-  const sessionLabel = shown.record ? (
-    <span className="text-foreground/85">{shown.record.name}</span>
-  ) : (
-    <span className="font-mono text-foreground/85">{shown.tmuxName}</span>
-  );
-  /** tmux name to attach to, when the shown session still exists. */
-  const attachable =
-    shown.record !== null
-      ? isLiveSession(shown.record)
-        ? shown.record.tmuxSessionName
-        : null
-      : (shown.unlinked?.name ?? null);
-
   const canCreate = engine.state === 'ok' && databaseAvailable && hasProjects;
-  const newSession = (
+
+  /**
+   * Without any project a session cannot exist (it always belongs to one):
+   * the primary action becomes "Add project folder…" instead of a disabled
+   * "New session" dead end.
+   */
+  if (!hasProjects && databaseAvailable) {
+    return (
+      <Button data-testid="empty-add-project-btn" onClick={() => void startCreateProject()}>
+        <FolderPlus />
+        Add project folder…
+      </Button>
+    );
+  }
+  return (
     <Button
-      variant={attachable ? 'outline' : 'default'}
+      variant={outline ? 'outline' : 'default'}
       data-testid="empty-new-session-btn"
       disabled={!canCreate}
       title={
@@ -52,19 +45,67 @@ export function TerminalEmptyState({ shown }: { shown: ShownSession }) {
       New session
     </Button>
   );
-  const attachButton = attachable ? (
-    <Button data-testid="empty-attach-btn" disabled={busy} onClick={() => void attach(attachable)}>
-      <Plug />
-      Attach
-    </Button>
-  ) : null;
+}
 
-  if (status === 'attaching') {
+/** The workspace has no tab at all. */
+export function WorkspaceEmptyState() {
+  const hasSessions = useSessionsStore((s) => s.sessions.length + s.unlinked.length > 0);
+  const hasProjects = useProjectsStore((s) => s.projects.length > 0);
+  const engine = useEngineStatus();
+
+  if (engine.state === 'error') {
     return (
       <EmptyState
+        tone="destructive"
+        icon={<AlertTriangle />}
+        title={engine.label}
+        description={<span className="select-text">{engine.detail}</span>}
+      />
+    );
+  }
+  return (
+    <EmptyState
+      data-testid="workspace-empty"
+      icon={<SquareTerminal />}
+      title="No terminal attached"
+      description={
+        hasSessions
+          ? 'Pick a session in the sidebar (or ⌘K) or start a new one.'
+          : hasProjects
+            ? 'Start a persistent session. It keeps running when you detach or quit TermHub.'
+            : 'Add a project folder first (⌘⇧N), then start a session in it.'
+      }
+      actions={<NewSessionAction outline={false} />}
+    />
+  );
+}
+
+/**
+ * What a pane shows when it has no attached client and its session is not an
+ * ended TermHub session (that one gets the SessionEndedPanel).
+ */
+export function TerminalEmptyState({ pane }: { pane: PaneSession }) {
+  const attachPane = useWorkspaceStore((s) => s.attachPane);
+  const engine = useEngineStatus();
+  const { record, tmuxName, client, state } = pane;
+  const busy = client?.busy ?? false;
+  const exit = client?.sessionName === tmuxName ? (client?.lastExit ?? null) : null;
+  const attachError = state === 'error' ? (client?.error ?? null) : null;
+
+  const sessionLabel = record ? (
+    <span className="text-foreground/85">{record.name}</span>
+  ) : (
+    <span className="font-mono text-foreground/85">{tmuxName}</span>
+  );
+  const attach = (): void => void attachPane(pane.paneId);
+
+  if (state === 'attaching') {
+    return (
+      <EmptyState
+        data-testid="terminal-attaching"
         icon={<Loader2 className="animate-spin text-primary" />}
         title="Attaching…"
-        description={<span className={shown.record ? undefined : 'font-mono'}>{shown.record?.name ?? targetSessionName ?? label}</span>}
+        description={<span className={record ? undefined : 'font-mono'}>{record?.name ?? tmuxName}</span>}
       />
     );
   }
@@ -93,7 +134,29 @@ export function TerminalEmptyState({ shown }: { shown: ShownSession }) {
     </>
   ) : null;
 
-  if (status === 'exited' && attachable) {
+  if (state === 'ended') {
+    // An unlinked tmux session (or a record whose listing has not caught up yet) is gone.
+    return (
+      <EmptyState
+        data-testid="terminal-ended"
+        data-session-alive="false"
+        icon={<CircleSlash />}
+        title="Session ended"
+        description={
+          <>
+            <p>
+              {sessionLabel}
+              {exitDetail}
+            </p>
+            <p className="mt-1">The tmux session no longer exists. Its processes are gone.</p>
+          </>
+        }
+        actions={<NewSessionAction outline={false} />}
+      />
+    );
+  }
+
+  if (state === 'exited') {
     return (
       <EmptyState
         data-testid="terminal-exited"
@@ -112,73 +175,43 @@ export function TerminalEmptyState({ shown }: { shown: ShownSession }) {
         }
         actions={
           <>
-            <Button data-testid="terminal-exited-reattach-btn" disabled={busy} onClick={() => void attach(attachable)}>
+            <Button data-testid="terminal-exited-reattach-btn" disabled={busy} onClick={attach}>
               <RotateCcw />
               Re-attach
             </Button>
-            {newSession}
+            <NewSessionAction outline />
           </>
         }
       />
     );
   }
 
-  if (status === 'ended' && !attachable) {
-    // The tmux session is gone; for a TermHub session the "ended" panel takes
-    // over as soon as the listing reflects it.
-    return (
-      <EmptyState
-        data-testid="terminal-ended"
-        data-session-alive="false"
-        icon={<CircleSlash />}
-        title="Session ended"
-        description={
-          <>
-            <p>
-              {sessionLabel}
-              {exitDetail}
-            </p>
-            <p className="mt-1">The tmux session no longer exists. Its processes are gone.</p>
-          </>
-        }
-        actions={newSession}
-      />
-    );
-  }
-
-  if (attachable) {
-    return (
-      <EmptyState
-        data-testid="terminal-detached"
-        icon={<Unplug />}
-        title="Not attached"
-        description={
-          <>
-            {sessionLabel} is still running in tmux. Attach to see it, or pick another session.
-          </>
-        }
-        actions={
-          <>
-            {attachButton}
-            {newSession}
-          </>
-        }
-      />
-    );
-  }
-
+  // detached / error (the tmux session exists, or the listing is not known yet)
   return (
     <EmptyState
-      icon={<SquareTerminal />}
-      title="No terminal attached"
+      data-testid="terminal-detached"
+      tone={attachError ? 'destructive' : 'default'}
+      icon={attachError ? <AlertTriangle /> : <Unplug />}
+      title={attachError ? 'Attaching failed' : 'Not attached'}
       description={
-        hasSessions
-          ? 'Pick a session in the sidebar or start a new one.'
-          : hasProjects
-            ? 'Start a persistent session. It keeps running when you detach or quit TermHub.'
-            : 'Add a project folder first (⌘⇧N), then start a session in it.'
+        <>
+          <p>{sessionLabel} is still running in tmux. Attach to see it, or pick another session.</p>
+          {attachError ? (
+            <p data-testid="terminal-attach-error" data-error-code={attachError.code} className="mt-1 select-text">
+              {attachError.message}
+            </p>
+          ) : null}
+        </>
       }
-      actions={newSession}
+      actions={
+        <>
+          <Button data-testid="empty-attach-btn" disabled={busy || pane.live !== true} onClick={attach}>
+            <Plug />
+            {attachError ? 'Retry' : 'Attach'}
+          </Button>
+          <NewSessionAction outline />
+        </>
+      }
     />
   );
 }

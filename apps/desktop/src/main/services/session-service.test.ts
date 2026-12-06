@@ -525,7 +525,7 @@ describe('listByProject / project delete / workspace', () => {
   it('workspace.selectSession validates the session and persists it', async () => {
     const workspace = new WorkspaceService({ database: provider });
     const session = await service.create(createReq());
-    expect(workspace.selectSession(session.id)).toEqual({ selectedProjectId: null, activeSessionId: session.id });
+    expect(workspace.selectSession(session.id)).toEqual({ selectedProjectId: null, activeSessionId: session.id, layout: null });
     expect(workspace.get().activeSessionId).toBe(session.id);
     await expectCode(Promise.resolve().then(() => workspace.selectSession(crypto.randomUUID())), 'SESSION_RECORD_NOT_FOUND');
     await service.stop(session.id);

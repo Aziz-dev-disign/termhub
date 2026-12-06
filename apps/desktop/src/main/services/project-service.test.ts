@@ -337,7 +337,7 @@ describe('ProjectService.delete', () => {
     const project = await service.create({ path: folder('selected') });
     workspace.selectProject(project.id);
     service.delete({ id: project.id });
-    expect(workspace.get()).toEqual({ selectedProjectId: null, activeSessionId: null });
+    expect(workspace.get()).toEqual({ selectedProjectId: null, activeSessionId: null, layout: null });
     expect(db.workspaceState.get().selectedProjectId).toBeNull();
   });
 
@@ -349,17 +349,17 @@ describe('ProjectService.delete', () => {
 describe('WorkspaceService', () => {
   it('selects a project and persists it across a reopen', async () => {
     const workspace = new WorkspaceService({ database: provider });
-    expect(workspace.get()).toEqual({ selectedProjectId: null, activeSessionId: null });
+    expect(workspace.get()).toEqual({ selectedProjectId: null, activeSessionId: null, layout: null });
     const project = await service.create({ path: folder('ws') });
-    expect(workspace.selectProject(project.id)).toEqual({ selectedProjectId: project.id, activeSessionId: null });
+    expect(workspace.selectProject(project.id)).toEqual({ selectedProjectId: project.id, activeSessionId: null, layout: null });
 
     db.close();
     db = openDatabase({ filePath: dbFile, migrationsFolder: MIGRATIONS });
     provider.database = db;
-    expect(workspace.get()).toEqual({ selectedProjectId: project.id, activeSessionId: null });
+    expect(workspace.get()).toEqual({ selectedProjectId: project.id, activeSessionId: null, layout: null });
 
-    expect(workspace.selectProject(null)).toEqual({ selectedProjectId: null, activeSessionId: null });
-    expect(workspace.get()).toEqual({ selectedProjectId: null, activeSessionId: null });
+    expect(workspace.selectProject(null)).toEqual({ selectedProjectId: null, activeSessionId: null, layout: null });
+    expect(workspace.get()).toEqual({ selectedProjectId: null, activeSessionId: null, layout: null });
   });
 
   it('refuses an unknown project and keeps the current selection', async () => {
@@ -367,7 +367,7 @@ describe('WorkspaceService', () => {
     const project = await service.create({ path: folder('ws2') });
     workspace.selectProject(project.id);
     await expectCode(() => workspace.selectProject(crypto.randomUUID()), 'PROJECT_NOT_FOUND');
-    expect(workspace.get()).toEqual({ selectedProjectId: project.id, activeSessionId: null });
+    expect(workspace.get()).toEqual({ selectedProjectId: project.id, activeSessionId: null, layout: null });
   });
 
   it('reports a dangling selection as null', () => {
@@ -377,9 +377,10 @@ describe('WorkspaceService', () => {
       selectedProjectId: 'ghost',
       activeSessionId: null,
       layoutConfig: null,
+      layoutConfigUnreadable: false,
       updatedAt: 1,
     });
-    expect(workspace.get()).toEqual({ selectedProjectId: null, activeSessionId: null });
+    expect(workspace.get()).toEqual({ selectedProjectId: null, activeSessionId: null, layout: null });
     getProject.mockRestore();
     vi.restoreAllMocks();
   });

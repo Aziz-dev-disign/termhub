@@ -1,5 +1,13 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "types": ["node"] },
+  "compilerOptions": {
+    "types": ["node"],
+    // Phase 6: unit tests in tests/unit exercise pure renderer modules, which
+    // reference DOM types and the @renderer alias (same as tsconfig.web.json).
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "baseUrl": ".",
+    "paths": { "@renderer/*": ["apps/desktop/src/renderer/src/*"] }
+  },
   "include": ["vitest.config.ts", "playwright.config.ts", "tests/**/*.ts", "scripts/**/*.mjs"]
 }
