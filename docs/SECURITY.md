@@ -1,6 +1,6 @@
 # TermHub — Security rules
 
-Status: Phase 2. This document describes what **is implemented** today.
+Status: Phase 3. This document describes what **is implemented** today.
 Items marked **(future)** are rules that later phases must follow; they are
 not implemented yet.
 
@@ -71,13 +71,18 @@ The production renderer is served from `app://termhub/` instead of `file://`
      in Main.
 - Invoke results always use the `IpcResult` shape (`{ok, data} | {ok, error}`).
 - A renderer can only drive the terminal clients it attached itself
-  (ownership check by `webContents.id`).
+  (ownership check by `webContents.id`): `write`, `resize`, `detach`, `ack`.
+  Acks for unknown or foreign clients are silently ignored.
+- `terminal:get-session-info` is an owner-agnostic **read** of a managed
+  session (name validated by `TmuxSessionNameSchema`); errors map to
+  `SESSION_NOT_FOUND` / `SESSION_NOT_MANAGED` / `TMUX_NOT_FOUND`.
 
 ## 6. Preload surface (`preload/index.ts`)
 
 `window.termhub` exposes only typed functions: `system.getInfo`, the
 `projects.*` and `workspace.*` request functions, and the `terminal.*`
-methods/subscriptions of the shared `TermHubApi`. `ipcRenderer`,
+methods/subscriptions of the shared `TermHubApi` (including `ack`,
+`getSessionInfo` and `killSession` since Phase 3). `ipcRenderer`,
 `IpcRendererEvent`, Node or Electron objects are never exposed; subscriptions
 return an unsubscribe function. Channel names are redeclared locally and
 type-checked against the shared contract (`satisfies`).
@@ -112,9 +117,25 @@ type-checked against the shared contract (`satisfies`).
 - `TERMHUB_TMUX_SOCKET` (tests) must match `^[A-Za-z0-9_-]{1,64}$`; an invalid
   value is a hard error (no silent fallback to the real socket).
 - Detaching a client, closing the window or quitting the app **never** kills a
-  tmux session or the tmux server. No `kill-session` / `kill-server` exists in
-  the app code path.
-- Sessions without the TermHub prefix are rejected (`SESSION_NOT_MANAGED`).
+  tmux session or the tmux server. `kill-server` does not exist in the app
+  code path; `kill-session` is only reachable through the explicit, confirmed
+  `terminal:kill-session` command (§13).
+- Sessions without the TermHub prefix are rejected (`SESSION_NOT_MANAGED`),
+  by the IPC schema and again by the engine.
+- **TermHub-owned tmux config**: at startup (after `ready`, before the engine
+  is used) Main writes `buildTmuxConfig()` (`packages/terminal-engine`) to
+  `<userData>/tmux.conf` (`services/tmux-config-file.ts`): mode **0600**,
+  atomic (exclusive temp file in the same directory, fsync, `rename`), and
+  only rewritten when the content changed. Every tmux invocation on the
+  TermHub socket uses `-f <that file>`, and `ensureServer()` re-applies it to
+  an already running server: the user's `~/.tmux.conf` (plugins, `run-shell`,
+  hooks, key bindings) is **never** loaded on the TermHub socket. The tmux
+  **prefix key is disabled**, so keystrokes typed in a TermHub terminal
+  cannot trigger tmux commands (detach, kill-pane, command prompt, …); all
+  session control goes through validated IPC. If the config cannot be
+  written, the engine is not created (no fallback to the user's config);
+  a missing tmux keeps the `TMUX_NOT_FOUND` behaviour.
+- The user's own tmux server (default socket) is unaffected by this config.
 - **(future)** Startup reconciliation must never delete unknown tmux sessions.
 
 ## 10. Data at rest
@@ -144,8 +165,25 @@ type-checked against the shared contract (`satisfies`).
   scheme → quit handlers → *ready* → CSP / permissions / `app://` handler →
   database → services → IPC → window.
 - Shutdown (idempotent, each step time-bounded): detach PTY clients (3 s) →
-  close the database → quit. Electron routes SIGINT/SIGTERM through the same
-  `before-quit` path.
+  close the database → quit. SIGINT/SIGTERM go through the same
+  `before-quit` path (see `lifecycle/shutdown.ts`).
+
+## 12b. Terminal output flow control (`services/flow-controller.ts`)
+
+- Main counts the characters (`string.length`) of every `terminal:data`
+  payload sent to a renderer, including the history prefill sent on attach.
+  The renderer acknowledges processed output with `terminal:ack`
+  (`AckRequestSchema`: client id + integer 1..64 Mi).
+- ≥ **1,000,000** unacknowledged chars → the PTY client is paused (node-pty
+  stops reading; tmux throttles the pane). A paused client resumes once below
+  **250,000** (hysteresis). Acks are clamped at 0 (over-acking grants no
+  credit) and ignored for unknown/foreign clients.
+- Output is still coalesced by the data batcher (flush every 8 ms or at
+  256 KiB) before crossing IPC.
+- State is released on detach, exit and renderer loss; a paused client is
+  resumed before detach so the tmux client can process it.
+- A renderer that never acks only stalls its own clients; other sessions and
+  the tmux sessions themselves are unaffected.
 
 ## 13. Destructive actions
 
@@ -164,6 +202,21 @@ type-checked against the shared contract (`satisfies`).
      transaction (rolled back together on failure). The workspace selection
      is cleared by the FK (`ON DELETE SET NULL`).
   A unit test asserts that the folder and its files still exist afterwards.
+- `terminal:kill-session` (Phase 3) is the explicit, destructive stop of a
+  managed tmux session (its processes are killed):
+  1. `KillSessionRequestSchema` requires `confirm: true` (literal); a missing
+     or non-`true` value → `VALIDATION_ERROR`, nothing is killed. The renderer
+     must only send it after a visible user confirmation.
+  2. Only names matching `TmuxSessionNameSchema` are accepted, and the engine
+     refuses any non-managed name (`SESSION_NOT_MANAGED`); unknown session →
+     `SESSION_NOT_FOUND`.
+  3. This app's clients attached to the session are **not** detached first:
+     they exit naturally when tmux destroys the session and each owning
+     renderer receives `terminal:exited { sessionAlive: false }` (their flow
+     control is released before the kill so that a paused PTY observes its
+     exit). `terminal:detached` is reserved for "session still alive".
+  4. The action is logged in Main with the session name only.
+  Covered by `ipc/terminal.test.ts` and `services/terminal-service.test.ts`.
 - **(future)** Each new destructive channel must document its confirmation
   flow and be covered by tests.
 
@@ -198,5 +251,4 @@ type-checked against the shared contract (`satisfies`).
 
 - **(future)** Electron fuses (`runAsNode` off, `EnableNodeCliInspectArguments`
   off, ASAR integrity) and code signing / notarization (packaging phase).
-- **(future)** Dedicated tmux config (`-f`) instead of the user's `~/.tmux.conf`.
 - **(future)** Structured log file with rotation and redaction.

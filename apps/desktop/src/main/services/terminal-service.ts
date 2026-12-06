@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import {
   EventChannel,
+  type AckRequest,
   type AttachRequest,
   type AttachResult,
   type CreateSessionRequest,
@@ -15,11 +16,14 @@ import {
   type TerminalDetachedEvent,
   type TerminalErrorEvent,
   type TerminalExitedEvent,
+  type TmuxSessionDetails,
   type TmuxSessionInfo,
   type WriteRequest,
 } from '@termhub/shared';
 import {
   TmuxNotFoundError,
+  type AttachOptions,
+  type ClientExit,
   type Disposable,
   type TerminalClient,
   type TerminalEngine,
@@ -27,6 +31,7 @@ import {
 import { createLogger, describeError } from '../logger';
 import { DataBatcher, DEFAULT_BATCHER_OPTIONS, type DataBatcherOptions } from './data-batcher';
 import { ClientNotFoundError, InvalidRequestError } from './errors';
+import { DEFAULT_FLOW_CONTROL_OPTIONS, FlowController, type FlowControlOptions } from './flow-controller';
 
 const log = createLogger('terminal');
 
@@ -49,6 +54,8 @@ interface ClientEntry {
   readonly client: TerminalClient;
   readonly owner: ClientOwner;
   readonly batcher: DataBatcher;
+  /** Output flow control (unacknowledged chars -> pause/resume the PTY). */
+  readonly flow: FlowController;
   readonly subscriptions: Disposable[];
   /** Set once an explicit detach/release started: exit is then expected. */
   detaching: Promise<void> | null;
@@ -58,11 +65,15 @@ export interface TerminalServiceOptions {
   /** Builds the engine; may throw TmuxNotFoundError. Retried until it succeeds. */
   createEngine: () => TerminalEngine | Promise<TerminalEngine>;
   batcher?: DataBatcherOptions;
+  flowControl?: FlowControlOptions;
+  /** Options passed to engine.attach (default: engine defaults, history prefill on). */
+  attachOptions?: AttachOptions;
 }
 
 /**
  * Owns the terminal engine and maps PTY clients to the renderer
- * (webContents) that attached them. Never kills tmux sessions.
+ * (webContents) that attached them. tmux sessions are only ever killed by
+ * the explicit, confirmed `killSession` command.
  */
 export class TerminalService {
   private engine: TerminalEngine | null = null;
@@ -101,6 +112,42 @@ export class TerminalService {
     }));
   }
 
+  /**
+   * Live details of a managed session. Owner-agnostic read: any trusted
+   * renderer may query any managed session (no PTY involved).
+   */
+  async getSessionInfo(sessionName: string): Promise<TmuxSessionDetails> {
+    const engine = await this.getEngine();
+    const d = await engine.getSessionDetails(sessionName);
+    return {
+      name: d.name,
+      createdAt: d.createdAt,
+      attachedClients: d.attachedClients,
+      windows: d.windows,
+      activityAt: d.activityAt,
+      panePid: d.panePid,
+      paneCurrentCommand: d.paneCurrentCommand,
+      paneCurrentPath: d.paneCurrentPath,
+      paneDead: d.paneDead,
+      width: d.width,
+      height: d.height,
+    };
+  }
+
+  /**
+   * Starts the engine eagerly (TermHub config + tmux server). Never throws:
+   * a missing tmux is reported later through getTmuxStatus / TMUX_NOT_FOUND,
+   * and the next terminal call retries.
+   */
+  async initialize(): Promise<void> {
+    try {
+      await this.getEngine();
+    } catch (err) {
+      if (isTmuxNotFound(err)) log.warn('tmux not found: terminal features unavailable until it is installed');
+      else log.error('terminal engine initialization failed', { error: describeError(err) });
+    }
+  }
+
   // -------------------------------------------------------------------------
   // Commands
   // -------------------------------------------------------------------------
@@ -120,7 +167,7 @@ export class TerminalService {
 
   async attach(owner: ClientOwner, req: AttachRequest): Promise<AttachResult> {
     const engine = await this.getEngine();
-    const client = await engine.attach(req.sessionName, { cols: req.cols, rows: req.rows });
+    const client = await engine.attach(req.sessionName, { cols: req.cols, rows: req.rows }, this.options.attachOptions);
 
     // The owner may have gone away while the PTY was spawning.
     if (owner.isDestroyed()) {
@@ -128,19 +175,23 @@ export class TerminalService {
       throw new ClientNotFoundError(client.id);
     }
 
+    const flow = new FlowController(client, this.options.flowControl ?? DEFAULT_FLOW_CONTROL_OPTIONS);
     const entry: ClientEntry = {
       client,
       owner,
-      batcher: new DataBatcher(
-        (data) => this.emit(owner, EventChannel.TerminalData, { clientId: client.id, data }),
-        this.options.batcher ?? DEFAULT_BATCHER_OPTIONS,
-      ),
+      flow,
+      batcher: new DataBatcher((data) => {
+        // Counted when actually sent (history prefill included): this is
+        // exactly what the renderer will acknowledge.
+        flow.onSent(data.length);
+        this.emit(owner, EventChannel.TerminalData, { clientId: client.id, data });
+      }, this.options.batcher ?? DEFAULT_BATCHER_OPTIONS),
       subscriptions: [],
       detaching: null,
     };
     entry.subscriptions.push(
       client.onData((data) => entry.batcher.push(data)),
-      client.onExit((exit) => this.handleClientExit(entry, exit.exitCode, exit.signal)),
+      client.onExit((exit) => this.handleClientExit(entry, exit)),
     );
     this.clients.set(client.id, entry);
 
@@ -168,6 +219,37 @@ export class TerminalService {
     const entry = this.getOwnedEntry(owner, req.clientId);
     if (entry.detaching) return;
     entry.client.resize({ cols: req.cols, rows: req.rows });
+  }
+
+  /**
+   * Flow control acknowledgement. Acks for unknown clients, clients owned by
+   * another renderer or clients being detached are silently ignored (they can
+   * legitimately arrive after a detach/exit).
+   */
+  ack(owner: ClientOwner, req: AckRequest): void {
+    const entry = this.clients.get(req.clientId);
+    if (!entry || entry.owner.id !== owner.id || entry.detaching) return;
+    entry.flow.onAck(req.bytes);
+  }
+
+  /**
+   * Explicit, destructive stop of a managed tmux session (kills its
+   * processes). The caller must have obtained user confirmation (enforced by
+   * the IPC schema: `confirm: true`). The engine refuses non-managed names.
+   *
+   * This app's clients attached to the session are NOT detached beforehand:
+   * they exit naturally when tmux destroys the session, and each owner gets
+   * `terminal:exited { sessionAlive: false }`. Their flow control is released
+   * first so that a paused PTY can observe its own exit.
+   */
+  async killSession(sessionName: string): Promise<void> {
+    const engine = await this.getEngine();
+    for (const entry of this.clients.values()) {
+      if (entry.client.sessionName === sessionName) entry.flow.dispose();
+    }
+    log.info('killing session (explicit user request)', { sessionName });
+    await engine.killSession(sessionName);
+    log.info('session killed', { sessionName });
   }
 
   /**
@@ -221,6 +303,8 @@ export class TerminalService {
     const { client, owner } = entry;
     entry.detaching = (async () => {
       entry.batcher.dispose({ flush: opts.notify });
+      // Resume a paused PTY so the tmux client can process the detach.
+      entry.flow.dispose();
       try {
         await client.detach();
       } finally {
@@ -237,18 +321,24 @@ export class TerminalService {
     return entry.detaching;
   }
 
-  private handleClientExit(entry: ClientEntry, exitCode: number, signal: number | null): void {
+  private handleClientExit(entry: ClientEntry, exit: ClientExit): void {
     // Expected exit caused by our own detach: reported as `detached` instead.
     if (entry.detaching || !this.clients.has(entry.client.id)) return;
     const { client, owner } = entry;
     entry.batcher.dispose({ flush: true });
     this.cleanup(entry);
-    log.info('client exited', { clientId: client.id, sessionName: client.sessionName, exitCode });
+    log.info('client exited', {
+      clientId: client.id,
+      sessionName: client.sessionName,
+      exitCode: exit.exitCode,
+      sessionAlive: exit.sessionAlive,
+    });
     this.emit(owner, EventChannel.TerminalExited, {
       clientId: client.id,
       sessionName: client.sessionName,
-      exitCode,
-      signal,
+      exitCode: exit.exitCode,
+      signal: exit.signal,
+      sessionAlive: exit.sessionAlive,
     });
   }
 
@@ -261,6 +351,7 @@ export class TerminalService {
       }
     }
     entry.batcher.dispose({ flush: false });
+    entry.flow.dispose();
     this.clients.delete(entry.client.id);
   }
 

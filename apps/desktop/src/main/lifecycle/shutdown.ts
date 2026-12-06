@@ -21,7 +21,10 @@ export interface QuitHandlerDeps {
  * tmux server) are never killed: they must survive the app.
  *
  * Electron handles SIGINT/SIGTERM natively by calling app.quit(), so signals
- * also go through `before-quit`.
+ * also go through `before-quit` (verified in Phase 3 by sending each signal to
+ * the built app with an attached client: ordered shutdown logged, clients
+ * detached, database closed, exit code 0, tmux session alive). No extra
+ * process.on('SIGTERM') handler is installed on purpose.
  */
 export function installQuitHandlers({ coordinator, detachClients, logger }: QuitHandlerDeps): void {
   let readyToQuit = false;

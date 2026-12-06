@@ -42,20 +42,27 @@ export interface TmuxResult {
 export interface TmuxRunner {
   readonly tmuxPath: string;
   readonly socketName: string;
+  /** TermHub config file passed as `-f` (undefined: tmux default lookup). */
+  readonly configFile: string | undefined;
+  /** Global tmux options placed before the command: `-L <socket> [-f <config>] -u`. */
+  readonly baseArgs: readonly string[];
   run(args: readonly string[]): Promise<TmuxResult>;
 }
 
 const TMUX_COMMAND_TIMEOUT_MS = 10_000;
 
 /**
- * Runs `tmux -L <socket> -u <args...>` with an argv array (never a shell).
+ * Runs `tmux -L <socket> [-f <config>] -u <args...>` with an argv array (never a shell).
  */
-export function createTmuxRunner(tmuxPath: string, socketName: string): TmuxRunner {
+export function createTmuxRunner(tmuxPath: string, socketName: string, configFile?: string): TmuxRunner {
+  const baseArgs = ['-L', socketName, ...(configFile ? ['-f', configFile] : []), '-u'];
   return {
     tmuxPath,
     socketName,
+    configFile,
+    baseArgs,
     run(args) {
-      const argv = ['-L', socketName, '-u', ...args];
+      const argv = [...baseArgs, ...args];
       return new Promise<TmuxResult>((resolve, reject) => {
         execFile(
           tmuxPath,

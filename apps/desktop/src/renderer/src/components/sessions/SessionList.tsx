@@ -14,7 +14,10 @@ export function SessionList() {
   const sessions = useTerminalStore((s) => s.sessions);
   const sessionsLoading = useTerminalStore((s) => s.sessionsLoading);
   const sessionsLoaded = useTerminalStore((s) => s.sessionsLoaded);
-  const activeName = useTerminalStore((s) => s.currentClient?.sessionName ?? null);
+  // The session being switched to is highlighted right away (latest click wins).
+  const activeName = useTerminalStore(
+    (s) => s.targetSessionName ?? s.currentClient?.sessionName ?? null,
+  );
   const busy = useTerminalStore((s) => s.busy);
   const refreshSessions = useTerminalStore((s) => s.refreshSessions);
   const createSessionAndAttach = useTerminalStore((s) => s.createSessionAndAttach);
@@ -77,7 +80,6 @@ export function SessionList() {
                 <SessionItem
                   session={session}
                   active={activeName === session.name}
-                  disabled={busy}
                   onSelect={onSelect}
                 />
               </li>

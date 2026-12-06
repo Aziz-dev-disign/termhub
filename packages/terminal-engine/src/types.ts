@@ -17,6 +17,41 @@ export interface TerminalEngineOptions {
   socketName?: string;
   /** Prefix of managed session names. Default: 'termhub_'. */
   sessionPrefix?: string;
+  /**
+   * Absolute path of the TermHub-owned tmux config (Phase 3 decision: the
+   * user's ~/.tmux.conf is NOT loaded on the TermHub socket). Passed as
+   * `-f <configFile>` to every tmux invocation and re-applied with
+   * `source-file` by ensureServer(). Content comes from buildTmuxConfig().
+   */
+  configFile?: string;
+}
+
+/** Detailed live state of one managed session (`display-message -p` / list-panes). */
+export interface ManagedTmuxSessionDetails extends ManagedTmuxSession {
+  /** Epoch milliseconds of last activity in the session. */
+  activityAt: number;
+  /** PID of the pane's initial process (shell or agent). */
+  panePid: number;
+  /** Foreground command name in the pane (e.g. "zsh", "node"). */
+  paneCurrentCommand: string;
+  /** Current working directory of the pane process. */
+  paneCurrentPath: string;
+  /** true if the pane's process exited but the pane is kept (remain-on-exit). */
+  paneDead: boolean;
+  width: number;
+  height: number;
+}
+
+export interface AttachOptions {
+  /**
+   * Prefill the client's data stream with the pane history (scrollback above
+   * the visible screen, with escape sequences) BEFORE live output, so the
+   * renderer's native scrollback contains past output after re-attach.
+   * Default: true.
+   */
+  includeHistory?: boolean;
+  /** Max history lines to prefill. Default: 5000. */
+  historyLines?: number;
 }
 
 export interface TmuxInfo {
@@ -55,17 +90,36 @@ export interface TerminalSize {
 export interface ClientExit {
   exitCode: number;
   signal: number | null;
+  /**
+   * Whether the tmux session still exists right after the client exited:
+   * true = client was detached/disconnected (session alive);
+   * false = the session ended (its process exited or it was killed).
+   */
+  sessionAlive: boolean;
 }
 
-/** One visual terminal = one node-pty process running `tmux attach-session`. */
+/**
+ * One visual terminal = one tmux CONTROL-MODE client (`tmux -C attach-session`,
+ * Phase 3 decision: lossless pane output for native xterm.js scrollback).
+ * The data stream is the exact pane output, prefixed on attach by a snapshot
+ * (history + screen + terminal modes) that reconstructs the current state.
+ */
 export interface TerminalClient {
   readonly id: string;
   readonly sessionName: string;
+  /** PID of the tmux control client process (not the pane process). */
   readonly pid: number;
   write(data: string): void;
   resize(size: TerminalSize): void;
   onData(listener: (data: string) => void): Disposable;
   onExit(listener: (exit: ClientExit) => void): Disposable;
+  /**
+   * Flow control: stop reading the control client's output (backpressure via
+   * the pipe; lossless — tmux buffers the backlog in server memory). Idempotent.
+   */
+  pause(): void;
+  /** Flow control: resume reading PTY output. Idempotent. */
+  resume(): void;
   /**
    * Detach this client from tmux WITHOUT killing the tmux session, then make
    * sure the PTY process is gone. Idempotent.
@@ -77,6 +131,16 @@ export interface TerminalEngine {
   readonly socketName: string;
   readonly sessionPrefix: string;
   getTmuxInfo(): Promise<TmuxInfo>;
+  /** true if a tmux server is running on the dedicated socket. Never starts one. */
+  isServerRunning(): Promise<boolean>;
+  /**
+   * Starts the server on the dedicated socket if needed (with configFile) and
+   * (re)applies the TermHub config to a running server. Idempotent. Never
+   * kills sessions.
+   */
+  ensureServer(): Promise<void>;
+  /** Throws SessionNotManagedError / SessionNotFoundError. */
+  getSessionDetails(name: string): Promise<ManagedTmuxSessionDetails>;
   /** Creates a detached tmux session. Returns the session name. */
   createSession(options: CreateTmuxSessionOptions): Promise<string>;
   /** Lists ONLY sessions whose name starts with sessionPrefix on the dedicated socket. */
@@ -85,7 +149,7 @@ export interface TerminalEngine {
   /** Explicit stop. Throws SessionNotManagedError for any non-managed name. */
   killSession(name: string): Promise<void>;
   /** Spawns a PTY client attached to an existing managed session. */
-  attach(name: string, size: TerminalSize): Promise<TerminalClient>;
+  attach(name: string, size: TerminalSize, options?: AttachOptions): Promise<TerminalClient>;
   getClient(id: string): TerminalClient | undefined;
   /** Detaches all live clients (app quit). Never kills tmux sessions. */
   detachAll(): Promise<void>;

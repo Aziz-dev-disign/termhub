@@ -7,11 +7,24 @@ import { discardTerminalData, startTerminalDataBus } from '@renderer/lib/termina
 
 export type { AppError } from '@renderer/lib/app-error';
 
-export type TerminalStatus = 'idle' | 'attaching' | 'attached' | 'detached' | 'exited' | 'error';
+/**
+ * - exited: the visual client went away but the tmux session is still alive
+ *   (re-attach possible).
+ * - ended: the tmux session itself is gone (stopped, or its last process
+ *   exited). No re-attach.
+ */
+export type TerminalStatus = 'idle' | 'attaching' | 'attached' | 'detached' | 'exited' | 'ended' | 'error';
 
 export interface CurrentClient {
   clientId: string;
   sessionName: string;
+  /**
+   * Size sent with `attach()`. The engine's attach snapshot (history + screen
+   * drawn with absolute positions) is built for exactly this size, so the
+   * TerminalView must create xterm at this size before writing any data, then
+   * fit to its container (which resizes tmux too).
+   */
+  attachSize: TerminalSize;
 }
 
 export interface TerminalSize {
@@ -26,13 +39,15 @@ interface TerminalState {
   sessionsLoaded: boolean;
   /** The visual client currently attached, if any. */
   currentClient: CurrentClient | null;
+  /** Session the latest attach request targets (set while attaching). */
+  targetSessionName: string | null;
   /** Session of the most recent client, used by "Re-attach". */
   lastSessionName: string | null;
   status: TerminalStatus;
   /** Set when the current client's PTY exited on its own. */
   lastExit: TerminalExitedEvent | null;
   lastError: AppError | null;
-  /** True while a create/attach/detach request is in flight. */
+  /** True while a create/attach/detach/stop operation is queued or running. */
   busy: boolean;
   /** Last size measured by TerminalView; used for create/attach requests. */
   terminalSize: TerminalSize;
@@ -41,9 +56,15 @@ interface TerminalState {
   init: () => Unsubscribe;
   refreshSessions: () => Promise<void>;
   createSessionAndAttach: () => Promise<void>;
+  /** Switches the view to `sessionName`. Serialized; the latest request wins. */
   attach: (sessionName: string) => Promise<void>;
   detach: () => Promise<void>;
   reattach: () => Promise<void>;
+  /**
+   * Destructive: kills a managed tmux session. Call only after user
+   * confirmation. Resolves to null on success, the error otherwise.
+   */
+  killSession: (sessionName: string) => Promise<AppError | null>;
   setTerminalSize: (size: TerminalSize) => void;
   clearError: () => void;
 }
@@ -61,200 +82,318 @@ const intentionalDetaches = new Set<string>();
  */
 const awaitingFirstOutput = new Set<string>();
 
-export const useTerminalStore = create<TerminalState>()((set, get) => ({
-  sessions: [],
-  sessionsLoading: false,
-  sessionsLoaded: false,
-  currentClient: null,
-  lastSessionName: null,
-  status: 'idle',
-  lastExit: null,
-  lastError: null,
-  busy: false,
-  terminalSize: DEFAULT_SIZE,
+/**
+ * Attach/detach/create/stop operations run one at a time on this chain, so
+ * two of them never interleave (no orphan client, no mixed output). Each
+ * user request takes a new token; a queued or in-flight operation whose
+ * token is no longer the latest is skipped or rolled back (stale result).
+ */
+let opChain: Promise<void> = Promise.resolve();
+let latestToken = 0;
+let queuedOps = 0;
 
-  init: () => {
+export const useTerminalStore = create<TerminalState>()((set, get) => {
+  function enqueue(op: () => Promise<void>): Promise<void> {
+    queuedOps += 1;
+    set({ busy: true });
+    const run = opChain.then(op).catch(() => {
+      // Each op reports its own errors; keep the chain alive.
+    });
+    opChain = run.finally(() => {
+      queuedOps -= 1;
+      if (queuedOps === 0) set({ busy: false });
+    });
+    return opChain;
+  }
+
+  const isStale = (token: number): boolean => token !== latestToken;
+
+  /** Detaches the current client (inside the queue). Returns false on failure. */
+  async function detachCurrent(): Promise<boolean> {
     const api = getTermHubApi();
-    if (!api) {
-      set({ lastError: preloadMissing('system') });
-      return () => {};
-    }
-
-    const unsubscribers: Unsubscribe[] = [
-      startTerminalDataBus(api),
-      api.terminal.onData(({ clientId }) => {
-        if (awaitingFirstOutput.delete(clientId)) void get().refreshSessions();
-      }),
-      api.terminal.onAttached(({ clientId, sessionName }) => {
-        // `attach()` already applied the state; this only confirms it.
-        if (get().currentClient?.clientId === clientId) {
-          set({ status: 'attached', lastSessionName: sessionName });
-        }
-      }),
-      api.terminal.onDetached(({ clientId, sessionName }) => {
-        discardTerminalData(clientId);
-        awaitingFirstOutput.delete(clientId);
-        if (get().currentClient?.clientId === clientId) {
-          set({ currentClient: null, status: 'detached', lastSessionName: sessionName });
-          void get().refreshSessions();
-        }
-      }),
-      api.terminal.onExited((event) => {
-        discardTerminalData(event.clientId);
-        awaitingFirstOutput.delete(event.clientId);
-        if (intentionalDetaches.delete(event.clientId)) return;
-        if (get().currentClient?.clientId === event.clientId) {
-          set({
-            currentClient: null,
-            status: 'exited',
-            lastExit: event,
-            lastSessionName: event.sessionName,
-          });
-          void get().refreshSessions();
-        }
-      }),
-      api.terminal.onError(({ clientId, message }) => {
-        const isCurrent = clientId === null || get().currentClient?.clientId === clientId;
-        if (isCurrent) {
-          set({ lastError: { context: 'terminal', code: 'TERMINAL_ERROR', message } });
-        }
-      }),
-    ];
-
-    void get().refreshSessions();
-
-    return () => {
-      for (const unsubscribe of unsubscribers) unsubscribe();
-    };
-  },
-
-  refreshSessions: async () => {
-    const api = getTermHubApi();
-    if (!api) {
-      set({ lastError: preloadMissing('sessions') });
-      return;
-    }
-    set({ sessionsLoading: true });
+    const current = get().currentClient;
+    if (!api || !current) return true;
+    intentionalDetaches.add(current.clientId);
     try {
-      const result = await api.terminal.listSessions();
-      if (result.ok) {
-        const sessions = [...result.data].sort((a, b) => a.createdAt - b.createdAt);
-        set({ sessions, sessionsLoaded: true });
-      } else {
-        set({ lastError: toAppError('sessions', result) });
-      }
-    } catch (cause) {
-      set({ lastError: fromThrown('sessions', cause) });
-    } finally {
-      set({ sessionsLoading: false });
-    }
-  },
-
-  createSessionAndAttach: async () => {
-    const api = getTermHubApi();
-    if (!api) {
-      set({ lastError: preloadMissing('create') });
-      return;
-    }
-    if (get().busy) return;
-    set({ busy: true, lastError: null });
-    try {
-      const result = await api.terminal.createSession({ ...get().terminalSize });
+      const result = await api.terminal.detach({ clientId: current.clientId });
       if (!result.ok) {
-        set({ status: 'error', lastError: toAppError('create', result) });
-        return;
+        intentionalDetaches.delete(current.clientId);
+        set({ lastError: toAppError('detach', result) });
+        return false;
       }
-      set({ busy: false });
-      await get().attach(result.data.sessionName);
     } catch (cause) {
-      set({ status: 'error', lastError: fromThrown('create', cause) });
-    } finally {
-      set({ busy: false });
-      void get().refreshSessions();
+      intentionalDetaches.delete(current.clientId);
+      set({ lastError: fromThrown('detach', cause) });
+      return false;
     }
-  },
+    discardTerminalData(current.clientId);
+    awaitingFirstOutput.delete(current.clientId);
+    if (get().currentClient?.clientId === current.clientId) {
+      set({ currentClient: null, lastSessionName: current.sessionName });
+    }
+    return true;
+  }
 
-  attach: async (sessionName) => {
+  /** Detaches a client that was attached for a request that got superseded. */
+  async function dropOrphan(clientId: string): Promise<void> {
+    const api = getTermHubApi();
+    intentionalDetaches.add(clientId);
+    discardTerminalData(clientId);
+    awaitingFirstOutput.delete(clientId);
+    try {
+      await api?.terminal.detach({ clientId });
+    } catch {
+      // The client may already be gone; nothing else to do.
+    }
+    discardTerminalData(clientId);
+  }
+
+  /** Attach step (inside the queue). */
+  async function runAttach(sessionName: string, token: number): Promise<void> {
     const api = getTermHubApi();
     if (!api) {
       set({ lastError: preloadMissing('attach') });
       return;
     }
-    const { busy, currentClient } = get();
-    if (busy) return;
-    if (currentClient?.sessionName === sessionName) return;
+    if (isStale(token)) return;
 
-    // One visual client at a time in Phase 0: detach the current one first.
-    if (currentClient) {
-      await get().detach();
-      if (get().currentClient) return; // detach failed; error already shown
-    }
-
-    set({ busy: true, status: 'attaching', lastError: null, lastExit: null });
-    try {
-      const result = await api.terminal.attach({ sessionName, ...get().terminalSize });
-      if (result.ok) {
-        awaitingFirstOutput.add(result.data.clientId);
-        set({
-          currentClient: { clientId: result.data.clientId, sessionName: result.data.sessionName },
-          lastSessionName: result.data.sessionName,
-          status: 'attached',
-        });
-      } else {
-        set({ status: 'error', lastError: toAppError('attach', result) });
-      }
-    } catch (cause) {
-      set({ status: 'error', lastError: fromThrown('attach', cause) });
-    } finally {
-      set({ busy: false });
-      void get().refreshSessions();
-    }
-  },
-
-  detach: async () => {
-    const api = getTermHubApi();
-    if (!api) {
-      set({ lastError: preloadMissing('detach') });
+    if (get().currentClient?.sessionName === sessionName) {
+      set({ status: 'attached', targetSessionName: null });
       return;
     }
-    const { busy, currentClient } = get();
-    if (busy || !currentClient) return;
 
-    set({ busy: true, lastError: null });
-    intentionalDetaches.add(currentClient.clientId);
+    // One visual client at a time: detach the current one first.
+    if (!(await detachCurrent())) {
+      if (!isStale(token)) set({ status: get().currentClient ? 'attached' : 'error', targetSessionName: null });
+      return;
+    }
+    if (isStale(token)) return; // a newer request will attach
+
+    set({ status: 'attaching', lastExit: null, lastSessionName: sessionName });
     try {
-      const result = await api.terminal.detach({ clientId: currentClient.clientId });
-      if (result.ok) {
-        discardTerminalData(currentClient.clientId);
-        set({
-          currentClient: null,
-          status: 'detached',
-          lastSessionName: currentClient.sessionName,
-        });
-      } else {
-        intentionalDetaches.delete(currentClient.clientId);
-        set({ lastError: toAppError('detach', result) });
+      const attachSize = { ...get().terminalSize };
+      const result = await api.terminal.attach({ sessionName, ...attachSize });
+      if (!result.ok) {
+        if (!isStale(token)) {
+          set({ status: 'error', targetSessionName: null, lastError: toAppError('attach', result) });
+        }
+        return;
       }
+      if (isStale(token)) {
+        await dropOrphan(result.data.clientId);
+        return;
+      }
+      awaitingFirstOutput.add(result.data.clientId);
+      set({
+        currentClient: { clientId: result.data.clientId, sessionName: result.data.sessionName, attachSize },
+        lastSessionName: result.data.sessionName,
+        targetSessionName: null,
+        status: 'attached',
+      });
     } catch (cause) {
-      intentionalDetaches.delete(currentClient.clientId);
-      set({ lastError: fromThrown('detach', cause) });
-    } finally {
-      set({ busy: false });
+      if (!isStale(token)) {
+        set({ status: 'error', targetSessionName: null, lastError: fromThrown('attach', cause) });
+      }
+    }
+  }
+
+  return {
+    sessions: [],
+    sessionsLoading: false,
+    sessionsLoaded: false,
+    currentClient: null,
+    targetSessionName: null,
+    lastSessionName: null,
+    status: 'idle',
+    lastExit: null,
+    lastError: null,
+    busy: false,
+    terminalSize: DEFAULT_SIZE,
+
+    init: () => {
+      const api = getTermHubApi();
+      if (!api) {
+        set({ lastError: preloadMissing('system') });
+        return () => {};
+      }
+
+      const unsubscribers: Unsubscribe[] = [
+        startTerminalDataBus(api),
+        api.terminal.onData(({ clientId }) => {
+          if (awaitingFirstOutput.delete(clientId)) void get().refreshSessions();
+        }),
+        api.terminal.onAttached(({ clientId, sessionName }) => {
+          // `attach()` already applied the state; this only confirms it.
+          if (get().currentClient?.clientId === clientId) {
+            set({ status: 'attached', lastSessionName: sessionName });
+          }
+        }),
+        api.terminal.onDetached(({ clientId, sessionName }) => {
+          discardTerminalData(clientId);
+          awaitingFirstOutput.delete(clientId);
+          if (get().currentClient?.clientId === clientId) {
+            set({ currentClient: null, status: 'detached', lastSessionName: sessionName });
+            void get().refreshSessions();
+          }
+        }),
+        api.terminal.onExited((event) => {
+          discardTerminalData(event.clientId);
+          awaitingFirstOutput.delete(event.clientId);
+          if (intentionalDetaches.delete(event.clientId)) return;
+          if (get().currentClient?.clientId === event.clientId) {
+            set({
+              currentClient: null,
+              status: event.sessionAlive ? 'exited' : 'ended',
+              lastExit: event,
+              lastSessionName: event.sessionName,
+            });
+          }
+          void get().refreshSessions();
+        }),
+        api.terminal.onError(({ clientId, message }) => {
+          const isCurrent = clientId === null || get().currentClient?.clientId === clientId;
+          if (isCurrent) {
+            set({ lastError: { context: 'terminal', code: 'TERMINAL_ERROR', message } });
+          }
+        }),
+      ];
+
       void get().refreshSessions();
-    }
-  },
 
-  reattach: async () => {
-    const { lastSessionName } = get();
-    if (lastSessionName) await get().attach(lastSessionName);
-  },
+      return () => {
+        for (const unsubscribe of unsubscribers) unsubscribe();
+      };
+    },
 
-  setTerminalSize: (size) => {
-    const current = get().terminalSize;
-    if (current.cols !== size.cols || current.rows !== size.rows) {
-      set({ terminalSize: size });
-    }
-  },
+    refreshSessions: async () => {
+      const api = getTermHubApi();
+      if (!api) {
+        set({ lastError: preloadMissing('sessions') });
+        return;
+      }
+      set({ sessionsLoading: true });
+      try {
+        const result = await api.terminal.listSessions();
+        if (result.ok) {
+          const sessions = [...result.data].sort((a, b) => a.createdAt - b.createdAt);
+          set({ sessions, sessionsLoaded: true });
+        } else {
+          set({ lastError: toAppError('sessions', result) });
+        }
+      } catch (cause) {
+        set({ lastError: fromThrown('sessions', cause) });
+      } finally {
+        set({ sessionsLoading: false });
+      }
+    },
 
-  clearError: () => set({ lastError: null }),
-}));
+    createSessionAndAttach: async () => {
+      const api = getTermHubApi();
+      if (!api) {
+        set({ lastError: preloadMissing('create') });
+        return;
+      }
+      const token = ++latestToken;
+      set({ lastError: null });
+      await enqueue(async () => {
+        if (isStale(token)) return;
+        try {
+          const result = await api.terminal.createSession({ ...get().terminalSize });
+          if (!result.ok) {
+            if (!isStale(token)) set({ status: 'error', lastError: toAppError('create', result) });
+            return;
+          }
+          // The session exists even if a newer request superseded this one:
+          // it shows up in the list, only the attach is skipped.
+          if (!isStale(token)) set({ targetSessionName: result.data.sessionName });
+          await runAttach(result.data.sessionName, token);
+        } catch (cause) {
+          if (!isStale(token)) set({ status: 'error', lastError: fromThrown('create', cause) });
+        }
+      });
+      void get().refreshSessions();
+    },
+
+    attach: async (sessionName) => {
+      if (!getTermHubApi()) {
+        set({ lastError: preloadMissing('attach') });
+        return;
+      }
+      const { currentClient, targetSessionName } = get();
+      // Already showing it (and nothing else is pending): no-op.
+      if (currentClient?.sessionName === sessionName && targetSessionName === null) return;
+      if (targetSessionName === sessionName) return; // same request already pending
+
+      const token = ++latestToken;
+      set({
+        targetSessionName: currentClient?.sessionName === sessionName ? null : sessionName,
+        lastError: null,
+      });
+      await enqueue(() => runAttach(sessionName, token));
+      void get().refreshSessions();
+    },
+
+    detach: async () => {
+      if (!getTermHubApi()) {
+        set({ lastError: preloadMissing('detach') });
+        return;
+      }
+      if (!get().currentClient && get().targetSessionName === null) return;
+      const token = ++latestToken; // cancels pending attaches
+      set({ targetSessionName: null, lastError: null });
+      await enqueue(async () => {
+        if (isStale(token)) return;
+        const name = get().currentClient?.sessionName ?? get().lastSessionName;
+        if (await detachCurrent()) {
+          set({ status: 'detached', lastSessionName: name });
+        }
+      });
+      void get().refreshSessions();
+    },
+
+    reattach: async () => {
+      const { lastSessionName, status } = get();
+      if (lastSessionName && status !== 'ended') await get().attach(lastSessionName);
+    },
+
+    killSession: async (sessionName) => {
+      const api = getTermHubApi();
+      if (!api) return preloadMissing('stop');
+      const token = ++latestToken; // a pending attach must not run after this
+      let failure: AppError | null = null;
+      set({ lastError: null });
+      await enqueue(async () => {
+        const wasViewing =
+          get().currentClient?.sessionName === sessionName || get().lastSessionName === sessionName;
+        try {
+          const result = await api.terminal.killSession({ sessionName, confirm: true });
+          if (!result.ok) failure = toAppError('stop', result);
+        } catch (cause) {
+          failure = fromThrown('stop', cause);
+        }
+        if (failure) return;
+        const current = get().currentClient;
+        if (current?.sessionName === sessionName) {
+          // Its exit event is expected; it no longer belongs to the view.
+          discardTerminalData(current.clientId);
+          awaitingFirstOutput.delete(current.clientId);
+          set({ currentClient: null });
+        }
+        if (wasViewing && !isStale(token)) {
+          set({ status: 'ended', lastSessionName: sessionName, targetSessionName: null });
+        }
+      });
+      await get().refreshSessions();
+      return failure;
+    },
+
+    setTerminalSize: (size) => {
+      const current = get().terminalSize;
+      if (current.cols !== size.cols || current.rows !== size.rows) {
+        set({ terminalSize: size });
+      }
+    },
+
+    clearError: () => set({ lastError: null }),
+  };
+});

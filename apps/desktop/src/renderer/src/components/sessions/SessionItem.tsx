@@ -22,7 +22,7 @@ interface SessionItemProps {
   session: TmuxSessionInfo;
   /** This window's visual client is attached to the session. */
   active: boolean;
-  disabled: boolean;
+  disabled?: boolean;
   onSelect: (name: string) => void;
 }
 

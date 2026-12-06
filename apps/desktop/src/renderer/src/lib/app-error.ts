@@ -10,6 +10,8 @@ export type ErrorContext =
   | 'attach'
   | 'detach'
   | 'terminal'
+  | 'stop'
+  | 'session-info'
   | 'projects';
 
 /** An error surfaced to the user. */

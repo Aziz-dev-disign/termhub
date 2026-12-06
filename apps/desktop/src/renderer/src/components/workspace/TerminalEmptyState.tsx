@@ -1,4 +1,4 @@
-import { AlertTriangle, Loader2, Plus, Power, SquareTerminal, Unplug } from 'lucide-react';
+import { AlertTriangle, CircleSlash, Loader2, Plus, RotateCcw, SquareTerminal, Unplug } from 'lucide-react';
 
 import { Button } from '@renderer/components/ui/button';
 import { EmptyState } from '@renderer/components/ui/empty-state';
@@ -13,6 +13,8 @@ export function TerminalEmptyState() {
   const busy = useTerminalStore((s) => s.busy);
   const hasSessions = useTerminalStore((s) => s.sessions.length > 0);
   const createSessionAndAttach = useTerminalStore((s) => s.createSessionAndAttach);
+  const reattach = useTerminalStore((s) => s.reattach);
+  const targetSessionName = useTerminalStore((s) => s.targetSessionName);
   const engine = useEngineStatus();
 
   const newSession = (
@@ -31,7 +33,7 @@ export function TerminalEmptyState() {
       <EmptyState
         icon={<Loader2 className="animate-spin text-primary" />}
         title="Attaching…"
-        description={<span className="font-mono">{sessionName ?? 'session'}</span>}
+        description={<span className="font-mono">{targetSessionName ?? sessionName ?? 'session'}</span>}
       />
     );
   }
@@ -47,27 +49,67 @@ export function TerminalEmptyState() {
     );
   }
 
-  if (status === 'exited' && exit) {
+  const exitDetail = exit ? (
+    <>
+      {' '}
+      · exit code <span className="font-mono text-foreground/85">{exit.exitCode}</span>
+      {exit.signal !== null ? (
+        <>
+          {' '}
+          · signal <span className="font-mono text-foreground/85">{exit.signal}</span>
+        </>
+      ) : null}
+    </>
+  ) : null;
+
+  if (status === 'exited') {
     return (
       <EmptyState
         data-testid="terminal-exited"
+        data-session-alive="true"
         tone="warning"
-        icon={<Power />}
-        title="Terminal client exited"
+        icon={<Unplug />}
+        title="Disconnected — the session is still running"
         description={
           <>
             <p>
-              <span className="font-mono text-foreground/85">{sessionName}</span> · exit code{' '}
-              <span className="font-mono text-foreground/85">{exit.exitCode}</span>
-              {exit.signal !== null ? (
-                <>
-                  {' '}
-                  · signal <span className="font-mono text-foreground/85">{exit.signal}</span>
-                </>
-              ) : null}
+              <span className="font-mono text-foreground/85">{sessionName}</span>
+              {exitDetail}
+            </p>
+            <p className="mt-1">The view lost its connection; the tmux session and its processes kept running.</p>
+          </>
+        }
+        actions={
+          <>
+            <Button data-testid="terminal-exited-reattach-btn" disabled={busy} onClick={() => void reattach()}>
+              <RotateCcw />
+              Re-attach
+            </Button>
+            <Button variant="outline" disabled={busy || engine.state !== 'ok'} onClick={() => void createSessionAndAttach()}>
+              <Plus />
+              New session
+            </Button>
+          </>
+        }
+      />
+    );
+  }
+
+  if (status === 'ended') {
+    return (
+      <EmptyState
+        data-testid="terminal-ended"
+        data-session-alive="false"
+        icon={<CircleSlash />}
+        title="Session ended"
+        description={
+          <>
+            <p>
+              <span className="font-mono text-foreground/85">{sessionName}</span>
+              {exitDetail}
             </p>
             <p className="mt-1">
-              If the tmux session ended, it is gone from the list. Otherwise you can re-attach.
+              The tmux session no longer exists, so it cannot be re-attached. Its processes are gone.
             </p>
           </>
         }

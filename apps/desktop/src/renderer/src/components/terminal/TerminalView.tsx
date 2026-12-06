@@ -1,18 +1,37 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Terminal, type ITheme } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { SearchAddon, type ISearchOptions } from '@xterm/addon-search';
+import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebLinksAddon } from '@xterm/addon-web-links';
+import { ArrowDownToLine } from 'lucide-react';
 
 import { getTermHubApi } from '@renderer/lib/termhub-api';
 import { subscribeTerminalData } from '@renderer/lib/terminal-data-bus';
 import { cn } from '@renderer/lib/utils';
 import { useTerminalStore } from '@renderer/stores/terminal-store';
 
+import { TerminalSearchOverlay, type SearchQuery, type SearchResults } from './TerminalSearchOverlay';
+
 const TERMINAL_FONT_FAMILY = '"JetBrains Mono", ui-monospace, Menlo, monospace';
 const TERMINAL_FONT_SIZE = 13;
 const RESIZE_DEBOUNCE_MS = 50;
 /** Keep each IPC write well under MAX_WRITE_LENGTH (large pastes are chunked). */
 const WRITE_CHUNK_SIZE = 64 * 1024;
+/** Lines kept by xterm. tmux pushes scrolled-off lines here (native scrollback). */
+const SCROLLBACK_LINES = 10_000;
+/** Max length of a selection used to prefill the search field. */
+const SEARCH_PREFILL_MAX = 200;
+
+/** Match highlights (backgrounds must be #RRGGBB for the SearchAddon). */
+const SEARCH_DECORATIONS: NonNullable<ISearchOptions['decorations']> = {
+  matchBackground: '#3D3466',
+  matchBorder: '#6B58B8',
+  matchOverviewRuler: '#9B80F5',
+  activeMatchBackground: '#8A6420',
+  activeMatchBorder: '#F0CA8A',
+  activeMatchColorOverviewRuler: '#E5B567',
+};
 
 const TERMINAL_THEME: ITheme = {
   background: '#171719',
@@ -41,6 +60,8 @@ const TERMINAL_THEME: ITheme = {
 
 interface TerminalViewProps {
   clientId: string;
+  /** Size the client was attached with: xterm starts at exactly this size (see CurrentClient.attachSize). */
+  initialSize: { cols: number; rows: number };
   className?: string;
 }
 
@@ -68,12 +89,107 @@ function copySelection(term: Terminal): void {
   });
 }
 
+function isValidRegex(source: string): boolean {
+  try {
+    new RegExp(source);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const EMPTY_QUERY: SearchQuery = { text: '', caseSensitive: false, regex: false };
+
 /**
  * One xterm.js instance bound to one attached client. Mount with
  * `key={clientId}` so a new client always gets a fresh terminal.
+ *
+ * Local shortcuts (handled before xterm, never sent to the PTY):
+ * - Cmd+F             open the find bar (Cmd+G / Cmd+Shift+G: next / previous)
+ * - Cmd+C             copy the selection (falls through when nothing is selected)
+ * - Cmd+V             paste (native `paste` event; xterm applies bracketed paste)
+ * - Cmd+A             select the whole terminal buffer
+ * - Cmd+K             clear xterm's viewport and scrollback. Local only: the
+ *                     tmux pane history is untouched and comes back (prefilled)
+ *                     on the next attach.
+ * - Shift+PageUp/Down scroll one page; Cmd+Up/Down scroll to top / bottom
  */
-export function TerminalView({ clientId, className }: TerminalViewProps) {
+export function TerminalView({ clientId, initialSize, className }: TerminalViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const termRef = useRef<Terminal | null>(null);
+  const searchAddonRef = useRef<SearchAddon | null>(null);
+
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState<SearchQuery>(EMPTY_QUERY);
+  const [results, setResults] = useState<SearchResults | null>(null);
+  const [invalidRegex, setInvalidRegex] = useState(false);
+  const [focusSignal, setFocusSignal] = useState(0);
+  const [atBottom, setAtBottom] = useState(true);
+  const [focused, setFocused] = useState(false);
+
+  const queryRef = useRef(query);
+  const searchOpenRef = useRef(searchOpen);
+  searchOpenRef.current = searchOpen;
+
+  const runSearch = useCallback((direction: 'next' | 'previous', incremental = false): void => {
+    const addon = searchAddonRef.current;
+    const q = queryRef.current;
+    if (!addon) return;
+    if (q.text === '') {
+      addon.clearDecorations();
+      setResults(null);
+      setInvalidRegex(false);
+      return;
+    }
+    if (q.regex && !isValidRegex(q.text)) {
+      addon.clearDecorations();
+      setResults(null);
+      setInvalidRegex(true);
+      return;
+    }
+    setInvalidRegex(false);
+    const options: ISearchOptions = {
+      caseSensitive: q.caseSensitive,
+      regex: q.regex,
+      incremental: direction === 'next' && incremental,
+      decorations: SEARCH_DECORATIONS,
+    };
+    if (direction === 'next') addon.findNext(q.text, options);
+    else addon.findPrevious(q.text, options);
+  }, []);
+
+  const changeQuery = useCallback(
+    (next: SearchQuery): void => {
+      queryRef.current = next;
+      setQuery(next);
+      runSearch('next', true);
+    },
+    [runSearch],
+  );
+
+  const openSearch = useCallback((): void => {
+    const term = termRef.current;
+    const selection = term?.getSelection() ?? '';
+    if (selection !== '' && selection.length <= SEARCH_PREFILL_MAX && !selection.includes('\n')) {
+      queryRef.current = { ...queryRef.current, text: selection };
+      setQuery(queryRef.current);
+    }
+    setSearchOpen(true);
+    setFocusSignal((n) => n + 1);
+    // Re-run the kept query so highlights come back on re-open.
+    runSearch('next', true);
+  }, [runSearch]);
+
+  const closeSearch = useCallback((): void => {
+    searchAddonRef.current?.clearDecorations();
+    setSearchOpen(false);
+    setResults(null);
+    termRef.current?.focus();
+  }, []);
+
+  /** Latest callbacks for the xterm key handler, which is installed once. */
+  const actionsRef = useRef({ openSearch, runSearch });
+  actionsRef.current = { openSearch, runSearch };
 
   useEffect(() => {
     const container = containerRef.current;
@@ -84,37 +200,135 @@ export function TerminalView({ clientId, className }: TerminalViewProps) {
     const cleanups: Array<() => void> = [];
 
     const term = new Terminal({
+      // Must equal the attach size: the attach snapshot positions rows
+      // absolutely for that size. Fitting to the container happens afterwards
+      // and resizes both xterm (reflow) and the tmux pane.
+      cols: initialSize.cols,
+      rows: initialSize.rows,
       fontFamily: TERMINAL_FONT_FAMILY,
       fontSize: TERMINAL_FONT_SIZE,
       lineHeight: 1.15,
       cursorBlink: true,
       cursorStyle: 'block',
-      allowProposedApi: false,
-      scrollback: 5000,
+      // Required by `term.unicode` (Unicode11Addon) and by the decorations
+      // API the SearchAddon uses to highlight matches.
+      allowProposedApi: true,
+      scrollback: SCROLLBACK_LINES,
       macOptionIsMeta: true,
       theme: TERMINAL_THEME,
     });
+    termRef.current = term;
     const fitAddon = new FitAddon();
+    const searchAddon = new SearchAddon();
+    searchAddonRef.current = searchAddon;
     // Opening URLs needs a validated main-process IPC that does not exist
     // yet: links are detected and underlined, but activation is a no-op.
     const webLinksAddon = new WebLinksAddon(() => {});
     term.loadAddon(fitAddon);
+    term.loadAddon(searchAddon);
+    term.loadAddon(new Unicode11Addon());
     term.loadAddon(webLinksAddon);
+    term.unicode.activeVersion = '11';
 
-    // Cmd+C copies the selection when there is one; otherwise the key falls
-    // through to the terminal. Cmd+V is left to the native `paste` event that
-    // xterm handles on its hidden textarea (requires the app menu's Edit
-    // role), so it is not intercepted here.
+    const resultsDisposable = searchAddon.onDidChangeResults((event) => {
+      if (!disposed) setResults({ resultIndex: event.resultIndex, resultCount: event.resultCount });
+    });
+    cleanups.push(() => resultsDisposable.dispose());
+
+    // "Scroll to bottom" button visibility.
+    let scrollFrame = 0;
+    const updateAtBottom = (): void => {
+      if (scrollFrame) return;
+      scrollFrame = requestAnimationFrame(() => {
+        scrollFrame = 0;
+        if (disposed) return;
+        const buffer = term.buffer.active;
+        setAtBottom(buffer.viewportY >= buffer.baseY);
+      });
+    };
+    const scrollDisposables = [
+      term.onScroll(updateAtBottom),
+      term.onWriteParsed(updateAtBottom),
+      term.buffer.onBufferChange(updateAtBottom),
+    ];
+    cleanups.push(() => {
+      cancelAnimationFrame(scrollFrame);
+      for (const d of scrollDisposables) d.dispose();
+    });
+
+    const consume = (event: KeyboardEvent): false => {
+      event.preventDefault();
+      event.stopPropagation();
+      return false;
+    };
+
+    // Returning false stops xterm from handling the key (nothing reaches the
+    // PTY); preventDefault also keeps the default app menu from acting on it.
     term.attachCustomKeyEventHandler((event) => {
-      if (event.type !== 'keydown' || !event.metaKey) return true;
-      const key = event.key.toLowerCase();
-      if (key === 'c' && term.hasSelection()) {
-        copySelection(term);
-        event.preventDefault();
-        return false;
+      if (event.type !== 'keydown') return true;
+      const { metaKey, shiftKey, altKey, ctrlKey } = event;
+
+      if (shiftKey && !metaKey && !altKey && !ctrlKey) {
+        if (event.key === 'PageUp') {
+          term.scrollPages(-1);
+          return consume(event);
+        }
+        if (event.key === 'PageDown') {
+          term.scrollPages(1);
+          return consume(event);
+        }
       }
-      if (key === 'v') return false; // let the browser fire `paste`
-      return true;
+
+      if (!metaKey || ctrlKey || altKey) return true;
+
+      if (event.key === 'ArrowUp' && !shiftKey) {
+        term.scrollToTop();
+        return consume(event);
+      }
+      if (event.key === 'ArrowDown' && !shiftKey) {
+        term.scrollToBottom();
+        return consume(event);
+      }
+
+      switch (event.code) {
+        case 'KeyF':
+          if (!shiftKey) {
+            actionsRef.current.openSearch();
+            return consume(event);
+          }
+          return true;
+        case 'KeyG':
+          if (searchOpenRef.current) {
+            actionsRef.current.runSearch(shiftKey ? 'previous' : 'next');
+            return consume(event);
+          }
+          return true;
+        case 'KeyC':
+          if (!shiftKey && term.hasSelection()) {
+            copySelection(term);
+            return consume(event);
+          }
+          return true;
+        case 'KeyV':
+          // Let the browser fire `paste` on xterm's textarea (bracketed paste
+          // is applied by xterm when the program enabled it).
+          return false;
+        case 'KeyA':
+          if (!shiftKey) {
+            term.selectAll();
+            return consume(event);
+          }
+          return true;
+        case 'KeyK':
+          if (!shiftKey) {
+            term.clear();
+            updateAtBottom();
+            return consume(event);
+          }
+          return true;
+        default:
+          return true;
+      }
     });
 
     // Keystrokes / pastes -> PTY.
@@ -125,8 +339,9 @@ export function TerminalView({ clientId, className }: TerminalViewProps) {
     });
     cleanups.push(() => dataDisposable.dispose());
 
-    // PTY -> screen (buffered output is flushed on subscribe).
-    cleanups.push(subscribeTerminalData(clientId, (data) => term.write(data)));
+    // PTY -> screen. Buffered output is flushed on subscribe; the bus acks
+    // each chunk once xterm has processed it (flow control).
+    cleanups.push(subscribeTerminalData(clientId, (data, onProcessed) => term.write(data, onProcessed)));
 
     let lastSent: { cols: number; rows: number } | null = null;
     const fitAndResize = (): void => {
@@ -155,6 +370,16 @@ export function TerminalView({ clientId, className }: TerminalViewProps) {
       resizeObserver.disconnect();
     });
 
+    // Focus indicator: the container only holds xterm's own elements.
+    const onFocusIn = (): void => setFocused(true);
+    const onFocusOut = (): void => setFocused(false);
+    container.addEventListener('focusin', onFocusIn);
+    container.addEventListener('focusout', onFocusOut);
+    cleanups.push(() => {
+      container.removeEventListener('focusin', onFocusIn);
+      container.removeEventListener('focusout', onFocusOut);
+    });
+
     void waitForTerminalFont().then(() => {
       if (disposed) return;
       term.open(container);
@@ -166,17 +391,56 @@ export function TerminalView({ clientId, className }: TerminalViewProps) {
     return () => {
       disposed = true;
       for (const cleanup of cleanups) cleanup();
+      termRef.current = null;
+      searchAddonRef.current = null;
       // Disposing the terminal also disposes its loaded addons.
       term.dispose();
     };
+  // initialSize is fixed for a given client (the view is keyed by clientId).
   }, [clientId]);
+
+  const scrollToBottom = (): void => {
+    termRef.current?.scrollToBottom();
+    termRef.current?.focus();
+  };
 
   return (
     <div
-      ref={containerRef}
-      data-testid="terminal-container"
-      data-client-id={clientId}
-      className={cn('h-full w-full overflow-hidden', className)}
-    />
+      data-testid="terminal-view"
+      data-focused={focused ? 'true' : 'false'}
+      className={cn('relative h-full w-full', className)}
+    >
+      <div
+        ref={containerRef}
+        data-testid="terminal-container"
+        data-client-id={clientId}
+        className="h-full w-full overflow-hidden"
+      />
+      {searchOpen ? (
+        <TerminalSearchOverlay
+          query={query}
+          results={results}
+          invalid={invalidRegex}
+          focusSignal={focusSignal}
+          onQueryChange={changeQuery}
+          onNext={() => runSearch('next')}
+          onPrevious={() => runSearch('previous')}
+          onClose={closeSearch}
+        />
+      ) : null}
+      {!atBottom ? (
+        <button
+          type="button"
+          data-testid="terminal-scroll-bottom"
+          aria-label="Scroll to bottom"
+          title="Scroll to bottom (⌘↓)"
+          onClick={scrollToBottom}
+          className="app-no-drag absolute right-5 bottom-3 z-10 inline-flex h-7 items-center gap-1.5 rounded-full border border-border-strong bg-surface/95 px-2.5 text-xs font-medium text-muted-foreground shadow-[0_6px_18px_rgba(0,0,0,0.45)] backdrop-blur-sm transition-colors outline-none hover:bg-surface-3 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5"
+        >
+          <ArrowDownToLine />
+          Bottom
+        </button>
+      ) : null}
+    </div>
   );
 }
