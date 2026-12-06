@@ -11,7 +11,7 @@ export type { ProjectColor, ProjectIcon } from './constants';
  * Vocabulary:
  * - tmux session: a persistent tmux session living on the dedicated
  *   `termhub` socket, named `termhub_<id>`. Survives app close.
- * - client: one node-pty process running `tmux attach-session`, i.e. one
+ * - client: one tmux control-mode client (`tmux -C attach-session`), i.e. one
  *   visual terminal attached to a tmux session. Detaching/killing a client
  *   NEVER kills the tmux session.
  */
@@ -27,6 +27,9 @@ export const InvokeChannel = {
   TerminalListSessions: 'terminal:list-sessions',
   TerminalAttach: 'terminal:attach',
   TerminalDetach: 'terminal:detach',
+  // Phase 3 — terminal engine
+  TerminalGetSessionInfo: 'terminal:get-session-info',
+  TerminalKillSession: 'terminal:kill-session',
   // Phase 2 — projects & workspace
   ProjectsList: 'projects:list',
   ProjectsPickDirectory: 'projects:pick-directory',
@@ -43,6 +46,8 @@ export const InvokeChannel = {
 export const SendChannel = {
   TerminalWrite: 'terminal:write',
   TerminalResize: 'terminal:resize',
+  /** Flow control: renderer acknowledges bytes it has finished rendering. */
+  TerminalAck: 'terminal:ack',
 } as const;
 
 /** Main -> Renderer events (webContents.send / ipcRenderer.on). */
@@ -99,6 +104,23 @@ export const WriteRequestSchema = z.object({
 });
 
 export const ResizeRequestSchema = TerminalSizeSchema.extend({ clientId: ClientIdSchema });
+
+/** Phase 3 — flow control ack (bytes = UTF-16 length of processed `terminal:data` payloads). */
+export const AckRequestSchema = z.object({
+  clientId: ClientIdSchema,
+  bytes: z.number().int().min(1).max(64 * 1024 * 1024),
+});
+
+export const SessionInfoRequestSchema = z.object({ sessionName: TmuxSessionNameSchema });
+
+/**
+ * Explicit, destructive stop of a managed tmux session (kills its processes).
+ * `confirm: true` is mandatory: the renderer must have shown a confirmation.
+ */
+export const KillSessionRequestSchema = z.object({
+  sessionName: TmuxSessionNameSchema,
+  confirm: z.literal(true),
+});
 
 // ---------------------------------------------------------------------------
 // Phase 2 — projects
@@ -160,6 +182,9 @@ export type AttachRequest = z.infer<typeof AttachRequestSchema>;
 export type DetachRequest = z.infer<typeof DetachRequestSchema>;
 export type WriteRequest = z.infer<typeof WriteRequestSchema>;
 export type ResizeRequest = z.infer<typeof ResizeRequestSchema>;
+export type AckRequest = z.infer<typeof AckRequestSchema>;
+export type SessionInfoRequest = z.infer<typeof SessionInfoRequestSchema>;
+export type KillSessionRequest = z.infer<typeof KillSessionRequestSchema>;
 
 // ---------------------------------------------------------------------------
 // Responses
@@ -200,6 +225,17 @@ export interface TmuxSessionInfo {
   createdAt: number;
   attachedClients: number;
   windows: number;
+}
+
+/** Live details of a managed tmux session (Phase 3). */
+export interface TmuxSessionDetails extends TmuxSessionInfo {
+  activityAt: number;
+  panePid: number;
+  paneCurrentCommand: string;
+  paneCurrentPath: string;
+  paneDead: boolean;
+  width: number;
+  height: number;
 }
 
 export interface CreateSessionResult {
@@ -284,6 +320,8 @@ export interface TerminalExitedEvent {
   sessionName: string;
   exitCode: number;
   signal: number | null;
+  /** true: only the client went away (session still alive, can re-attach); false: the session ended. */
+  sessionAlive: boolean;
 }
 export interface TerminalErrorEvent {
   clientId: string | null;
@@ -321,6 +359,11 @@ export interface TermHubApi {
     detach(req: DetachRequest): Promise<IpcResult<void>>;
     write(req: WriteRequest): void;
     resize(req: ResizeRequest): void;
+    /** Flow control: call after xterm has processed `bytes` of terminal:data for this client. */
+    ack(req: AckRequest): void;
+    getSessionInfo(req: SessionInfoRequest): Promise<IpcResult<TmuxSessionDetails>>;
+    /** Destructive: kills the tmux session and its processes. Requires prior user confirmation. */
+    killSession(req: KillSessionRequest): Promise<IpcResult<void>>;
     onData(listener: (event: TerminalDataEvent) => void): Unsubscribe;
     onAttached(listener: (event: TerminalAttachedEvent) => void): Unsubscribe;
     onDetached(listener: (event: TerminalDetachedEvent) => void): Unsubscribe;

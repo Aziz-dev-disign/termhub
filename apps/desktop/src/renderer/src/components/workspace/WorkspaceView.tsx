@@ -31,8 +31,16 @@ export function WorkspaceView({ visible }: WorkspaceViewProps) {
       <SessionInfoBar />
       <div className="relative min-h-0 flex-1 bg-background">
         {currentClient ? (
-          <div ref={terminalHostRef} className="absolute inset-0 pt-2 pr-1 pb-1 pl-3">
-            <TerminalView key={currentClient.clientId} clientId={currentClient.clientId} />
+          <div
+            ref={terminalHostRef}
+            // Subtle focus indicator: a faint inset ring while the terminal has focus.
+            className="absolute inset-0 pt-2 pr-1 pb-1 pl-3 shadow-[inset_0_0_0_1px_transparent] transition-shadow duration-150 has-[[data-focused=true]]:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_22%,transparent)]"
+          >
+            <TerminalView
+              key={currentClient.clientId}
+              clientId={currentClient.clientId}
+              initialSize={currentClient.attachSize}
+            />
           </div>
         ) : (
           <TerminalEmptyState />

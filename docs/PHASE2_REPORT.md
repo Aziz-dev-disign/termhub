@@ -1,6 +1,6 @@
 # Phase 2 — Project Manager
 
-**Date :** 2026-12-05 · **Statut :** En validation (en attente de validation utilisateur)
+**Date :** 2026-12-05 · **Statut :** Terminé (validé par l'utilisateur)
 
 ## Livré
 

@@ -160,9 +160,13 @@ test('renderer is sandboxed: no Node, minimal window.termhub API', async () => {
   expect(probe.systemKeys).toEqual(['getInfo']);
   expect(probe.terminalKeys).toEqual(
     [
+      // Phase 3 added ack (flow control), getSessionInfo and killSession.
+      'ack',
       'attach',
       'createSession',
       'detach',
+      'getSessionInfo',
+      'killSession',
       'listSessions',
       'onAttached',
       'onData',

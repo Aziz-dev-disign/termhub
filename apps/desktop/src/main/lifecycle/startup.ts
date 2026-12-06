@@ -1,7 +1,12 @@
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog } from 'electron';
 import { openDatabase } from '@termhub/database';
-import { createTerminalEngine } from '@termhub/terminal-engine';
+import {
+  buildTmuxConfig,
+  createTerminalEngine,
+  TmuxNotFoundError,
+  type TerminalEngine,
+} from '@termhub/terminal-engine';
 import { InvalidConfigError, loadAppConfig, type AppConfig } from '../config';
 import { registerIpcHandlers } from '../ipc';
 import { createLogger, describeError } from '../logger';
@@ -14,6 +19,7 @@ import { DATABASE_FILE_NAME, DatabaseService } from '../services/database-servic
 import { ProjectService } from '../services/project-service';
 import { SystemInfoService } from '../services/system-info-service';
 import { TerminalService } from '../services/terminal-service';
+import { TMUX_CONFIG_FILE_NAME, writeTmuxConfigFile } from '../services/tmux-config-file';
 import { WorkspaceService } from '../services/workspace-service';
 import { createMainWindow } from '../window';
 import { installProcessErrorHandlers } from './process-errors';
@@ -38,7 +44,9 @@ const DATABASE_CLOSE_TIMEOUT_MS = 1000;
  *   6. database: open + migrate (failure => degraded status, app continues)
  *   7. services: terminal, system info, projects, workspace -> AppContext
  *   8. IPC handlers
- *   9. main window
+ *   9. terminal engine warm-up (async, non-fatal): write <userData>/tmux.conf,
+ *      create the engine with it, ensure the tmux server runs
+ *  10. main window
  *
  * Shutdown (see ShutdownCoordinator): detach PTY clients (timeout) -> close
  * the database -> quit. tmux sessions are never killed.
@@ -71,6 +79,7 @@ export function startApp(): void {
       installRuntimeSecurity(config);
       context = createAppContext(config, coordinator);
       registerIpcHandlers(context);
+      void context.terminal.initialize();
       log.info('starting', {
         version: app.getVersion(),
         socketName: config.socketName,
@@ -116,7 +125,7 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
   database.open();
 
   const terminal = new TerminalService({
-    createEngine: () => createTerminalEngine({ socketName: config.socketName, sessionPrefix: config.sessionPrefix }),
+    createEngine: () => createConfiguredEngine(config),
   });
 
   // Registration order == shutdown order.
@@ -162,4 +171,36 @@ function openMainWindowOnDemand(ctx: AppContext): void {
   });
 
   openWindow();
+}
+
+const engineLog = createLogger('terminal-engine');
+
+/**
+ * Builds the engine with the TermHub-owned tmux config (the user's
+ * ~/.tmux.conf is never loaded on the TermHub socket), then starts / reconfigures
+ * the tmux server. Called lazily by TerminalService, retried until it succeeds:
+ *
+ * - config write failure -> throws (never fall back to the user's config);
+ * - tmux missing -> throws TmuxNotFoundError (TMUX_NOT_FOUND, retried later);
+ * - any other ensureServer failure -> logged, the engine is still used
+ *   (every tmux invocation passes `-f <config>` anyway).
+ */
+async function createConfiguredEngine(config: AppConfig): Promise<TerminalEngine> {
+  const configFile = join(app.getPath('userData'), TMUX_CONFIG_FILE_NAME);
+  const { changed } = await writeTmuxConfigFile(configFile, buildTmuxConfig());
+  engineLog.info(changed ? 'tmux config written' : 'tmux config up to date', { configFile });
+
+  const engine = createTerminalEngine({
+    socketName: config.socketName,
+    sessionPrefix: config.sessionPrefix,
+    configFile,
+  });
+  try {
+    await engine.ensureServer();
+    engineLog.info('tmux server ready', { socketName: config.socketName });
+  } catch (err) {
+    if (err instanceof TmuxNotFoundError || (err instanceof Error && err.name === 'TmuxNotFoundError')) throw err;
+    engineLog.error('tmux server could not be started or configured', { error: describeError(err) });
+  }
+  return engine;
 }

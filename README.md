@@ -6,7 +6,7 @@ Elle organise des **projets** (dossiers réels) et des **sessions de terminal pe
 
 TermHub n'est ni un chatbot ni un IDE : son rôle est de piloter des environnements de travail en terminal.
 
-> **État d'avancement :** Phases 0 et 1 terminées, Phase 2 (gestion des projets) en validation. L'application permet de créer des sessions tmux persistantes, de s'y attacher dans un terminal xterm.js, de s'en détacher et de s'y rattacher, y compris après une fermeture complète de l'application. Elle permet aussi d'organiser ses projets (dossiers réels) : création via le sélecteur macOS, nom, couleur, icône, favoris, recherche, détection des dossiers devenus indisponibles et suppression sans jamais toucher au dossier sur disque. Les sessions liées aux projets et les agents arrivent dans les phases suivantes — voir [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md).
+> **État d'avancement :** Phases 0 à 2 terminées, Phase 3 (moteur de terminal) en validation. L'application crée des sessions tmux persistantes et s'y attache dans un terminal xterm.js via un client tmux en mode contrôle : la sortie est transmise sans perte (y compris lors de sorties très rapides), le scrollback est natif et l'état de l'écran (historique, applications plein écran comme vim, modes du terminal) est reconstruit au rattachement. Les sessions survivent au détachement et à la fermeture complète de l'application. Recherche dans le terminal, arrêt explicite et confirmé d'une session, informations de session (processus, dossier, PID). Elle permet aussi d'organiser ses projets (dossiers réels) : création via le sélecteur macOS, nom, couleur, icône, favoris, recherche, détection des dossiers indisponibles et suppression sans jamais toucher au dossier sur disque. Les sessions liées aux projets et les agents arrivent dans les phases suivantes — voir [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md).
 
 ## Prérequis
 
@@ -58,7 +58,17 @@ L'option Electron `--user-data-dir=<dossier>` permet d'isoler les données de l'
 |---|---|
 | Cmd + Shift + N | Nouveau projet |
 | Cmd + , | Paramètres |
-| Échap | Fermer les paramètres / effacer la recherche |
+| Échap | Fermer les paramètres / effacer la recherche / fermer la recherche du terminal |
+| Cmd + F | Rechercher dans le terminal (Entrée / Maj+Entrée : suivant / précédent) |
+| Cmd + G / Cmd + Maj + G | Résultat suivant / précédent |
+| Cmd + A | Tout sélectionner dans le terminal |
+| Cmd + K | Effacer l'affichage local du terminal (la session tmux garde son contenu) |
+| Maj + PgPréc / PgSuiv | Défiler d'une page |
+| Cmd + ↑ / Cmd + ↓ | Haut / bas du scrollback |
+
+### Configuration tmux
+
+TermHub utilise son propre serveur tmux (socket `termhub`) avec un fichier de configuration généré dans le dossier de données de l'application (`tmux.conf`, mode 0600). Votre `~/.tmux.conf` n'est pas chargé pour ces sessions, le préfixe tmux (Ctrl+B) est désactivé (la touche parvient au programme) et la barre de statut est masquée. Vos sessions tmux personnelles ne sont jamais touchées.
 
 ## Architecture
 

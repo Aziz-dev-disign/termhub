@@ -266,17 +266,17 @@ C'est la phase techniquement la plus importante.
 
 Développer les fonctions suivantes :
 
-- [ ] Vérifier la disponibilité de tmux.
-- [ ] Vérifier la version.
-- [ ] Vérifier le serveur tmux.
-- [ ] Démarrer le serveur si nécessaire.
-- [ ] Créer une session.
-- [ ] Lister les sessions.
-- [ ] Vérifier une session.
-- [ ] Attacher un client.
-- [ ] Détacher un client.
-- [ ] Arrêter une session explicitement.
-- [ ] Récupérer les informations d'une session.
+- [x] Vérifier la disponibilité de tmux.
+- [x] Vérifier la version.
+- [x] Vérifier le serveur tmux.
+- [x] Démarrer le serveur si nécessaire.
+- [x] Créer une session.
+- [x] Lister les sessions.
+- [x] Vérifier une session.
+- [x] Attacher un client.
+- [x] Détacher un client.
+- [x] Arrêter une session explicitement.
+- [x] Récupérer les informations d'une session.
 
 Utiliser un namespace spécifique à TermHub pour identifier les sessions gérées par l'application.
 
@@ -284,28 +284,28 @@ Ne jamais supprimer une session tmux qui n'appartient pas à TermHub.
 
 ### 6.2 PtyService
 
-- [ ] Créer un client node-pty.
-- [ ] Attacher le client à tmux.
-- [ ] Transmettre les entrées.
-- [ ] Transmettre les sorties.
-- [ ] Gérer les dimensions.
-- [ ] Gérer les signaux.
-- [ ] Gérer la fermeture du client.
-- [ ] Gérer les erreurs.
-- [ ] Éviter les fuites de processus.
+- [x] Créer un client node-pty. *(remplacé, décision utilisateur Phase 3 : client tmux en mode contrôle `tmux -C`, sans pty côté client — voir résultat ci-dessous)*
+- [x] Attacher le client à tmux.
+- [x] Transmettre les entrées.
+- [x] Transmettre les sorties.
+- [x] Gérer les dimensions.
+- [x] Gérer les signaux.
+- [x] Gérer la fermeture du client.
+- [x] Gérer les erreurs.
+- [x] Éviter les fuites de processus.
 
 ### 6.3 TerminalView
 
-- [ ] Intégrer xterm.js.
-- [ ] Configurer le thème.
-- [ ] Configurer JetBrains Mono.
-- [ ] Ajouter FitAddon.
-- [ ] Gérer le redimensionnement.
-- [ ] Gérer le copier-coller.
-- [ ] Gérer le focus.
-- [ ] Gérer la recherche.
-- [ ] Gérer le scroll.
-- [ ] Nettoyer correctement les listeners.
+- [x] Intégrer xterm.js.
+- [x] Configurer le thème.
+- [x] Configurer JetBrains Mono.
+- [x] Ajouter FitAddon.
+- [x] Gérer le redimensionnement.
+- [x] Gérer le copier-coller.
+- [x] Gérer le focus.
+- [x] Gérer la recherche.
+- [x] Gérer le scroll.
+- [x] Nettoyer correctement les listeners.
 
 ### 6.4 Gestion des événements
 
@@ -346,11 +346,16 @@ Scénarios obligatoires :
 
 ### Critères d'acceptation
 
-- [ ] Le terminal est réellement interactif.
-- [ ] Plusieurs sessions fonctionnent indépendamment.
-- [ ] La fermeture du client ne détruit pas tmux.
-- [ ] Les sessions sont retrouvables.
-- [ ] Les erreurs sont correctement gérées.
+- [x] Le terminal est réellement interactif.
+- [x] Plusieurs sessions fonctionnent indépendamment.
+- [x] La fermeture du client ne détruit pas tmux.
+- [x] Les sessions sont retrouvables.
+- [x] Les erreurs sont correctement gérées.
+
+### Résultat Phase 3 (2026-12-06)
+
+Statut : **en validation** — voir [`docs/PHASE3_REPORT.md`](docs/PHASE3_REPORT.md).
+Décisions utilisateur : configuration tmux propre à TermHub (`<userData>/tmux.conf`, `~/.tmux.conf` ignoré), préfixe tmux désactivé, scrollback natif xterm.js, puis **client tmux en mode contrôle** (le client `attach-session` dans un pty perdait des lignes lors des sorties rapides). Le client « PtyService » de 6.2 est donc un processus `tmux -C attach-session` piloté par pipes ; node-pty n'est plus utilisé par le code (dépendance conservée en attente de décision).
 
 ---
 
@@ -681,8 +686,8 @@ Maintenir ce tableau à jour :
 |---|---|---|
 | 0 | Initialisation et prototype terminal | Terminé |
 | 1 | Fondations | Terminé |
-| 2 | Project Manager | En validation |
-| 3 | Terminal Engine | À faire |
+| 2 | Project Manager | Terminé |
+| 3 | Terminal Engine | En validation |
 | 4 | Session Manager | À faire |
 | 5 | Agent Manager | À faire |
 | 6 | Workspace et interface | À faire |

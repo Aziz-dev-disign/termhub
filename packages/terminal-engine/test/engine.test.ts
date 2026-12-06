@@ -1,10 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync, realpathSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   SessionNotFoundError,
   SessionNotManagedError,
+  buildTmuxConfig,
   createTerminalEngine,
   resolveTmuxPath,
   type TerminalClient,
@@ -26,8 +27,10 @@ const pidsToKill: number[] = [];
 beforeAll(async () => {
   tmuxPath = await resolveTmuxPath();
   socket = uniqueSocketName();
-  engine = createTerminalEngine({ tmuxPath, socketName: socket });
   workDir = realpathSync(mkdtempSync(path.join(tmpdir(), 'termhub-engine-test-')));
+  const configFile = path.join(workDir, 'tmux.conf');
+  writeFileSync(configFile, buildTmuxConfig());
+  engine = createTerminalEngine({ tmuxPath, socketName: socket, configFile });
 });
 
 afterEach(async () => {
@@ -183,9 +186,8 @@ describe('interactive PTY clients', () => {
     await waitForOutput(out, 'TERMHUB_42');
     client.resize({ cols: 120, rows: 40 });
     const size = await waitFor(async () => {
-      // Client size as seen by the tmux server (window height excludes the status line).
-      const lines = await rawTmux(tmuxPath, socket, ['list-clients', '-F', '#{client_pid} #{client_width}x#{client_height}']);
-      const s = lines.split('\n').find((l) => l.startsWith(`${client.pid} `))?.split(' ')[1];
+      // Control-mode client size is applied to the window (window-size latest).
+      const s = (await rawTmux(tmuxPath, socket, ['display-message', '-p', '-t', `=${name}:`, '#{window_width}x#{window_height}'])).trim();
       return s === '120x40' ? s : undefined;
     }, { label: 'resize' });
     expect(size).toBe('120x40');

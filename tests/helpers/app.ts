@@ -24,6 +24,8 @@ export interface LaunchOptions {
    * `<userData>/termhub.db`. Defaults to the per-run DEFAULT_USER_DATA_DIR.
    */
   userDataDir?: string;
+  /** Extra environment variables for the main process (e.g. a fake HOME). */
+  env?: Record<string, string>;
 }
 
 export interface LaunchedApp {
@@ -52,6 +54,7 @@ export async function launchApp(socket: string, options: LaunchOptions = {}): Pr
       TERMHUB_TMUX_SOCKET: socket,
       // Make sure a dev server URL from the outer shell can never leak in.
       ELECTRON_RENDERER_URL: '',
+      ...options.env,
     },
     timeout: 30_000,
   });

@@ -1,13 +1,15 @@
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
-import { PtyTerminalClient } from './client';
+import { ControlModeClient } from './control-client';
 import { createTmuxRunner, isNoServerError, isTmuxExitError, type TmuxRunner } from './tmux-cli';
 import { resolveTmuxPath } from './tmux-path';
 import {
   SessionNotFoundError,
   SessionNotManagedError,
+  type AttachOptions,
   type CreateTmuxSessionOptions,
   type ManagedTmuxSession,
+  type ManagedTmuxSessionDetails,
   type TerminalClient,
   type TerminalEngine,
   type TerminalEngineOptions,
@@ -20,18 +22,22 @@ const DEFAULT_SOCKET_NAME = 'termhub';
 const DEFAULT_SESSION_PREFIX = 'termhub_';
 /** Field separator for -F formats. The session name is always the LAST field. */
 const FIELD_SEP = '|';
+const DEFAULT_HISTORY_LINES = 5_000;
+const MAX_HISTORY_LINES = 50_000;
 
 class TmuxTerminalEngine implements TerminalEngine {
   readonly socketName: string;
   readonly sessionPrefix: string;
   private readonly explicitTmuxPath: string | undefined;
+  private readonly configFile: string | undefined;
   private runnerPromise: Promise<TmuxRunner> | null = null;
-  private readonly clients = new Map<string, PtyTerminalClient>();
+  private readonly clients = new Map<string, ControlModeClient>();
 
   constructor(options: TerminalEngineOptions) {
     this.socketName = options.socketName ?? DEFAULT_SOCKET_NAME;
     this.sessionPrefix = options.sessionPrefix ?? DEFAULT_SESSION_PREFIX;
     this.explicitTmuxPath = options.tmuxPath;
+    this.configFile = options.configFile;
     if (!SAFE_TOKEN_PATTERN.test(this.socketName)) {
       throw new TypeError(`Invalid tmux socket name: ${JSON.stringify(this.socketName)}`);
     }
@@ -41,6 +47,88 @@ class TmuxTerminalEngine implements TerminalEngine {
     if (this.explicitTmuxPath !== undefined && !path.isAbsolute(this.explicitTmuxPath)) {
       throw new TypeError(`tmuxPath must be absolute: ${JSON.stringify(this.explicitTmuxPath)}`);
     }
+    if (this.configFile !== undefined && !path.isAbsolute(this.configFile)) {
+      throw new TypeError(`configFile must be absolute: ${JSON.stringify(this.configFile)}`);
+    }
+  }
+
+  async isServerRunning(): Promise<boolean> {
+    const runner = await this.runner();
+    try {
+      // Connects to an existing server only; never starts one.
+      await runner.run(['list-sessions', '-F', '#{session_id}']);
+      return true;
+    } catch (error) {
+      if (isTmuxExitError(error)) {
+        // A running server with zero sessions answers "no sessions" (exit-empty off).
+        return /no sessions/i.test(error.stderr) && !/no server running|error connecting/i.test(error.stderr);
+      }
+      throw error;
+    }
+  }
+
+  async ensureServer(): Promise<void> {
+    const runner = await this.runner();
+    // start-server loads configFile (-f) when it starts a server. source-file
+    // re-applies it to a server started earlier (e.g. with the user's
+    // ~/.tmux.conf or an older TermHub config). Never kills sessions.
+    // Note: with exit-empty on (default) a server without sessions exits again
+    // right away; createSession() starts it on demand with the same -f.
+    const args = ['start-server'];
+    if (this.configFile) args.push(';', 'source-file', this.configFile);
+    await runner.run(args);
+  }
+
+  async getSessionDetails(name: string): Promise<ManagedTmuxSessionDetails> {
+    this.assertManaged(name);
+    // display-message falls back to another session for an unknown target.
+    if (!(await this.hasSession(name))) throw new SessionNotFoundError(`tmux session not found: ${name}`);
+    const runner = await this.runner();
+    const target = `=${name}:`;
+    // Numeric fields first, the free-text command last on line 1; the pane path
+    // (may contain anything, even '|' or newlines) is alone on line 2.
+    const format = [
+      '#{session_created}',
+      '#{session_attached}',
+      '#{session_windows}',
+      '#{session_activity}',
+      '#{pane_pid}',
+      '#{pane_dead}',
+      '#{pane_width}',
+      '#{pane_height}',
+      '#{pane_current_command}',
+    ].join(FIELD_SEP);
+    let stdout: string;
+    try {
+      ({ stdout } = await runner.run([
+        'display-message', '-p', '-t', target, format,
+        ';',
+        'display-message', '-p', '-t', target, '#{pane_current_path}',
+      ]));
+    } catch (error) {
+      if (isTmuxExitError(error)) throw new SessionNotFoundError(`tmux session not found: ${name}`);
+      throw error;
+    }
+    const newline = stdout.indexOf('\n');
+    if (newline < 0) throw new Error(`Unexpected display-message output: ${JSON.stringify(stdout)}`);
+    const fields = stdout.slice(0, newline).split(FIELD_SEP);
+    let paneCurrentPath = stdout.slice(newline + 1);
+    if (paneCurrentPath.endsWith('\n')) paneCurrentPath = paneCurrentPath.slice(0, -1);
+    if (fields.length < 9) throw new Error(`Unexpected display-message output: ${JSON.stringify(stdout)}`);
+    const num = (i: number): number => Number(fields[i]);
+    return {
+      name,
+      createdAt: num(0) * 1000,
+      attachedClients: num(1),
+      windows: num(2),
+      activityAt: num(3) * 1000,
+      panePid: num(4),
+      paneDead: fields[5] === '1',
+      width: num(6),
+      height: num(7),
+      paneCurrentCommand: fields.slice(8).join(FIELD_SEP),
+      paneCurrentPath,
+    };
   }
 
   async getTmuxInfo(): Promise<TmuxInfo> {
@@ -139,15 +227,23 @@ class TmuxTerminalEngine implements TerminalEngine {
     await runner.run(['kill-session', '-t', `=${name}`]);
   }
 
-  async attach(name: string, size: TerminalSize): Promise<TerminalClient> {
+  async attach(name: string, size: TerminalSize, options: AttachOptions = {}): Promise<TerminalClient> {
     this.assertManaged(name);
     assertValidSize(size);
+    const historyLines = options.historyLines ?? DEFAULT_HISTORY_LINES;
+    if (!Number.isInteger(historyLines) || historyLines < 0 || historyLines > MAX_HISTORY_LINES) {
+      throw new RangeError(`Invalid historyLines: ${historyLines}`);
+    }
     if (!(await this.hasSession(name))) throw new SessionNotFoundError(`tmux session not found: ${name}`);
     const runner = await this.runner();
-    const client = new PtyTerminalClient({
+    // History, screen and modes are captured on the client's own control
+    // channel, atomically with respect to its output stream (see attach-state.ts).
+    const client = new ControlModeClient({
       runner,
       sessionName: name,
       size,
+      includeHistory: options.includeHistory !== false && historyLines > 0,
+      historyLines,
       onGone: (gone) => {
         this.clients.delete(gone.id);
       },
@@ -178,7 +274,7 @@ class TmuxTerminalEngine implements TerminalEngine {
     if (!this.runnerPromise) {
       const pending = (async () => {
         const tmuxPath = this.explicitTmuxPath ?? (await resolveTmuxPath());
-        return createTmuxRunner(tmuxPath, this.socketName);
+        return createTmuxRunner(tmuxPath, this.socketName, this.configFile);
       })();
       // Do not cache failures: tmux may be installed while the app is running.
       pending.catch(() => {

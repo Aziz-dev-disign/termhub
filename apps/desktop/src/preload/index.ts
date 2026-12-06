@@ -19,6 +19,8 @@ const InvokeChannel = {
   TerminalListSessions: 'terminal:list-sessions',
   TerminalAttach: 'terminal:attach',
   TerminalDetach: 'terminal:detach',
+  TerminalGetSessionInfo: 'terminal:get-session-info',
+  TerminalKillSession: 'terminal:kill-session',
   ProjectsList: 'projects:list',
   ProjectsPickDirectory: 'projects:pick-directory',
   ProjectsCreate: 'projects:create',
@@ -33,6 +35,7 @@ const InvokeChannel = {
 const SendChannel = {
   TerminalWrite: 'terminal:write',
   TerminalResize: 'terminal:resize',
+  TerminalAck: 'terminal:ack',
 } as const satisfies typeof SendChannelMap;
 
 const EventChannel = {
@@ -78,6 +81,9 @@ const api: TermHubApi = {
     detach: (req) => ipcRenderer.invoke(InvokeChannel.TerminalDetach, req),
     write: (req) => ipcRenderer.send(SendChannel.TerminalWrite, req),
     resize: (req) => ipcRenderer.send(SendChannel.TerminalResize, req),
+    ack: (req) => ipcRenderer.send(SendChannel.TerminalAck, req),
+    getSessionInfo: (req) => ipcRenderer.invoke(InvokeChannel.TerminalGetSessionInfo, req),
+    killSession: (req) => ipcRenderer.invoke(InvokeChannel.TerminalKillSession, req),
     onData: (listener) => subscribe(EventChannel.TerminalData, listener),
     onAttached: (listener) => subscribe(EventChannel.TerminalAttached, listener),
     onDetached: (listener) => subscribe(EventChannel.TerminalDetached, listener),
