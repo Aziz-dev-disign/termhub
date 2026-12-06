@@ -12,6 +12,7 @@ export type ErrorContext =
   | 'terminal'
   | 'stop'
   | 'session-info'
+  | 'session'
   | 'projects';
 
 /** An error surfaced to the user. */

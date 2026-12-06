@@ -1,7 +1,7 @@
 /**
  * Phase 0 acceptance tests (IMPLEMENTATION_PLAN.md §3, CLAUDE.md §12).
  *
- * Real, non-simulated: the built Electron app, a real node-pty and a real tmux
+ * Real, non-simulated: the built Electron app, a real tmux control-mode client and a real tmux
  * server. Isolation: every run uses a unique tmux socket passed through
  * TERMHUB_TMUX_SOCKET; afterAll kills only that server.
  */
@@ -11,7 +11,6 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   closeApp,
-  createSessionViaUi,
   launchApp,
   runInTerminal,
   terminalRows,
@@ -19,6 +18,7 @@ import {
   waitForShell,
   type LaunchedApp,
 } from '../helpers/app';
+import { createSessionViaUi as createTermHubSessionViaUi, sessionItemByTmux } from '../helpers/sessions';
 import { TmuxHelper, isPidAlive, parentPid, uniqueSocketName } from '../helpers/tmux';
 
 const tmux = new TmuxHelper(uniqueSocketName());
@@ -114,7 +114,17 @@ async function expectNoErrorBanner(page: Page): Promise<void> {
 }
 
 function sessionItem(page: Page, name: string) {
-  return page.locator(`[data-testid="session-item"][data-session-name="${name}"]`);
+  return sessionItemByTmux(page, name);
+}
+
+/**
+ * Phase 4: sessions belong to a project and are created through the
+ * new-session dialog. Returns the tmux session name (the identity these
+ * Phase 0 checks are about).
+ */
+async function createSessionViaUi(_page: Page, _tmux: TmuxHelper): Promise<string> {
+  if (!current) throw new Error('app not launched');
+  return (await createTermHubSessionViaUi(current, tmux)).tmuxName;
 }
 
 // ---------------------------------------------------------------------------
@@ -148,6 +158,8 @@ test('renderer is sandboxed: no Node, minimal window.termhub API', async () => {
       apiKeys: api ? Object.keys(api).sort() : null,
       systemKeys: api ? Object.keys(api.system as object).sort() : null,
       terminalKeys: api ? Object.keys(api.terminal as object).sort() : null,
+      sessionsKeys: api ? Object.keys(api.sessions as object).sort() : null,
+      workspaceKeys: api ? Object.keys(api.workspace as object).sort() : null,
       apiFrozen: api ? Object.isFrozen(api) : null,
     };
   });
@@ -155,19 +167,18 @@ test('renderer is sandboxed: no Node, minimal window.termhub API', async () => {
   expect(probe.moduleType).toBe('undefined');
   expect(probe.nodeVersion).toBeNull();
   expect(probe.bufferType).toBe('undefined');
-  // Phase 2 added the `projects` and `workspace` namespaces to the contract.
-  expect(probe.apiKeys).toEqual(['projects', 'system', 'terminal', 'workspace']);
+  // Phase 2 added the `projects` and `workspace` namespaces, Phase 4 `sessions`.
+  expect(probe.apiKeys).toEqual(['projects', 'sessions', 'system', 'terminal', 'workspace']);
   expect(probe.systemKeys).toEqual(['getInfo']);
   expect(probe.terminalKeys).toEqual(
     [
       // Phase 3 added ack (flow control), getSessionInfo and killSession.
+      // Phase 4 removed createSession/listSessions (now sessions.create/list).
       'ack',
       'attach',
-      'createSession',
       'detach',
       'getSessionInfo',
       'killSession',
-      'listSessions',
       'onAttached',
       'onData',
       'onDetached',
@@ -177,6 +188,10 @@ test('renderer is sandboxed: no Node, minimal window.termhub API', async () => {
       'write',
     ].sort(),
   );
+  expect(probe.sessionsKeys).toEqual(
+    ['adopt', 'create', 'delete', 'list', 'onChanged', 'rename', 'restart', 'stop'].sort(),
+  );
+  expect(probe.workspaceKeys).toEqual(['get', 'selectProject', 'selectSession']);
 
   // The bridge works and reports the isolated socket, not the real one.
   const info = await page.evaluate(() =>

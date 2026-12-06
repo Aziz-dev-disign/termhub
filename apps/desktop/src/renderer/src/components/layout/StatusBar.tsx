@@ -3,7 +3,8 @@ import type { ComponentProps, ReactNode } from 'react';
 import { StatusIndicator, type IndicatorState } from '@renderer/components/ui/status-indicator';
 import { cn } from '@renderer/lib/utils';
 import { useEngineStatus, useDatabaseState, useSystemStore } from '@renderer/stores/system-store';
-import { useTerminalStore } from '@renderer/stores/terminal-store';
+import { isLiveSession } from '@renderer/lib/session-status';
+import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useUiStore } from '@renderer/stores/ui-store';
 
 /** Thin bottom bar: local engine, managed session count, database, runtime. */
@@ -90,13 +91,21 @@ function EngineItem() {
 }
 
 function SessionsCountItem() {
-  const count = useTerminalStore((s) => s.sessions.length);
-  const loaded = useTerminalStore((s) => s.sessionsLoaded);
+  const count = useSessionsStore((s) => s.sessions.length);
+  const live = useSessionsStore((s) => s.sessions.filter(isLiveSession).length);
+  const unlinked = useSessionsStore((s) => s.unlinked.length);
+  const loaded = useSessionsStore((s) => s.loaded);
   if (!loaded) return null;
   return (
-    <Item data-testid="status-sessions-count" data-count={count} title="Managed tmux sessions">
+    <Item
+      data-testid="status-sessions-count"
+      data-count={count}
+      data-live={live}
+      title={`${count} TermHub ${count === 1 ? 'session' : 'sessions'}, ${live} live${unlinked > 0 ? `, ${unlinked} unlinked tmux ${unlinked === 1 ? 'session' : 'sessions'}` : ''}`}
+    >
       <span className="font-mono text-foreground/90 tabular-nums">{count}</span>
       {count === 1 ? 'session' : 'sessions'}
+      {live > 0 ? <span className="text-subtle-foreground">· {live} live</span> : null}
     </Item>
   );
 }

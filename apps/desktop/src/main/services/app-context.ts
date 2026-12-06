@@ -3,6 +3,7 @@ import type { createLogger } from '../logger';
 import type { SenderValidator } from '../security/sender';
 import type { DatabaseService } from './database-service';
 import type { ProjectService } from './project-service';
+import type { SessionService } from './session-service';
 import type { SystemInfoService } from './system-info-service';
 import type { TerminalService } from './terminal-service';
 import type { WorkspaceService } from './workspace-service';
@@ -21,4 +22,6 @@ export interface AppContext {
   readonly systemInfo: SystemInfoService;
   readonly projects: ProjectService;
   readonly workspace: WorkspaceService;
+  /** Phase 4: TermHub sessions (records + reconciled tmux status). */
+  readonly sessions: SessionService;
 }

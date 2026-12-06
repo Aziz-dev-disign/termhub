@@ -24,6 +24,8 @@ const DEFAULT_SESSION_PREFIX = 'termhub_';
 const FIELD_SEP = '|';
 const DEFAULT_HISTORY_LINES = 5_000;
 const MAX_HISTORY_LINES = 50_000;
+/** Max length of a command line typed with typeText (startup commands). */
+const MAX_TYPED_TEXT = 4096;
 
 class TmuxTerminalEngine implements TerminalEngine {
   readonly socketName: string;
@@ -225,6 +227,34 @@ class TmuxTerminalEngine implements TerminalEngine {
     if (!(await this.hasSession(name))) throw new SessionNotFoundError(`tmux session not found: ${name}`);
     const runner = await this.runner();
     await runner.run(['kill-session', '-t', `=${name}`]);
+  }
+
+  async typeText(name: string, text: string, options: { enter?: boolean } = {}): Promise<void> {
+    this.assertManaged(name);
+    if (typeof text !== 'string' || text.length === 0 || text.length > MAX_TYPED_TEXT) {
+      throw new TypeError(`text must be a non-empty string of at most ${MAX_TYPED_TEXT} characters`);
+    }
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u001f\u007f]/.test(text)) throw new TypeError('text must not contain control characters');
+    if (!(await this.hasSession(name))) throw new SessionNotFoundError(`tmux session not found: ${name}`);
+    const runner = await this.runner();
+    const target = `=${name}:`;
+    // -l: literal keys (no key-name lookup); `--` so a leading '-' is text.
+    await runner.run(['send-keys', '-t', target, '-l', '--', text]);
+    if (options.enter) await runner.run(['send-keys', '-t', target, 'Enter']);
+  }
+
+  async getServerStartedAt(): Promise<number | null> {
+    if (!(await this.isServerRunning())) return null;
+    const runner = await this.runner();
+    try {
+      const { stdout } = await runner.run(['display-message', '-p', '#{start_time}']);
+      const seconds = Number(stdout.trim());
+      return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
+    } catch (error) {
+      if (isTmuxExitError(error)) return null; // server went away meanwhile
+      throw error;
+    }
   }
 
   async attach(name: string, size: TerminalSize, options: AttachOptions = {}): Promise<TerminalClient> {

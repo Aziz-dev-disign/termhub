@@ -1,6 +1,6 @@
 # Phase 3 — Terminal Engine
 
-**Date :** 2026-12-06 · **Statut :** En validation (en attente de l'utilisateur)
+**Date :** 2026-12-06 · **Statut :** Terminé (validé par l'utilisateur)
 
 ## Décisions utilisateur
 

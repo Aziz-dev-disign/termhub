@@ -9,14 +9,14 @@
 | `npx playwright test` | E2E only, against the existing `apps/desktop/out` build (rebuild first if sources changed). |
 | `npx playwright show-trace test-results/<test>/trace.zip` | Inspect a failure trace. |
 
-Requirements: macOS, tmux >= 3 (looked up in `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, then `PATH`). node-pty 1.1 ships N-API prebuilds that work under both Node and Electron, so no rebuild is needed (`npm run rebuild:native` exists as a fallback).
+Requirements: macOS, tmux >= 3 (looked up in `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, then `PATH`).
 
 ## E2E: what is covered (`tests/e2e/phase0-terminal.spec.ts`)
 
-Phase 0 acceptance criteria (IMPLEMENTATION_PLAN.md §3), all real: built Electron app, real node-pty, real tmux.
+Phase 0 acceptance criteria (IMPLEMENTATION_PLAN.md §3), all real: built Electron app, real tmux control-mode clients, real tmux.
 
 1. Window opens, React renders, status pill shows the tmux version.
-2. Renderer security: no `require` / `module` / `Buffer` / `process.versions.node`; `window.termhub` exposes exactly the contract namespaces (`projects`, `system`, `terminal`, `workspace` since Phase 2) with the contract methods (`ack`, `getSessionInfo`, `killSession` added in Phase 3); invalid IPC input is rejected.
+2. Renderer security: no `require` / `module` / `Buffer` / `process.versions.node`; `window.termhub` exposes exactly the contract namespaces (`projects`, `sessions`, `system`, `terminal`, `workspace`) with the contract methods (`ack`, `getSessionInfo`, `killSession` added in Phase 3; `terminal.createSession` / `terminal.listSessions` removed and `sessions.*` + `workspace.selectSession` added in Phase 4); invalid IPC input is rejected.
 3. Interactive terminal: `echo TERMHUB_$((40+2))` -> `TERMHUB_42` in xterm and in `tmux capture-pane`.
 4. Detach without destruction: a background loop (pid file + growing tick file, child of the pane shell) survives detach; client count drops to 0; session stays listed; re-attach reuses the same shell and runs a new command.
 5. Founding test: two sessions with running loops, full app quit, sessions + processes alive and no stale clients, relaunch, sessions listed at startup, re-attach shows old output and runs a new command.
@@ -30,7 +30,9 @@ Phase 1 acceptance criteria (IMPLEMENTATION_PLAN.md §4). Each test uses its own
 3. Database initialized: `status-db` `data-status="ready"`, `system.getInfo().database` ready with ≥ 1 migration; Settings show the db path (`<userData>/termhub.db`), migration count and app version; file (and live `-wal`/`-shm`) mode 0600; after quit, the file opened read-only with better-sqlite3 has the 7 tables + `__drizzle_migrations` (row count = reported count).
 4. Migrations idempotent: relaunch with the same user-data dir keeps the same migration count/tag and schema; a `preferences` row inserted by the test between runs (app closed) is preserved.
 5. Corrupted DB: garbage pre-seeded as `termhub.db` -> app starts, `status-db` = `error` with a user-safe message, terminal works (`echo CORRUPT_OK_42`), file bytes unchanged (SHA-256) after quit.
-6. Renderer isolation re-asserted on both views: no `require` / `process` / `Buffer`; `window.termhub` keys are `projects`, `system`, `terminal`, `workspace` (Phase 2 contract).
+6. Renderer isolation re-asserted on both views: no `require` / `process` / `Buffer`; `window.termhub` keys are `projects`, `sessions`, `system`, `terminal`, `workspace` (Phase 4 contract).
+
+Phase 4 adaptation of test 5: with the database unavailable, `new-session-btn` is disabled and `sessions.create` returns `DATABASE_UNAVAILABLE`; a `termhub_*` session created with the tmux CLI is listed as unlinked (`databaseAvailable: false`) and is attached from `unlinked-session-item` to prove the terminal still works.
 
 better-sqlite3 is loaded from the root `node_modules` in the Playwright (Node) process; DB files are only opened after the app has fully exited (or created by the test before launch).
 
@@ -70,6 +72,31 @@ Phase 3 (Terminal Engine) acceptance criteria (IMPLEMENTATION_PLAN.md §6, criti
 12. **No leaks**: 15 detach/attach cycles (button and sidebar alternately), one xterm instance and one client each time; after the final detach no client, no `tmux -L <socket> ... attach-session` process, no tmux child of the main process.
 
 `launchApp(socket, { env })` (tests/helpers/app.ts) passes extra environment variables to the main process (used for the HOME override).
+
+## Phase 4 adaptations of the earlier suites
+
+Sessions always belong to a project (no unlinked "+" any more). `createSessionViaUi(launched, tmux, opts)` (`tests/helpers/sessions.ts`) makes sure a project is selected (given id, else the selected/first one, else one created through the UI with the stubbed picker in `<userData>/e2e-projects/e2e-project`), opens `new-session-dialog`, checks the project is preselected, optionally sets name / startup command / working directory (picker stub + `new-session-cwd-browse`), submits, and returns the TermHub id and tmux name (from `session-item[data-session-id][data-tmux-name]`, cross-checked with `sessions.list` and the tmux CLI). By default it waits until the new item is `aria-current="true"` with exactly one tmux client. Phase 0/1/3 wrap it to keep using tmux names.
+
+- Sidebar locators use `data-tmux-name` / `aria-current="true"` (Phase 3 used `data-session-name` / `data-active`).
+- Phase 3 stop and shell-exit: the record is kept and marked `process_exited` (was: item removed); a transient `terminal-ended[data-session-alive=false]` is accepted, but `session-ended-panel[data-status=process_exited]` must eventually appear. The foreign-session check uses `sessions.list` (`sessions` and `unlinked`).
+- Phase 2 test 1 creates a host project for the terminal used by the Cmd+Shift+N check (expected list: host + the three projects). Test 8 uses a REAL live session (created through the UI, survives the quit, reconciled `detached`) instead of a seeded `running` row, which reconciliation would rightly mark non-live.
+
+## E2E: what is covered (`tests/e2e/phase4-session-manager.spec.ts`)
+
+Phase 4 (Session Manager) acceptance criteria (IMPLEMENTATION_PLAN.md §7). Each test: own user-data dir, empty tmux server on the test socket at start, `afterEach` kills only that server and the test's background loops. DB checks open `<userData>/termhub.db` read-only after the app has exited.
+
+1. **Several sessions, shell + command mode**: agent picker (shell enabled, Claude Code / Codex disabled), default name = placeholder, default cwd = project folder; command `echo P4_CMD_$((6*7))` prints `P4_CMD_42` exactly once (re-checked after 1.5 s), the shell stays usable; command `sleep 300` + Ctrl+C returns to the same login shell. Distinct ids / tmux names / pane pids, tmux name not derived from the id, no cross-talk, only the shown session `running`, sidebar in creation order. DB: `startup_config` = `{version:1,mode:"command",command}` / `{version:1,mode:"shell"}`, one `created` event each, no command text in any event payload.
+2. **Working directory**: subfolder via the picker -> `pane_current_path` and `pwd -P` match; reset button; a folder removed after picking -> `new-session-error[data-error-code=WORKING_DIRECTORY_INVALID]`; API: nonexistent / file -> `WORKING_DIRECTORY_INVALID`, relative -> `VALIDATION_ERROR`; nothing created.
+3. **Rename** through the "⋯" menu and the context menu, blank refused, identities unchanged, persisted after quit + relaunch; events `created, renamed, renamed`.
+4. **Cmd+N** with a half-typed command in the terminal: dialog with the selected project preselected, Esc, the line finishes as `CN_AB` (nothing typed), no session created; Cmd+N from another project creates the session there.
+5. **Cmd+1..9 and clicks**: 3 sessions, 6 keyboard switches + 5 clicks + a rapid key sequence; after each switch only that session's markers are on screen, exactly one tmux client (on it), typed commands land only in its pane; Cmd+4 / Cmd+9 beyond the list change nothing.
+6. **Detach / re-attach**: `session-status` and `sessions.list` go `running` -> `detached` -> `running`; switching detaches the previous one; `workspace.activeSessionId` follows and is persisted (nothing auto-attached on relaunch).
+7. **Stop / exit / external kill**: stop via menu (cancel first, then confirm) -> tmux session, shell and loop dead, `process_exited`, `session-ended-panel` "The process exited." + `session-restart-btn`, menu shows restart not stop; shell `exit` -> `process_exited`; SIGKILL of a non-shown pane's shell -> `process_exited` via reconciliation, broadcast to the sidebar without reload; the other session and its loop untouched; events `stopped` / `exited`.
+8. **Delete**: live -> `SESSION_IS_LIVE` + dialog confirm disabled with "Stop it first"; project delete -> `PROJECT_HAS_LIVE_SESSIONS`; after stop the UI delete works, second delete `SESSION_RECORD_NOT_FOUND`; still gone after relaunch; DB row and events gone (cascade).
+9. **Full quit with live sessions**: tmux sessions + loop survive, no client; relaunch -> both `detached`, same tmux names and pane pids, startup command (marker file) not re-run, no unlinked; relaunch again -> identical statuses/names, no new event (idempotent); re-attach shows old output and runs a new command.
+10. **Lost with the tmux server**: quit, kill the TEST socket's server, relaunch -> `recovery_required`, panel with the honest message, no tmux session created and the command not re-run; restart with the checkbox unchecked (default) -> new tmux name, same id, shell only; stop, restart with the checkbox -> command runs exactly once, another new name; restart of a live session -> `SESSION_IS_LIVE`; events `created, lost, restarted{ranStartupCommand:false}, stopped, restarted{true}`, no command text in payloads.
+11. **Unlinked**: `termhub_<rand>` sessions created with the tmux CLI appear in `unlinked-sessions` (and `sessions.list().unlinked`); attach by click; adopt (project + name) -> `session-item` with the same pane pid, `workingDirectory` = pane path, `startup {mode:'shell'}`, event `adopted`, second adopt `SESSION_ALREADY_LINKED`; stop an unlinked one (confirm) -> gone, section hidden. A non-prefixed session on the test socket is never listed and still alive after quit.
+12. **IPC validation**: stop/delete without `confirm:true`, commands with `\n` / `\r` / ESC / blank / > 4096 chars, `agentType: 'claude-code'`, bad uuids, non-managed adopt name -> `VALIDATION_ERROR`; unknown ids (rename/stop/delete/restart/`workspace.selectSession`) -> `SESSION_RECORD_NOT_FOUND` (`PROJECT_NOT_FOUND` for create); adopt of a linked name -> `SESSION_ALREADY_LINKED`; restart live -> `SESSION_IS_LIVE`; the refused calls create/kill/rename nothing.
 
 ## Isolation strategy
 

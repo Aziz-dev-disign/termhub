@@ -37,7 +37,9 @@ demande une décision.
 -   Application desktop : Electron.
 -   UI : React + TypeScript.
 -   Affichage terminal : xterm.js.
--   PTY : node-pty.
+-   Clients terminal : tmux en mode contrôle (`tmux -C attach-session`,
+    piloté par pipes). node-pty a été retiré (décision utilisateur,
+    Phase 3–4).
 -   Persistance des processus : tmux.
 -   Base locale : SQLite avec Drizzle ORM.
 -   État frontend : Zustand.
@@ -190,7 +192,7 @@ contribution ; - intégrer les résultats et résoudre les conflits.
 
 Rôles possibles selon la charge : - **Architecte** : décisions, contrats
 et cohérence globale. - **Electron / Main** : lifecycle, IPC, sécurité
-et services système. - **Terminal Engine** : tmux, node-pty et
+et services système. - **Terminal Engine** : tmux (mode contrôle) et
 xterm.js. - **Frontend** : React, design system, navigation et
 workspace. - **Database** : SQLite, Drizzle, migrations et
 repositories. - **QA** : tests, scénarios de résilience et régressions.
@@ -230,7 +232,7 @@ sont pas atteints, sauf autorisation explicite de l'utilisateur.
 -   Préfère des modules petits avec responsabilités explicites.
 -   Évite la duplication et les abstractions prématurées.
 -   Gère les erreurs aux frontières des processus et IPC.
--   Nettoie les listeners, PTY et ressources à leur fermeture.
+-   Nettoie les listeners, clients tmux et ressources à leur fermeture.
 -   Évite les opérations bloquantes dans le Renderer.
 -   Utilise des migrations versionnées et des transactions SQLite.
 -   Ne supprime pas ou ne réécris pas des fichiers sans comprendre leur
@@ -247,7 +249,7 @@ Selon la fonctionnalité, couvre :
 -   tests unitaires des services, adaptateurs et règles métier ;
 -   tests des repositories et migrations SQLite ;
 -   tests IPC et validation des entrées ;
--   tests d'intégration réels tmux / node-pty ;
+-   tests d'intégration réels tmux (clients en mode contrôle) ;
 -   tests multi-sessions ;
 -   tests de détachement et rattachement ;
 -   test de fermeture complète de TermHub avec processus tmux toujours
@@ -274,7 +276,8 @@ Au début d'une nouvelle mission ou d'un dépôt encore vide :
 
 Si le plan indique que la Phase 0 est à faire, réaliser uniquement la
 Phase 0 après validation : initialisation et prototype technique
-Electron + xterm.js + node-pty + tmux. Prouver le détachement et le
+Electron + xterm.js + tmux (prototype initial avec node-pty, remplacé
+ensuite par le mode contrôle tmux). Prouver le détachement et le
 rattachement avant de construire le reste du produit.
 
 ## 14. Format des comptes rendus

@@ -1,7 +1,6 @@
 import {
   AckRequestSchema,
   AttachRequestSchema,
-  CreateSessionRequestSchema,
   DetachRequestSchema,
   InvokeChannel,
   KillSessionRequestSchema,
@@ -14,14 +13,12 @@ import type { AppContext } from '../services/app-context';
 import { toUserMessage } from './error-mapping';
 import type { MainIpcRegistrar } from './index';
 
-export function registerTerminalHandlers(ipc: MainIpcRegistrar, ctx: AppContext): void {
-  const { terminal } = ctx;
-
-  ipc.handleInvoke(InvokeChannel.TerminalListSessions, null, () => terminal.listSessions());
-
-  ipc.handleInvoke(InvokeChannel.TerminalCreateSession, CreateSessionRequestSchema, (req) =>
-    terminal.createSession(req),
-  );
+/**
+ * Phase 4: `terminal:create-session` / `terminal:list-sessions` are removed
+ * (sessions are created and listed through `sessions:*`).
+ */
+export function registerTerminalHandlers(ipc: MainIpcRegistrar, ctx: Pick<AppContext, 'terminal' | 'sessions'>): void {
+  const { terminal, sessions } = ctx;
 
   ipc.handleInvoke(InvokeChannel.TerminalAttach, AttachRequestSchema, (req, event) =>
     terminal.attach(event.sender, req),
@@ -40,8 +37,10 @@ export function registerTerminalHandlers(ipc: MainIpcRegistrar, ctx: AppContext)
   // Destructive: the schema requires `confirm: true` (the renderer must have
   // shown a confirmation). Non-managed names are refused by the schema and,
   // again, by the engine.
+  // Goes through SessionService so that a linked record is marked
+  // process_exited (works without the database too).
   ipc.handleInvoke(InvokeChannel.TerminalKillSession, KillSessionRequestSchema, async (req) => {
-    await terminal.killSession(req.sessionName);
+    await sessions.killTmuxSession(req.sessionName);
     return undefined;
   });
 

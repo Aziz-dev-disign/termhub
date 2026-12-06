@@ -6,10 +6,14 @@ import { Badge } from '@renderer/components/ui/badge';
 import { Button } from '@renderer/components/ui/button';
 import { Separator } from '@renderer/components/ui/separator';
 import { StatusIndicator, type IndicatorState } from '@renderer/components/ui/status-indicator';
+import { SessionStatusBadge } from '@renderer/components/sessions/SessionStatusBadge';
 import { useSessionDetails } from '@renderer/hooks/use-session-details';
+import type { ShownSession } from '@renderer/hooks/use-shown-session';
+import { isLiveSession } from '@renderer/lib/session-status';
+import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useTerminalStore, type TerminalStatus } from '@renderer/stores/terminal-store';
 
-import { StopSessionDialog } from './StopSessionDialog';
+import { StopSessionDialog, type StopTarget } from './StopSessionDialog';
 
 const STATUS: Record<
   TerminalStatus,
@@ -23,7 +27,7 @@ const STATUS: Record<
   attaching: { label: 'Attaching', variant: 'default', indicator: 'pending' },
   attached: { label: 'Attached', variant: 'success', indicator: 'running' },
   detached: { label: 'Detached', variant: 'secondary', indicator: 'detached' },
-  exited: { label: 'Disconnected', variant: 'warning', indicator: 'process_exited' },
+  exited: { label: 'Disconnected', variant: 'warning', indicator: 'detached' },
   ended: { label: 'Session ended', variant: 'secondary', indicator: 'neutral' },
   error: { label: 'Error', variant: 'destructive', indicator: 'error' },
 };
@@ -112,105 +116,139 @@ function SessionDetailsRow({ details }: { details: TmuxSessionDetails | null }) 
   );
 }
 
-/** Header of the Workspace: current session, client status, detach / re-attach / stop. */
-export function SessionInfoBar() {
+/** Header of the Workspace: shown session, client status, detach / re-attach / stop. */
+export function SessionInfoBar({ shown }: { shown: ShownSession }) {
   const status = useTerminalStore((s) => s.status);
   const currentClient = useTerminalStore((s) => s.currentClient);
-  const lastSessionName = useTerminalStore((s) => s.lastSessionName);
   const busy = useTerminalStore((s) => s.busy);
   const detach = useTerminalStore((s) => s.detach);
-  const reattach = useTerminalStore((s) => s.reattach);
-  const sessionName = currentClient?.sessionName ?? lastSessionName;
-  const session = useTerminalStore((s) =>
-    sessionName ? s.sessions.find((x) => x.name === sessionName) : undefined,
+  const attach = useTerminalStore((s) => s.attach);
+  const projectName = useProjectsStore((s) =>
+    shown.record ? (s.projects.find((p) => p.id === shown.record?.projectId)?.name ?? null) : null,
   );
 
   const { details } = useSessionDetails(currentClient?.sessionName ?? null, currentClient?.clientId ?? null);
   const [stopOpen, setStopOpen] = useState(false);
 
+  const { record, unlinked, tmuxName } = shown;
+  /** The shown tmux session still exists (per the latest listing). */
+  const exists = record ? isLiveSession(record) : unlinked !== null;
   const meta = STATUS[status];
-  const canReattach =
-    !currentClient && lastSessionName !== null && status !== 'attaching' && status !== 'ended';
-  // Only a session that still exists can be stopped.
-  const canStop = sessionName !== null && session !== undefined && status !== 'ended' && status !== 'attaching';
+  const canReattach = !currentClient && exists && tmuxName !== null && status !== 'attaching';
+  const canStop = exists && tmuxName !== null && status !== 'attaching';
+  const stopTarget: StopTarget | null = !tmuxName
+    ? null
+    : record
+      ? { kind: 'linked', sessionId: record.id, name: record.name, tmuxSessionName: record.tmuxSessionName }
+      : { kind: 'unlinked', tmuxSessionName: tmuxName };
 
   return (
     <>
-    <header className="app-drag flex h-titlebar shrink-0 items-center gap-3 border-b border-border-subtle bg-background pr-2.5 pl-4">
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        <Badge variant={meta.variant} data-testid="terminal-status" data-status={status}>
-          <StatusIndicator state={meta.indicator} />
-          {meta.label}
-        </Badge>
-        {sessionName ? (
-          <>
-            <span className="app-no-drag min-w-0 truncate font-mono text-sm text-foreground/90 select-text">
-              {sessionName}
-            </span>
-            {session ? (
-              <>
-                <Separator orientation="vertical" className="h-3.5" />
-                <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
-                  {session.windows} {session.windows === 1 ? 'window' : 'windows'} ·{' '}
-                  {session.attachedClients} {session.attachedClients === 1 ? 'client' : 'clients'}
+      <header className="app-drag flex h-titlebar shrink-0 items-center gap-3 border-b border-border-subtle bg-background pr-2.5 pl-4">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <Badge variant={meta.variant} data-testid="terminal-status" data-status={status}>
+            <StatusIndicator state={meta.indicator} />
+            {meta.label}
+          </Badge>
+          {record ? (
+            <>
+              <span
+                data-testid="session-info-name"
+                className="app-no-drag min-w-0 truncate text-sm font-medium text-foreground/90 select-text"
+                title={record.name}
+              >
+                {record.name}
+              </span>
+              <SessionStatusBadge status={record.status} compact testId="session-info-status" />
+              {projectName ? (
+                <span data-testid="session-info-project" className="shrink-0 truncate text-xs text-muted-foreground">
+                  {projectName}
                 </span>
-              </>
-            ) : null}
-          </>
-        ) : (
-          <span className="text-sm text-muted-foreground">No session selected</span>
-        )}
-      </div>
+              ) : null}
+              <Separator orientation="vertical" className="h-3.5" />
+              <span
+                data-testid="session-info-tmux"
+                className="app-no-drag min-w-0 shrink truncate font-mono text-2xs text-subtle-foreground select-text"
+                title={`tmux session ${record.tmuxSessionName}`}
+              >
+                {record.tmuxSessionName}
+              </span>
+            </>
+          ) : tmuxName ? (
+            <>
+              <span
+                data-testid="session-info-tmux"
+                className="app-no-drag min-w-0 truncate font-mono text-sm text-foreground/90 select-text"
+              >
+                {tmuxName}
+              </span>
+              {unlinked ? (
+                <>
+                  <Badge variant="outline" title="Managed tmux session that belongs to no project">
+                    Unlinked
+                  </Badge>
+                  <Separator orientation="vertical" className="h-3.5" />
+                  <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
+                    {unlinked.windows} {unlinked.windows === 1 ? 'window' : 'windows'} ·{' '}
+                    {unlinked.attachedClients} {unlinked.attachedClients === 1 ? 'client' : 'clients'}
+                  </span>
+                </>
+              ) : null}
+            </>
+          ) : (
+            <span className="text-sm text-muted-foreground">No session selected</span>
+          )}
+        </div>
 
-      {currentClient ? (
-        <Button
-          variant="outline"
-          size="sm"
-          data-testid="detach-btn"
-          disabled={busy}
-          onClick={() => void detach()}
-          title="Detach this view. The tmux session keeps running."
-        >
-          <Unplug />
-          Detach
-        </Button>
+        {currentClient ? (
+          <Button
+            variant="outline"
+            size="sm"
+            data-testid="detach-btn"
+            disabled={busy}
+            onClick={() => void detach()}
+            title="Detach this view. The tmux session keeps running."
+          >
+            <Unplug />
+            Detach
+          </Button>
+        ) : null}
+        {canReattach && tmuxName ? (
+          <Button
+            variant="outline"
+            size="sm"
+            data-testid="reattach-btn"
+            disabled={busy}
+            onClick={() => void attach(tmuxName)}
+            title={`Attach a new view to ${record?.name ?? tmuxName}`}
+          >
+            <RotateCcw />
+            Re-attach
+          </Button>
+        ) : null}
+        {canStop ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            data-testid="stop-session-btn"
+            className="text-destructive hover:bg-destructive/12 hover:text-destructive"
+            disabled={busy}
+            onClick={() => setStopOpen(true)}
+            title="Stop the tmux session and its processes"
+          >
+            <Square />
+            Stop session…
+          </Button>
+        ) : null}
+      </header>
+      {currentClient ? <SessionDetailsRow details={details} /> : null}
+      {stopOpen && stopTarget ? (
+        <StopSessionDialog
+          target={stopTarget}
+          currentCommand={details?.paneCurrentCommand ?? null}
+          onClose={() => setStopOpen(false)}
+        />
       ) : null}
-      {canReattach ? (
-        <Button
-          variant="outline"
-          size="sm"
-          data-testid="reattach-btn"
-          disabled={busy}
-          onClick={() => void reattach()}
-          title={`Attach a new view to ${lastSessionName}`}
-        >
-          <RotateCcw />
-          Re-attach
-        </Button>
-      ) : null}
-      {canStop ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          data-testid="stop-session-btn"
-          className="text-destructive hover:bg-destructive/12 hover:text-destructive"
-          disabled={busy}
-          onClick={() => setStopOpen(true)}
-          title="Stop the tmux session and its processes"
-        >
-          <Square />
-          Stop session…
-        </Button>
-      ) : null}
-    </header>
-    {currentClient ? <SessionDetailsRow details={details} /> : null}
-    {stopOpen && sessionName ? (
-      <StopSessionDialog
-        sessionName={sessionName}
-        currentCommand={details?.paneCurrentCommand ?? null}
-        onClose={() => setStopOpen(false)}
-      />
-    ) : null}
     </>
   );
 }

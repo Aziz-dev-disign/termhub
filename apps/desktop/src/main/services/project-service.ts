@@ -10,7 +10,6 @@ import {
   type ProjectAvailability,
   type ProjectColor,
   type ProjectIcon,
-  type ProjectSession,
   type RelocateProjectRequest,
   type UpdateProjectRequest,
 } from '@termhub/shared';
@@ -19,7 +18,6 @@ import {
   type ProjectPatch,
   type ProjectRecord,
   type SessionCounts,
-  type SessionRecord,
   type TermHubDatabase,
 } from '@termhub/database';
 import {
@@ -171,13 +169,6 @@ export class ProjectService {
     });
   }
 
-  /** Session metadata of a project (startup config is never exposed). */
-  listSessions(projectId: string): ProjectSession[] {
-    const db = this.db();
-    if (!db.projects.get(projectId)) throw new ProjectNotFoundError();
-    return db.sessions.listByProject(projectId).map(toProjectSession);
-  }
-
   private db(): TermHubDatabase {
     return requireDatabase(this.deps.database);
   }
@@ -228,20 +219,5 @@ export function toProject(
     availability,
     sessionCount: counts?.total ?? 0,
     liveSessionCount: counts?.live ?? 0,
-  };
-}
-
-function toProjectSession(record: SessionRecord): ProjectSession {
-  return {
-    id: record.id,
-    projectId: record.projectId,
-    name: record.name,
-    agentType: record.agentType,
-    workingDirectory: record.workingDirectory,
-    tmuxSessionName: record.tmuxSessionName,
-    status: record.status,
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
-    lastActiveAt: record.lastActiveAt,
   };
 }

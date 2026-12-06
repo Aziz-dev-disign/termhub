@@ -15,8 +15,6 @@ import type {
  */
 const InvokeChannel = {
   SystemGetInfo: 'system:get-info',
-  TerminalCreateSession: 'terminal:create-session',
-  TerminalListSessions: 'terminal:list-sessions',
   TerminalAttach: 'terminal:attach',
   TerminalDetach: 'terminal:detach',
   TerminalGetSessionInfo: 'terminal:get-session-info',
@@ -30,6 +28,14 @@ const InvokeChannel = {
   ProjectsListSessions: 'projects:list-sessions',
   WorkspaceGet: 'workspace:get',
   WorkspaceSelectProject: 'workspace:select-project',
+  SessionsList: 'sessions:list',
+  SessionsCreate: 'sessions:create',
+  SessionsRename: 'sessions:rename',
+  SessionsStop: 'sessions:stop',
+  SessionsRestart: 'sessions:restart',
+  SessionsDelete: 'sessions:delete',
+  SessionsAdopt: 'sessions:adopt',
+  WorkspaceSelectSession: 'workspace:select-session',
 } as const satisfies typeof InvokeChannelMap;
 
 const SendChannel = {
@@ -44,6 +50,7 @@ const EventChannel = {
   TerminalDetached: 'terminal:detached',
   TerminalExited: 'terminal:exited',
   TerminalError: 'terminal:error',
+  SessionsChanged: 'sessions:changed',
 } as const satisfies typeof EventChannelMap;
 
 type EventChannelName = (typeof EventChannel)[keyof typeof EventChannel];
@@ -63,7 +70,7 @@ const api: TermHubApi = {
   },
   projects: {
     list: () => ipcRenderer.invoke(InvokeChannel.ProjectsList),
-    pickDirectory: () => ipcRenderer.invoke(InvokeChannel.ProjectsPickDirectory),
+    pickDirectory: (req) => ipcRenderer.invoke(InvokeChannel.ProjectsPickDirectory, req),
     create: (req) => ipcRenderer.invoke(InvokeChannel.ProjectsCreate, req),
     update: (req) => ipcRenderer.invoke(InvokeChannel.ProjectsUpdate, req),
     relocate: (req) => ipcRenderer.invoke(InvokeChannel.ProjectsRelocate, req),
@@ -73,10 +80,19 @@ const api: TermHubApi = {
   workspace: {
     get: () => ipcRenderer.invoke(InvokeChannel.WorkspaceGet),
     selectProject: (req) => ipcRenderer.invoke(InvokeChannel.WorkspaceSelectProject, req),
+    selectSession: (req) => ipcRenderer.invoke(InvokeChannel.WorkspaceSelectSession, req),
+  },
+  sessions: {
+    list: () => ipcRenderer.invoke(InvokeChannel.SessionsList),
+    create: (req) => ipcRenderer.invoke(InvokeChannel.SessionsCreate, req),
+    rename: (req) => ipcRenderer.invoke(InvokeChannel.SessionsRename, req),
+    stop: (req) => ipcRenderer.invoke(InvokeChannel.SessionsStop, req),
+    restart: (req) => ipcRenderer.invoke(InvokeChannel.SessionsRestart, req),
+    delete: (req) => ipcRenderer.invoke(InvokeChannel.SessionsDelete, req),
+    adopt: (req) => ipcRenderer.invoke(InvokeChannel.SessionsAdopt, req),
+    onChanged: (listener) => subscribe(EventChannel.SessionsChanged, listener),
   },
   terminal: {
-    createSession: (req) => ipcRenderer.invoke(InvokeChannel.TerminalCreateSession, req),
-    listSessions: () => ipcRenderer.invoke(InvokeChannel.TerminalListSessions),
     attach: (req) => ipcRenderer.invoke(InvokeChannel.TerminalAttach, req),
     detach: (req) => ipcRenderer.invoke(InvokeChannel.TerminalDetach, req),
     write: (req) => ipcRenderer.send(SendChannel.TerminalWrite, req),

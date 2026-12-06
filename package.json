@@ -18,8 +18,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "npm run build && playwright test",
-    "rebuild:native": "electron-rebuild -f -w node-pty -m apps/desktop",
-    "postinstall": "node scripts/fix-node-pty-permissions.mjs"
+    "rebuild:native": "electron-rebuild -f -w better-sqlite3 -m apps/desktop"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",
@@ -33,7 +32,6 @@
     "vitest": "^5.1.2"
   },
   "allowScripts": {
-    "node-pty@1.1.0": true,
     "better-sqlite3@13.2.0": true
   }
 }

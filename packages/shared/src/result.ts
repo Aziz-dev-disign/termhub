@@ -15,6 +15,15 @@ export type IpcErrorCode =
   | 'PROJECT_PATH_EXISTS'
   | 'PROJECT_HAS_SESSIONS'
   | 'PROJECT_HAS_LIVE_SESSIONS'
+  // Phase 4 — session manager
+  /** No TermHub session record with this id. */
+  | 'SESSION_RECORD_NOT_FOUND'
+  /** Operation refused because the session's tmux session is alive (delete, restart). */
+  | 'SESSION_IS_LIVE'
+  /** Adopt refused: the tmux session already belongs to a TermHub session record. */
+  | 'SESSION_ALREADY_LINKED'
+  /** Working directory missing / not a directory / not accessible. */
+  | 'WORKING_DIRECTORY_INVALID'
   | 'INTERNAL_ERROR';
 
 export interface IpcError {

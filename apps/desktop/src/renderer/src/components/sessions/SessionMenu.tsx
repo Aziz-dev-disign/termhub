@@ -1,0 +1,92 @@
+import { useRef, type ReactNode } from 'react';
+import type { TermHubSession } from '@termhub/shared';
+import { Pencil, RotateCcw, Square, Trash2 } from 'lucide-react';
+
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@renderer/components/ui/dropdown-menu';
+import { isLiveSession } from '@renderer/lib/session-status';
+import { useSessionsStore, type SessionDialogState } from '@renderer/stores/sessions-store';
+
+interface SessionMenuProps {
+  session: TermHubSession;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The "⋯" trigger button. */
+  children: ReactNode;
+}
+
+/**
+ * Per-session actions ("⋯" button or right click). Stop (kills processes)
+ * and Delete (forgets the metadata) are distinct actions, both confirmed in a
+ * dialog. Restart is offered only for a session whose tmux session is gone.
+ */
+export function SessionMenu({ session, open, onOpenChange, children }: SessionMenuProps) {
+  const openDialogNow = useSessionsStore((s) => s.openDialog);
+  const live = isLiveSession(session);
+  /**
+   * The dialog opens once the menu has finished closing (Radix pattern for a
+   * dialog launched from a menu item): the menu's focus restore must not run
+   * against the dialog's focus trap, and the next menu open starts clean.
+   */
+  const pending = useRef<SessionDialogState | null>(null);
+  const openDialog = (dialog: SessionDialogState): void => {
+    pending.current = dialog;
+  };
+
+  return (
+    <DropdownMenu open={open} onOpenChange={onOpenChange} modal={false}>
+      <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        side="bottom"
+        aria-label={`${session.name} actions`}
+        onCloseAutoFocus={(event) => {
+          const dialog = pending.current;
+          if (!dialog) return;
+          pending.current = null;
+          event.preventDefault();
+          openDialogNow(dialog);
+        }}
+      >
+        <DropdownMenuItem
+          data-testid="session-action-rename"
+          onSelect={() => openDialog({ kind: 'rename', sessionId: session.id })}
+        >
+          <Pencil />
+          Rename…
+        </DropdownMenuItem>
+        {live ? (
+          <DropdownMenuItem
+            data-testid="session-action-stop"
+            onSelect={() => openDialog({ kind: 'stop', sessionId: session.id })}
+          >
+            <Square />
+            Stop session…
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem
+            data-testid="session-action-restart"
+            onSelect={() => openDialog({ kind: 'restart', sessionId: session.id })}
+          >
+            <RotateCcw />
+            Restart…
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          variant="destructive"
+          data-testid="session-action-delete"
+          onSelect={() => openDialog({ kind: 'delete', sessionId: session.id })}
+        >
+          <Trash2 />
+          Delete…
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

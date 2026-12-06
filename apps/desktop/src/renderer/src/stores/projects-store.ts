@@ -4,7 +4,6 @@ import type {
   DeleteProjectResult,
   IpcResult,
   Project,
-  ProjectSession,
   TermHubApi,
   UpdateProjectRequest,
 } from '@termhub/shared';
@@ -14,19 +13,14 @@ import { getTermHubApi } from '@renderer/lib/termhub-api';
 import { useUiStore } from '@renderer/stores/ui-store';
 
 /**
- * Projects (Phase 2). The SQLite database in Main is the source of truth:
+ * Projects (Phase 2). Their sessions live in the sessions store (Phase 4).
+ * The SQLite database in Main is the source of truth:
  * nothing is cached across launches here, and the list is re-fetched after
  * every mutation because availability and session counts are computed by
  * Main at list time.
  */
 
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: AppError };
-
-export interface ProjectSessionsState {
-  status: 'loading' | 'ready' | 'error';
-  sessions: ProjectSession[];
-  error: AppError | null;
-}
 
 /** Which project dialog is open (one at a time). */
 export type ProjectDialogState =
@@ -45,7 +39,6 @@ interface ProjectsState {
   /** Error of the last action without its own UI (favorite, select, pick folder). */
   actionError: AppError | null;
   selectedProjectId: string | null;
-  sessionsByProject: Record<string, ProjectSessionsState>;
   /** Sidebar search text (client-side filter on name or path). */
   query: string;
   dialog: ProjectDialogState | null;
@@ -62,7 +55,6 @@ interface ProjectsState {
   remove: (projectId: string, confirmDeleteSessionMetadata: boolean) => Promise<ActionResult<DeleteProjectResult>>;
   /** Persists the selection in Main (workspace state). */
   select: (projectId: string | null) => Promise<void>;
-  loadSessions: (projectId: string) => Promise<void>;
   setQuery: (query: string) => void;
   /** Cmd+Shift+N / "+" button: native folder picker, then the create dialog. */
   startCreate: () => Promise<void>;
@@ -107,7 +99,6 @@ export const useProjectsStore = create<ProjectsState>()((set, get) => ({
   error: null,
   actionError: null,
   selectedProjectId: null,
-  sessionsByProject: {},
   query: '',
   dialog: null,
 
@@ -122,7 +113,6 @@ export const useProjectsStore = create<ProjectsState>()((set, get) => ({
     if (selectedProjectId === null) return;
     if (!get().projects.some((p) => p.id === selectedProjectId)) return;
     set({ selectedProjectId });
-    void get().loadSessions(selectedProjectId);
     // Restore the project view, unless the user already moved elsewhere.
     const ui = useUiStore.getState();
     if (ui.view === 'workspace') ui.navigate('project');
@@ -175,7 +165,6 @@ export const useProjectsStore = create<ProjectsState>()((set, get) => ({
     const result = await call((api) => api.projects.relocate({ id: projectId, path }));
     if (result.ok) {
       await get().load();
-      void get().loadSessions(projectId);
     }
     return result;
   },
@@ -201,10 +190,6 @@ export const useProjectsStore = create<ProjectsState>()((set, get) => ({
         const ui = useUiStore.getState();
         if (ui.view === 'project') ui.navigate('workspace');
       }
-      set((s) => {
-        const { [projectId]: _removed, ...sessionsByProject } = s.sessionsByProject;
-        return { sessionsByProject };
-      });
       await get().load();
     } else {
       // Counts may be stale (e.g. PROJECT_HAS_SESSIONS): refresh them.
@@ -215,31 +200,8 @@ export const useProjectsStore = create<ProjectsState>()((set, get) => ({
 
   select: async (projectId) => {
     set({ selectedProjectId: projectId });
-    if (projectId !== null) void get().loadSessions(projectId);
     const result = await call((api) => api.workspace.selectProject({ projectId }));
     set({ actionError: result.ok ? null : result.error });
-  },
-
-  loadSessions: async (projectId) => {
-    set((s) => ({
-      sessionsByProject: {
-        ...s.sessionsByProject,
-        [projectId]: {
-          status: 'loading',
-          sessions: s.sessionsByProject[projectId]?.sessions ?? [],
-          error: null,
-        },
-      },
-    }));
-    const result = await call((api) => api.projects.listSessions({ projectId }));
-    set((s) => ({
-      sessionsByProject: {
-        ...s.sessionsByProject,
-        [projectId]: result.ok
-          ? { status: 'ready', sessions: result.data, error: null }
-          : { status: 'error', sessions: [], error: result.error },
-      },
-    }));
   },
 
   setQuery: (query) => set({ query }),

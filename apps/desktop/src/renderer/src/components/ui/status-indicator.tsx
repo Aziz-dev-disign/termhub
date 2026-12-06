@@ -18,7 +18,7 @@ export type IndicatorState =
 const DOT_CLASS: Record<IndicatorState, string> = {
   running: 'bg-success shadow-[0_0_0_3px_color-mix(in_srgb,var(--th-success)_18%,transparent)]',
   detached: 'border border-muted-foreground bg-transparent',
-  process_exited: 'bg-warning',
+  process_exited: 'bg-muted-foreground/55',
   recovery_required: 'bg-warning ring-1 ring-warning/40 ring-offset-1 ring-offset-transparent',
   error: 'bg-destructive shadow-[0_0_0_3px_color-mix(in_srgb,var(--th-destructive)_18%,transparent)]',
   pending: 'bg-primary animate-pulse',

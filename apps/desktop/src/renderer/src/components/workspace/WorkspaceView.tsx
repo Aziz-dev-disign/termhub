@@ -1,8 +1,11 @@
 import { useEffect, useRef } from 'react';
 
 import { TerminalView } from '@renderer/components/terminal/TerminalView';
+import { useShownSession } from '@renderer/hooks/use-shown-session';
+import { isLiveSession } from '@renderer/lib/session-status';
 import { useTerminalStore } from '@renderer/stores/terminal-store';
 
+import { SessionEndedPanel } from './SessionEndedPanel';
 import { SessionInfoBar } from './SessionInfoBar';
 import { TerminalEmptyState } from './TerminalEmptyState';
 
@@ -13,6 +16,9 @@ interface WorkspaceViewProps {
 
 export function WorkspaceView({ visible }: WorkspaceViewProps) {
   const currentClient = useTerminalStore((s) => s.currentClient);
+  const attaching = useTerminalStore((s) => s.status === 'attaching');
+  const shown = useShownSession();
+  const ended = !currentClient && !attaching && shown.record !== null && !isLiveSession(shown.record);
   const terminalHostRef = useRef<HTMLDivElement>(null);
 
   // Give keyboard focus back to the terminal when returning to the Workspace.
@@ -28,7 +34,7 @@ export function WorkspaceView({ visible }: WorkspaceViewProps) {
       aria-label="Workspace"
       className="flex min-h-0 min-w-0 flex-1 flex-col"
     >
-      <SessionInfoBar />
+      <SessionInfoBar shown={shown} />
       <div className="relative min-h-0 flex-1 bg-background">
         {currentClient ? (
           <div
@@ -42,8 +48,10 @@ export function WorkspaceView({ visible }: WorkspaceViewProps) {
               initialSize={currentClient.attachSize}
             />
           </div>
+        ) : ended && shown.record ? (
+          <SessionEndedPanel session={shown.record} />
         ) : (
-          <TerminalEmptyState />
+          <TerminalEmptyState shown={shown} />
         )}
       </div>
     </section>

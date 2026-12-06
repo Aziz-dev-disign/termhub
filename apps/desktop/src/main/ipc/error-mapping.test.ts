@@ -9,7 +9,12 @@ import {
   ProjectNotFoundError,
   ProjectPathExistsError,
   ProjectPathInvalidError,
+  SessionAlreadyLinkedError,
+  SessionIsLiveError,
+  SessionRecordNotFoundError,
+  WorkingDirectoryInvalidError,
 } from '../services/errors';
+import { SessionProjectNotFoundError, SessionTmuxNameConflictError } from '@termhub/database';
 import { toIpcFailure, toUserMessage } from './error-mapping';
 
 describe('toIpcFailure', () => {
@@ -25,8 +30,21 @@ describe('toIpcFailure', () => {
     [new ProjectPathExistsError('Hoola'), 'PROJECT_PATH_EXISTS'],
     [new ProjectHasSessionsError(2), 'PROJECT_HAS_SESSIONS'],
     [new ProjectHasLiveSessionsError(1), 'PROJECT_HAS_LIVE_SESSIONS'],
+    [new SessionRecordNotFoundError(), 'SESSION_RECORD_NOT_FOUND'],
+    [new SessionIsLiveError('delete'), 'SESSION_IS_LIVE'],
+    [new SessionAlreadyLinkedError(), 'SESSION_ALREADY_LINKED'],
+    [new WorkingDirectoryInvalidError('not-found'), 'WORKING_DIRECTORY_INVALID'],
   ])('maps %s to %s keeping its message', (err, code) => {
     expect(toIpcFailure(err)).toEqual({ ok: false, error: { code, message: err.message } });
+  });
+
+  it.each([
+    [new SessionTmuxNameConflictError('UNIQUE constraint failed: sessions.tmux_session_name'), 'SESSION_ALREADY_LINKED'],
+    [new SessionProjectNotFoundError('FOREIGN KEY constraint failed'), 'PROJECT_NOT_FOUND'],
+  ])('maps raw repository error %s to %s with a fixed, SQL-free message', (err, code) => {
+    const result = toIpcFailure(err);
+    expect(result).toMatchObject({ ok: false, error: { code } });
+    expect(JSON.stringify(result)).not.toMatch(/constraint|sessions\./i);
   });
 
   it('maps by name when the class identity differs (duplicated module)', () => {

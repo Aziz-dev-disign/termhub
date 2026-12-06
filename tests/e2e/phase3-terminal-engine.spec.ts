@@ -2,7 +2,7 @@
  * Phase 3 acceptance tests: Terminal Engine (IMPLEMENTATION_PLAN.md §6,
  * critical scenarios A/B/C of §6.5, CLAUDE.md §5 and §12).
  *
- * Real, non-simulated: the built Electron app, real node-pty, real tmux on a
+ * Real, non-simulated: the built Electron app, real tmux control-mode clients, real tmux on a
  * unique test socket. Every test gets its own user-data dir and starts from an
  * empty tmux server (afterEach kills the TEST socket's server only).
  */
@@ -14,7 +14,6 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import {
   closeApp,
-  createSessionViaUi,
   launchApp,
   runInTerminal,
   terminalRows,
@@ -23,6 +22,14 @@ import {
   type LaunchedApp,
   type LaunchOptions,
 } from '../helpers/app';
+import {
+  activeSessionItem,
+  createSessionViaUi as createTermHubSessionViaUi,
+  listing,
+  refreshSessions,
+  sessionItemByTmux,
+  unlinkedItem,
+} from '../helpers/sessions';
 import { TmuxHelper, isPidAlive, parentPid, uniqueSocketName } from '../helpers/tmux';
 
 const execFileAsync = promisify(execFile);
@@ -110,7 +117,33 @@ function expectCode(res: Res, code: string, what: string): void {
 }
 
 function sessionItem(page: Page, name: string) {
-  return page.locator(`[data-testid="session-item"][data-session-name="${name}"]`);
+  return sessionItemByTmux(page, name);
+}
+
+/**
+ * Phase 4: sessions belong to a project and are created through the
+ * new-session dialog (on the socket the running app uses). Returns the tmux
+ * session name.
+ */
+async function createSessionViaUi(_page: Page, t: TmuxHelper): Promise<string> {
+  if (!current) throw new Error('app not launched');
+  return (await createTermHubSessionViaUi(current, t)).tmuxName;
+}
+
+/** Tmux name of the session shown in the workspace (aria-current item). */
+async function activeTmuxName(page: Page): Promise<string | null> {
+  return activeSessionItem(page).getAttribute('data-tmux-name');
+}
+
+/**
+ * The shown session ended: a transient Phase 3 `terminal-ended` with
+ * sessionAlive=false is accepted, but the final state (asserted separately)
+ * is the Phase 4 `session-ended-panel[data-status=process_exited]`.
+ */
+function sessionEndedIndicator(page: Page) {
+  return page.locator(
+    '[data-testid="terminal-ended"][data-session-alive="false"], [data-testid="session-ended-panel"][data-status="process_exited"]',
+  );
 }
 
 /** Visible xterm rows (DOM renderer), nbsp-normalized and trimmed. */
@@ -120,7 +153,7 @@ async function visibleLines(page: Page): Promise<string[]> {
 }
 
 async function waitAttached(page: Page, session: string): Promise<void> {
-  await expect(sessionItem(page, session)).toHaveAttribute('data-active', 'true', { timeout: 15_000 });
+  await expect(sessionItem(page, session)).toHaveAttribute('aria-current', 'true', { timeout: 15_000 });
   await expect(page.getByTestId('terminal-status')).toHaveAttribute('data-status', 'attached');
   await expect.poll(() => tmux.clientCount(session), { message: `${session} should have 1 client` }).toBe(1);
   await expect(page.getByTestId('terminal-container')).toBeVisible();
@@ -438,7 +471,7 @@ test('Scenario C — three independent sessions, sidebar navigation, no cross-ta
       timeout: 15_000,
     });
     await page.waitForTimeout(1000);
-    const active = await page.locator('[data-testid="session-item"][data-active="true"]').getAttribute('data-session-name');
+    const active = await activeTmuxName(page);
     expect(active, 'one session is active after rapid clicks').toBeTruthy();
     const n = byName[active!]!;
     note('rapid-clicks', `burst ${burst}: last clicked ${rapid[rapid.length - 1]}, active ${n}`);
@@ -451,9 +484,7 @@ test('Scenario C — three independent sessions, sidebar navigation, no cross-ta
   expect(maxClients, 'never more than one TermHub client at a time').toBeLessThanOrEqual(1);
 
   // Still interactive on the final session, every process alive.
-  const finalActive = (await page
-    .locator('[data-testid="session-item"][data-active="true"]')
-    .getAttribute('data-session-name'))!;
+  const finalActive = (await activeTmuxName(page))!;
   await waitForShell(tmux, finalActive);
   await runInTerminal(page, 'echo FINAL_$((7*6))');
   await expect.poll(() => tmux.capturePane(finalActive)).toContain('FINAL_42');
@@ -513,7 +544,7 @@ test('tmux config: the user ~/.tmux.conf is ignored (HOME override)', async () =
   const { page } = current;
   await waitForReady(page);
   const session = await createSessionViaUi(page, socket2);
-  await expect(sessionItem(page, session)).toHaveAttribute('data-active', 'true', { timeout: 15_000 });
+  await expect(sessionItem(page, session)).toHaveAttribute('aria-current', 'true', { timeout: 15_000 });
   await waitForShell(socket2, session);
 
   expect(await tmuxOption('status', socket2)).toBe('off');
@@ -816,9 +847,12 @@ test('explicit stop: confirm required, kills only the target, never a foreign se
   await expect(page.getByTestId('stop-session-dialog')).toBeVisible();
   await page.getByTestId('stop-session-confirm').click();
   await expect.poll(() => tmux.hasSession(victim), { message: 'stopped session is gone' }).toBe(false);
-  await expect(page.getByTestId('terminal-ended')).toBeVisible();
-  await expect(page.getByTestId('terminal-ended')).toHaveAttribute('data-session-alive', 'false');
-  await expect(sessionItem(page, victim)).toHaveCount(0, { timeout: 10_000 });
+  await expect(sessionEndedIndicator(page)).toBeVisible();
+  // Phase 4: the metadata is kept, the record is marked process_exited.
+  await expect(sessionItem(page, victim)).toHaveAttribute('data-status', 'process_exited', { timeout: 10_000 });
+  await expect(page.getByTestId('session-ended-panel')).toHaveAttribute('data-status', 'process_exited', {
+    timeout: 10_000,
+  });
   await expect.poll(() => isPidAlive(victimTicker.pid), { timeout: 10_000 }).toBe(false);
 
   // The other session is unaffected.
@@ -836,13 +870,17 @@ test('explicit stop: confirm required, kills only the target, never a foreign se
     'foreign session',
   );
   expect(await tmux.hasSession('foreign_x')).toBe(true);
-  const listed = await terminalApi<{ name: string }[]>(page, 'listSessions');
-  expect(listed.ok && listed.data.map((s) => s.name)).not.toContain('foreign_x');
-  await page.getByTestId('refresh-sessions-btn').click();
+  const listed = await listing(page);
+  expect(listed.sessions.map((s) => s.tmuxSessionName)).not.toContain('foreign_x');
+  expect(listed.unlinked.map((s) => s.name)).not.toContain('foreign_x');
+  await refreshSessions(page);
   await expect(sessionItem(page, 'foreign_x')).toHaveCount(0);
+  await expect(unlinkedItem(page, 'foreign_x')).toHaveCount(0);
+  await expect(page.locator('[data-tmux-name="foreign_x"]')).toHaveCount(0);
+  expect(await tmux.hasSession('foreign_x')).toBe(true);
 });
 
-test('shell exit: terminal-ended with sessionAlive=false, session removed from the list', async () => {
+test('shell exit: ended indicator, record marked process_exited', async () => {
   const { page } = await launch();
   const other = await createSessionViaUi(page, tmux);
   await waitAttached(page, other);
@@ -854,12 +892,14 @@ test('shell exit: terminal-ended with sessionAlive=false, session removed from t
   await waitForShell(tmux, session);
   await runInTerminal(page, 'exit');
 
-  await expect(page.getByTestId('terminal-ended')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('terminal-ended')).toHaveAttribute('data-session-alive', 'false');
+  await expect(sessionEndedIndicator(page)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('terminal-exited')).toHaveCount(0);
   await expect.poll(() => tmux.hasSession(session)).toBe(false);
-  await page.getByTestId('refresh-sessions-btn').click();
-  await expect(sessionItem(page, session)).toHaveCount(0);
+  // Phase 4: the record stays, marked process_exited (no refresh needed).
+  await expect(sessionItem(page, session)).toHaveAttribute('data-status', 'process_exited', { timeout: 15_000 });
+  await expect(page.getByTestId('session-ended-panel')).toHaveAttribute('data-status', 'process_exited', {
+    timeout: 15_000,
+  });
   expect(await tmux.hasSession(other)).toBe(true);
   expect(isPidAlive(otherShell)).toBe(true);
 });
@@ -922,7 +962,14 @@ test('no leaks: 15 attach/detach cycles leave no client and no attach process', 
     .poll(async () => (await attachProcesses()).map((p) => p.command), { message: 'no lingering attach process' })
     .toEqual([]);
   const mainPid = app.process().pid!;
-  const tmuxChildren = (await psRows()).filter((r) => r.ppid === mainPid && r.command.includes('tmux'));
-  expect(tmuxChildren.map((r) => r.command)).toEqual([]);
+  // Polled: since Phase 4 the renderer re-lists sessions periodically, so a
+  // short-lived `tmux list-sessions` child may exist (or be exiting, shown as
+  // "(tmux)" until Node reaps it) at any instant. A real leak never goes away.
+  await expect
+    .poll(
+      async () => (await psRows()).filter((r) => r.ppid === mainPid && r.command.includes('tmux')).map((r) => r.command),
+      { message: 'no lingering tmux child of the main process', timeout: 10_000 },
+    )
+    .toEqual([]);
   expect(await tmux.hasSession(session)).toBe(true);
 });

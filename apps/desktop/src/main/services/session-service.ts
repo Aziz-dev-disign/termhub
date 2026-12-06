@@ -1,0 +1,709 @@
+import { randomUUID } from 'node:crypto';
+import {
+  LIVE_SESSION_STATUSES,
+  SessionStartupSchema,
+  type AdoptSessionRequest,
+  type CreateTermHubSessionRequest,
+  type RestartSessionRequest,
+  type SessionsChangedEvent,
+  type SessionsListing,
+  type SessionStartup,
+  type SessionStatus,
+  type TermHubSession,
+  type TmuxSessionDetails,
+  type TmuxSessionInfo,
+} from '@termhub/shared';
+import {
+  SessionTmuxNameConflictError,
+  type JsonValue,
+  type SessionEventType,
+  type SessionPatch,
+  type SessionRecord,
+  type TermHubDatabase,
+} from '@termhub/database';
+import { SessionNotFoundError, TmuxNotFoundError, type Disposable } from '@termhub/terminal-engine';
+import { describeError, type Logger } from '../logger';
+import {
+  ProjectNotFoundError,
+  ProjectPathInvalidError,
+  SessionAlreadyLinkedError,
+  SessionIsLiveError,
+  SessionRecordNotFoundError,
+  WorkingDirectoryInvalidError,
+} from './errors';
+import { canonicalizeWorkingDirectory } from './project-paths';
+import { requireDatabase, type DatabaseProvider } from './project-service';
+import type { CreateTmuxSessionInput, TerminalSessionEvent, TerminalSessionListener } from './terminal-service';
+
+/** The part of TerminalService the session manager needs (testable). */
+export interface SessionTerminal {
+  listSessions(): Promise<TmuxSessionInfo[]>;
+  getSessionInfo(sessionName: string): Promise<TmuxSessionDetails>;
+  createTmuxSession(input: CreateTmuxSessionInput): Promise<string>;
+  typeText(sessionName: string, text: string, options?: { enter?: boolean }): Promise<void>;
+  killSession(sessionName: string): Promise<void>;
+  getServerStartedAt(): Promise<number | null>;
+  onSessionEvent(listener: TerminalSessionListener): Disposable;
+}
+
+export interface SessionServiceDeps {
+  database: DatabaseProvider;
+  terminal: SessionTerminal;
+  /** Sends `sessions:changed` to every window. Must not throw (guarded anyway). */
+  broadcast: (event: SessionsChangedEvent) => void;
+  logger: Logger;
+  /** Working directory validation + canonicalization (injectable for tests). */
+  canonicalizeDirectory?: (path: string) => Promise<string>;
+  now?: () => number;
+  generateId?: () => string;
+}
+
+/** Version of the `startup_config` JSON written by Phase 4. */
+const STARTUP_CONFIG_VERSION = 1;
+const SHELL_STARTUP: SessionStartup = { mode: 'shell' };
+
+const LIVE: ReadonlySet<SessionStatus> = new Set<SessionStatus>(LIVE_SESSION_STATUSES);
+
+export function isLiveStatus(status: SessionStatus): boolean {
+  return LIVE.has(status);
+}
+
+export interface ReconcileSummary {
+  /** false when tmux was unavailable (statuses left untouched). */
+  reconciled: boolean;
+  /** Ids whose status changed. */
+  changedSessionIds: string[];
+}
+
+interface ReconcileOutcome extends ReconcileSummary {
+  /** Managed tmux sessions on the socket (null when tmux is unavailable). */
+  tmux: TmuxSessionInfo[] | null;
+}
+
+/**
+ * Session Manager business rules (Phase 4). See the Phase 4 brief and
+ * docs/SECURITY.md §14.
+ *
+ * Invariants:
+ * - three identities: TermHub id (uuid) / tmux name (`termhub_<another uuid>`,
+ *   new on restart) / agent conversation (Phase 5);
+ * - nothing is ever relaunched automatically and no tmux session is killed
+ *   except by the explicit, confirmed stop / kill operations;
+ * - unknown (non-prefixed) tmux sessions are never listed; unlinked managed
+ *   sessions are listed, never deleted;
+ * - every operation and every reconciliation runs in ONE promise queue, so
+ *   that tmux and SQLite are never observed half-way through another
+ *   operation; the database handle is re-read after every `await`;
+ * - logs and session events never contain commands, output or env values.
+ */
+export class SessionService {
+  private queue: Promise<unknown> = Promise.resolve();
+  private readonly canonicalizeDirectory: (path: string) => Promise<string>;
+  private readonly now: () => number;
+  private readonly generateId: () => string;
+  private readonly log: Logger;
+  private readonly terminalSubscription: Disposable;
+  /** Session ids whose unreadable startup config was already logged. */
+  private readonly loggedBadStartup = new Set<string>();
+
+  constructor(private readonly deps: SessionServiceDeps) {
+    this.canonicalizeDirectory = deps.canonicalizeDirectory ?? canonicalizeWorkingDirectory;
+    this.now = deps.now ?? Date.now;
+    this.generateId = deps.generateId ?? randomUUID;
+    this.log = deps.logger;
+    this.terminalSubscription = deps.terminal.onSessionEvent((event) => this.handleTerminalEvent(event));
+  }
+
+  dispose(): void {
+    this.terminalSubscription.dispose();
+  }
+
+  /** Resolves once every operation queued so far has settled (tests, shutdown). */
+  idle(): Promise<void> {
+    return this.queue.then(
+      () => undefined,
+      () => undefined,
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Queries
+  // -------------------------------------------------------------------------
+
+  /** Reconciles every record against tmux, then lists records + unlinked sessions. */
+  list(): Promise<SessionsListing> {
+    return this.enqueue(async () => {
+      const outcome = await this.reconcileLocked();
+      this.broadcastChanges(outcome.changedSessionIds);
+      const db = this.deps.database.database;
+      const records = db ? db.sessions.list() : [];
+      return {
+        sessions: records.map((record) => this.toSession(record)),
+        unlinked: unlinkedOf(outcome.tmux ?? [], db ? records : null),
+        reconciled: outcome.reconciled,
+        databaseAvailable: db !== null,
+      };
+    });
+  }
+
+  /** Reconciled sessions of one project (`projects:list-sessions`). */
+  listByProject(projectId: string): Promise<TermHubSession[]> {
+    return this.enqueue(async () => {
+      if (!this.db().projects.get(projectId)) throw new ProjectNotFoundError();
+      const outcome = await this.reconcileLocked();
+      this.broadcastChanges(outcome.changedSessionIds);
+      const db = this.db();
+      if (!db.projects.get(projectId)) throw new ProjectNotFoundError();
+      return db.sessions.listByProject(projectId).map((record) => this.toSession(record));
+    });
+  }
+
+  /**
+   * Idempotent reconciliation of every record (startup, explicit refresh).
+   * Never kills, never relaunches. Without database or tmux: no change.
+   */
+  reconcile(): Promise<ReconcileSummary> {
+    return this.enqueue(async () => {
+      const { reconciled, changedSessionIds } = await this.reconcileLocked();
+      this.broadcastChanges(changedSessionIds);
+      return { reconciled, changedSessionIds };
+    });
+  }
+
+  /**
+   * Broadcasts `sessions:changed` even when no session id changed (e.g. a
+   * project and its session metadata were deleted); renderers re-list.
+   */
+  notifyChanged(sessionIds: string[] = []): void {
+    this.broadcastChanges(sessionIds, { force: true });
+  }
+
+  /**
+   * Runs `fn` in the queue after a full reconciliation, so that it sees real
+   * live statuses (project deletion counts live sessions).
+   */
+  withReconciled<T>(fn: () => T | Promise<T>): Promise<T> {
+    return this.enqueue(async () => {
+      if (this.deps.database.database) {
+        const outcome = await this.reconcileLocked();
+        this.broadcastChanges(outcome.changedSessionIds);
+      }
+      return fn();
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Commands
+  // -------------------------------------------------------------------------
+
+  create(req: CreateTermHubSessionRequest): Promise<TermHubSession> {
+    return this.enqueue(async () => {
+      const project = this.db().projects.get(req.projectId);
+      if (!project) throw new ProjectNotFoundError();
+      const cwd = await this.resolveWorkingDirectory(req.workingDirectory ?? project.path);
+
+      const name = req.name ?? defaultSessionName(this.db().sessions.listByProject(project.id));
+      const startup = req.startup;
+      const tmuxName = await this.deps.terminal.createTmuxSession({
+        id: this.generateId(),
+        cwd,
+        cols: req.cols,
+        rows: req.rows,
+      });
+
+      let record: SessionRecord;
+      try {
+        const db = this.db();
+        record = db.transaction(() => {
+          const created = db.sessions.create({
+            id: this.generateId(),
+            projectId: project.id,
+            name,
+            agentType: req.agentType,
+            workingDirectory: cwd,
+            tmuxSessionName: tmuxName,
+            status: 'detached',
+            startupConfig: toStartupConfig(startup),
+            lastActiveAt: this.now(),
+          });
+          db.sessions.appendEvent(created.id, 'created', { agentType: req.agentType, startupMode: startup.mode });
+          return created;
+        });
+      } catch (err) {
+        // Kill ONLY the tmux session this call just created.
+        await this.killCreatedSession(tmuxName);
+        throw err;
+      }
+      this.log.info('session created', { sessionId: record.id, tmuxSessionName: tmuxName, startupMode: startup.mode });
+
+      if (startup.mode === 'command') await this.typeStartupCommand(record, startup.command, 'create');
+      this.broadcastChanges([record.id]);
+      return this.toSession(this.db().sessions.getById(record.id) ?? record);
+    });
+  }
+
+  rename(id: string, name: string): Promise<TermHubSession> {
+    return this.enqueue(() => {
+      const db = this.db();
+      const record = db.transaction(() => {
+        const updated = db.sessions.update(id, { name });
+        if (!updated) throw new SessionRecordNotFoundError();
+        db.sessions.appendEvent(id, 'renamed', null);
+        return updated;
+      });
+      this.broadcastChanges([id]);
+      return this.toSession(record);
+    });
+  }
+
+  /** Explicit, confirmed stop: kills the tmux session (if alive). Metadata kept. */
+  stop(id: string): Promise<TermHubSession> {
+    return this.enqueue(async () => {
+      const record = this.db().sessions.getById(id);
+      if (!record) throw new SessionRecordNotFoundError();
+      let killed = false;
+      try {
+        await this.deps.terminal.killSession(record.tmuxSessionName);
+        killed = true;
+      } catch (err) {
+        // Already gone: nothing to kill, the record is still marked below.
+        if (!isSessionNotFound(err)) throw err;
+      }
+      this.log.info('session stopped (explicit user request)', { sessionId: id, killed });
+      const db = this.db();
+      const current = db.sessions.getById(id);
+      if (!current) throw new SessionRecordNotFoundError();
+      if (!killed && !isLiveStatus(current.status)) return this.toSession(current);
+      const updated = this.applyStatus(db, current, { status: 'process_exited' }, 'stopped', { killed });
+      this.broadcastChanges([id]);
+      return this.toSession(updated);
+    });
+  }
+
+  /** Explicit relaunch of a non-live session in a NEW tmux session. */
+  restart(req: RestartSessionRequest): Promise<TermHubSession> {
+    return this.enqueue(async () => {
+      if (!this.db().sessions.getById(req.id)) throw new SessionRecordNotFoundError();
+      const outcome = await this.reconcileLocked([req.id]);
+      this.broadcastChanges(outcome.changedSessionIds);
+      const record = this.db().sessions.getById(req.id);
+      if (!record) throw new SessionRecordNotFoundError();
+      if (isLiveStatus(record.status)) throw new SessionIsLiveError('restart');
+
+      const cwd = await this.resolveWorkingDirectory(record.workingDirectory);
+      const startup = this.readStartup(record);
+
+      let tmuxName: string;
+      try {
+        tmuxName = await this.deps.terminal.createTmuxSession({
+          id: this.generateId(),
+          cwd,
+          cols: req.cols,
+          rows: req.rows,
+        });
+      } catch (err) {
+        this.log.warn('session restart failed', { sessionId: record.id, error: describeError(err) });
+        const db = this.deps.database.database;
+        const current = db?.sessions.getById(record.id);
+        if (db && current) {
+          this.applyStatus(db, current, { status: 'error' }, 'error', { operation: 'restart' });
+          this.broadcastChanges([record.id]);
+        }
+        throw err;
+      }
+
+      let updated: SessionRecord;
+      try {
+        const db = this.db();
+        const current = db.sessions.getById(record.id);
+        if (!current) throw new SessionRecordNotFoundError();
+        updated = db.transaction(() => {
+          const next = db.sessions.update(record.id, {
+            tmuxSessionName: tmuxName,
+            status: 'detached',
+            workingDirectory: cwd,
+            // The new process starts now: a later loss is judged from here.
+            lastActiveAt: this.now(),
+          });
+          if (!next) throw new SessionRecordNotFoundError();
+          return next;
+        });
+      } catch (err) {
+        await this.killCreatedSession(tmuxName);
+        throw err;
+      }
+
+      let ranStartupCommand = false;
+      if (req.runStartupCommand && startup.mode === 'command') {
+        ranStartupCommand = await this.typeStartupCommand(updated, startup.command, 'restart');
+      }
+      this.appendEventSafe(record.id, 'restarted', { ranStartupCommand });
+      this.log.info('session restarted (explicit user request)', {
+        sessionId: record.id,
+        tmuxSessionName: tmuxName,
+        ranStartupCommand,
+      });
+      this.broadcastChanges([record.id]);
+      return this.toSession(this.db().sessions.getById(record.id) ?? updated);
+    });
+  }
+
+  /** Deletes the metadata only. Refused while the tmux session is alive. */
+  delete(id: string): Promise<void> {
+    return this.enqueue(async () => {
+      if (!this.db().sessions.getById(id)) throw new SessionRecordNotFoundError();
+      const outcome = await this.reconcileLocked([id]);
+      this.broadcastChanges(outcome.changedSessionIds);
+      const db = this.db();
+      const record = db.sessions.getById(id);
+      if (!record) throw new SessionRecordNotFoundError();
+      if (isLiveStatus(record.status)) throw new SessionIsLiveError('delete');
+      if (!db.sessions.delete(id)) throw new SessionRecordNotFoundError();
+      this.loggedBadStartup.delete(id);
+      this.log.info('session metadata deleted (explicit user request)', { sessionId: id });
+      this.broadcastChanges([id]);
+    });
+  }
+
+  /** Links an unlinked managed tmux session to a project. Never restarts it. */
+  adopt(req: AdoptSessionRequest): Promise<TermHubSession> {
+    return this.enqueue(async () => {
+      const db0 = this.db();
+      const project = db0.projects.get(req.projectId);
+      if (!project) throw new ProjectNotFoundError();
+      if (db0.sessions.getByTmuxName(req.sessionName)) throw new SessionAlreadyLinkedError();
+
+      // getSessionInfo refuses non-managed names and throws SessionNotFoundError.
+      const details = await this.deps.terminal.getSessionInfo(req.sessionName);
+      let cwd: string;
+      try {
+        cwd = await this.canonicalizeDirectory(details.paneCurrentPath);
+      } catch {
+        cwd = project.path;
+      }
+
+      const db = this.db();
+      if (!db.projects.get(project.id)) throw new ProjectNotFoundError();
+      if (db.sessions.getByTmuxName(req.sessionName)) throw new SessionAlreadyLinkedError();
+      let record: SessionRecord;
+      try {
+        record = db.transaction(() => {
+          const created = db.sessions.create({
+            id: this.generateId(),
+            projectId: project.id,
+            name: req.name,
+            agentType: 'shell',
+            workingDirectory: cwd,
+            tmuxSessionName: req.sessionName,
+            status: details.attachedClients > 0 ? 'running' : 'detached',
+            startupConfig: toStartupConfig(SHELL_STARTUP),
+            lastActiveAt: this.now(),
+          });
+          db.sessions.appendEvent(created.id, 'adopted', null);
+          return created;
+        });
+      } catch (err) {
+        if (err instanceof SessionTmuxNameConflictError || (err instanceof Error && err.name === 'SessionTmuxNameConflictError')) {
+          throw new SessionAlreadyLinkedError();
+        }
+        throw err;
+      }
+      this.log.info('tmux session adopted', { sessionId: record.id, tmuxSessionName: req.sessionName });
+      this.broadcastChanges([record.id]);
+      return this.toSession(record);
+    });
+  }
+
+  /**
+   * `terminal:kill-session` (explicit, confirmed). Works without database.
+   * A linked record is marked `process_exited` (event `stopped`).
+   */
+  killTmuxSession(sessionName: string): Promise<void> {
+    return this.enqueue(async () => {
+      await this.deps.terminal.killSession(sessionName);
+      const db = this.deps.database.database;
+      const record = db?.sessions.getByTmuxName(sessionName) ?? null;
+      if (db && record && isLiveStatus(record.status)) {
+        this.applyStatus(db, record, { status: 'process_exited' }, 'stopped', { killed: true });
+        this.broadcastChanges([record.id]);
+      } else {
+        // The unlinked list changed.
+        this.broadcastChanges(record ? [record.id] : [], { force: true });
+      }
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Terminal observer
+  // -------------------------------------------------------------------------
+
+  private handleTerminalEvent(event: TerminalSessionEvent): void {
+    void this.enqueue(() => this.applyTerminalEvent(event)).catch((err: unknown) => {
+      this.log.warn('session status update failed', { type: event.type, error: describeError(err) });
+    });
+  }
+
+  private async applyTerminalEvent(event: TerminalSessionEvent): Promise<void> {
+    const db = this.deps.database.database;
+    if (!db) return;
+    const record = db.sessions.getByTmuxName(event.sessionName);
+    if (!record) return; // unlinked session: no record to update
+
+    if (event.type === 'attached') {
+      const patch: SessionPatch = { lastActiveAt: Math.max(record.lastActiveAt ?? 0, this.now()) };
+      if (record.status !== 'running') patch.status = 'running';
+      db.sessions.update(record.id, patch);
+      if (patch.status) this.broadcastChanges([record.id]);
+      return;
+    }
+    if (event.type === 'exited' && !event.sessionAlive) {
+      if (!isLiveStatus(record.status)) return;
+      this.applyStatus(db, record, { status: 'process_exited' }, 'exited', null);
+      this.broadcastChanges([record.id]);
+      return;
+    }
+    // Detach (session alive): status from tmux's attached-clients count.
+    const outcome = await this.reconcileLocked([record.id]);
+    this.broadcastChanges(outcome.changedSessionIds);
+  }
+
+  // -------------------------------------------------------------------------
+  // Reconciliation (must run inside the queue)
+  // -------------------------------------------------------------------------
+
+  private async reconcileLocked(onlyIds?: readonly string[]): Promise<ReconcileOutcome> {
+    let tmux: TmuxSessionInfo[];
+    try {
+      tmux = await this.deps.terminal.listSessions();
+    } catch (err) {
+      if (!isTmuxNotFound(err)) this.log.warn('tmux listing failed: statuses not reconciled', { error: describeError(err) });
+      return { reconciled: false, changedSessionIds: [], tmux: null };
+    }
+    const dbBefore = this.deps.database.database;
+    if (!dbBefore) return { reconciled: true, changedSessionIds: [], tmux };
+
+    const byName = new Map(tmux.map((session) => [session.name, session]));
+    const wanted = onlyIds ? new Set(onlyIds) : null;
+    const targets = dbBefore.sessions.list().filter((record) => !wanted || wanted.has(record.id));
+
+    // Activity of alive sessions (refreshes lastActiveAt) — one tmux query each.
+    const alive = targets.filter((record) => byName.has(record.tmuxSessionName));
+    const activity = new Map<string, number>();
+    await Promise.all(
+      alive.map(async (record) => {
+        try {
+          const details = await this.deps.terminal.getSessionInfo(record.tmuxSessionName);
+          activity.set(record.id, details.activityAt);
+        } catch {
+          // Vanished in between: handled by the next reconciliation.
+        }
+      }),
+    );
+
+    const needsServerTime = targets.some((record) => !byName.has(record.tmuxSessionName) && isLiveStatus(record.status));
+    let serverStartedAt: number | null = null;
+    if (needsServerTime) {
+      try {
+        serverStartedAt = await this.deps.terminal.getServerStartedAt();
+      } catch (err) {
+        this.log.warn('tmux server start time unavailable: statuses not reconciled', { error: describeError(err) });
+        return { reconciled: false, changedSessionIds: [], tmux };
+      }
+    }
+
+    const db = this.deps.database.database;
+    if (!db) return { reconciled: true, changedSessionIds: [], tmux };
+    const changed: string[] = [];
+    for (const target of targets) {
+      // Re-read: the row may have changed or disappeared during the awaits.
+      const record = db.sessions.getById(target.id);
+      if (!record || record.tmuxSessionName !== target.tmuxSessionName) continue;
+      const live = byName.get(record.tmuxSessionName);
+      if (live) {
+        const status: SessionStatus = live.attachedClients > 0 ? 'running' : 'detached';
+        const patch: SessionPatch = {};
+        if (record.status !== status) patch.status = status;
+        const seen = activity.get(record.id);
+        if (seen !== undefined && seen > (record.lastActiveAt ?? 0)) patch.lastActiveAt = seen;
+        if (patch.status === undefined && patch.lastActiveAt === undefined) continue;
+        db.sessions.update(record.id, patch);
+        if (patch.status !== undefined) changed.push(record.id);
+        continue;
+      }
+      if (!isLiveStatus(record.status)) continue;
+      const lastSeen = record.lastActiveAt ?? record.createdAt;
+      const lost = serverStartedAt === null || serverStartedAt > lastSeen;
+      if (lost) this.applyStatus(db, record, { status: 'recovery_required' }, 'lost', { serverRunning: serverStartedAt !== null });
+      else this.applyStatus(db, record, { status: 'process_exited' }, 'exited', null);
+      changed.push(record.id);
+    }
+    if (changed.length > 0) this.log.info('sessions reconciled', { changed: changed.length });
+    return { reconciled: true, changedSessionIds: changed, tmux };
+  }
+
+  // -------------------------------------------------------------------------
+  // Helpers
+  // -------------------------------------------------------------------------
+
+  private enqueue<T>(fn: () => T | Promise<T>): Promise<T> {
+    const run = this.queue.then(fn, fn);
+    // The queue never rejects: a failed operation must not block the next one.
+    this.queue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  private db(): TermHubDatabase {
+    return requireDatabase(this.deps.database);
+  }
+
+  private async resolveWorkingDirectory(path: string): Promise<string> {
+    try {
+      return await this.canonicalizeDirectory(path);
+    } catch (err) {
+      if (err instanceof ProjectPathInvalidError) throw new WorkingDirectoryInvalidError(err.reason);
+      if (err instanceof WorkingDirectoryInvalidError) throw err;
+      throw new WorkingDirectoryInvalidError('not-found');
+    }
+  }
+
+  /** Status change + lifecycle event in one transaction. */
+  private applyStatus(
+    db: TermHubDatabase,
+    record: SessionRecord,
+    patch: SessionPatch,
+    eventType: SessionEventType,
+    payload: JsonValue | null,
+  ): SessionRecord {
+    return db.transaction(() => {
+      const updated = db.sessions.update(record.id, patch);
+      if (!updated) throw new SessionRecordNotFoundError();
+      db.sessions.appendEvent(record.id, eventType, payload);
+      return updated;
+    });
+  }
+
+  private appendEventSafe(sessionId: string, eventType: SessionEventType, payload: JsonValue | null): void {
+    try {
+      this.deps.database.database?.sessions.appendEvent(sessionId, eventType, payload);
+    } catch (err) {
+      this.log.warn('session event not recorded', { sessionId, eventType, error: describeError(err) });
+    }
+  }
+
+  /** Types the startup command once. Returns whether it was typed. Never logs the command. */
+  private async typeStartupCommand(record: SessionRecord, command: string, operation: 'create' | 'restart'): Promise<boolean> {
+    try {
+      await this.deps.terminal.typeText(record.tmuxSessionName, command, { enter: true });
+      return true;
+    } catch (err) {
+      // The session itself exists: report through an event, not a failure.
+      this.log.warn('startup command could not be typed', { sessionId: record.id, operation, error: errorName(err) });
+      this.appendEventSafe(record.id, 'error', { operation: `${operation}:startup-command` });
+      return false;
+    }
+  }
+
+  private async killCreatedSession(tmuxName: string): Promise<void> {
+    try {
+      await this.deps.terminal.killSession(tmuxName);
+    } catch (err) {
+      if (!isSessionNotFound(err)) {
+        this.log.error('could not remove the tmux session created by a failed operation', {
+          tmuxSessionName: tmuxName,
+          error: describeError(err),
+        });
+      }
+    }
+  }
+
+  private broadcastChanges(sessionIds: string[], options: { force?: boolean } = {}): void {
+    if (sessionIds.length === 0 && !options.force) return;
+    try {
+      this.deps.broadcast({ sessionIds: [...new Set(sessionIds)] });
+    } catch (err) {
+      this.log.warn('sessions:changed broadcast failed', { error: describeError(err) });
+    }
+  }
+
+  private readStartup(record: SessionRecord): SessionStartup {
+    const parsed = parseStartupConfig(record.startupConfig);
+    if (parsed) return parsed;
+    if (!this.loggedBadStartup.has(record.id)) {
+      this.loggedBadStartup.add(record.id);
+      // Content is never logged (it may hold a command line).
+      this.log.error('unreadable session startup config: treated as shell only', { sessionId: record.id });
+    }
+    return SHELL_STARTUP;
+  }
+
+  private toSession(record: SessionRecord): TermHubSession {
+    return {
+      id: record.id,
+      projectId: record.projectId,
+      name: record.name,
+      agentType: record.agentType,
+      workingDirectory: record.workingDirectory,
+      tmuxSessionName: record.tmuxSessionName,
+      status: record.status,
+      startup: this.readStartup(record),
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
+      lastActiveAt: record.lastActiveAt,
+    };
+  }
+}
+
+/** `{version: 1, mode: 'shell'}` / `{version: 1, mode: 'command', command}`. */
+export function toStartupConfig(startup: SessionStartup): JsonValue {
+  return startup.mode === 'command'
+    ? { version: STARTUP_CONFIG_VERSION, mode: 'command', command: startup.command }
+    : { version: STARTUP_CONFIG_VERSION, mode: 'shell' };
+}
+
+/** null when the stored value is not a readable Phase 4 startup config. */
+export function parseStartupConfig(value: JsonValue | null): SessionStartup | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  if (value['version'] !== STARTUP_CONFIG_VERSION) return null;
+  const parsed = SessionStartupSchema.safeParse({ mode: value['mode'], command: value['command'] });
+  if (!parsed.success) return null;
+  // Re-check the stored command is unchanged by trimming (no silent rewrite).
+  if (parsed.data.mode === 'command' && parsed.data.command !== value['command']) return null;
+  return parsed.data;
+}
+
+/** "Shell N": first free N within the project. */
+export function defaultSessionName(existing: readonly SessionRecord[]): string {
+  const taken = new Set(existing.map((record) => record.name));
+  for (let n = 1; ; n += 1) {
+    const candidate = `Shell ${n}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
+/** Managed tmux sessions without a record (all of them when the DB is unavailable). */
+function unlinkedOf(tmux: readonly TmuxSessionInfo[], records: readonly SessionRecord[] | null): TmuxSessionInfo[] {
+  const linked = new Set((records ?? []).map((record) => record.tmuxSessionName));
+  return tmux
+    .filter((session) => !linked.has(session.name))
+    .map((session) => ({
+      name: session.name,
+      createdAt: session.createdAt,
+      attachedClients: session.attachedClients,
+      windows: session.windows,
+    }));
+}
+
+function isSessionNotFound(err: unknown): boolean {
+  return err instanceof SessionNotFoundError || (err instanceof Error && err.name === 'SessionNotFoundError');
+}
+
+function isTmuxNotFound(err: unknown): boolean {
+  return err instanceof TmuxNotFoundError || (err instanceof Error && err.name === 'TmuxNotFoundError');
+}
+
+function errorName(err: unknown): string {
+  return err instanceof Error ? err.name : 'unknown';
+}

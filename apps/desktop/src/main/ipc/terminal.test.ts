@@ -3,6 +3,7 @@ import { InvokeChannel, SendChannel } from '@termhub/shared';
 import { SessionNotFoundError, SessionNotManagedError, TmuxNotFoundError } from '@termhub/terminal-engine';
 import type { Logger } from '../logger';
 import type { AppContext } from '../services/app-context';
+import type { SessionService } from '../services/session-service';
 import type { TerminalService } from '../services/terminal-service';
 import { createIpcRegistrar, type IpcMainLike } from './ipc-helper';
 import type { MainIpcRegistrar } from './index';
@@ -26,12 +27,17 @@ function setup() {
     killSession: vi.fn(async () => undefined),
     ack: vi.fn(),
   };
-  const ctx = { terminal: terminal as unknown as TerminalService } as AppContext;
+  // Phase 4: kill-session goes through SessionService (marks linked records).
+  const sessions = { killTmuxSession: vi.fn(async () => undefined) };
+  const ctx = {
+    terminal: terminal as unknown as TerminalService,
+    sessions: sessions as unknown as SessionService,
+  } as AppContext;
   registerTerminalHandlers(ipc as unknown as MainIpcRegistrar, ctx);
   const sender = { id: 1 };
   const invoke = (channel: string, payload: unknown) => invokeHandlers.get(channel)!({ sender }, payload);
   const send = (channel: string, payload: unknown) => sendHandlers.get(channel)!({ sender }, payload);
-  return { terminal, invoke, send, sender };
+  return { terminal, sessions, invoke, send, sender, invokeHandlers };
 }
 
 describe('terminal:kill-session', () => {
@@ -42,20 +48,21 @@ describe('terminal:kill-session', () => {
     ['non-managed name', { sessionName: 'work', confirm: true }],
     ['no payload', undefined],
   ])('rejects %s with VALIDATION_ERROR and never kills', async (_label, payload) => {
-    const { terminal, invoke } = setup();
+    const { terminal, sessions, invoke } = setup();
     await expect(invoke(InvokeChannel.TerminalKillSession, payload)).resolves.toMatchObject({
       ok: false,
       error: { code: 'VALIDATION_ERROR' },
     });
     expect(terminal.killSession).not.toHaveBeenCalled();
+    expect(sessions.killTmuxSession).not.toHaveBeenCalled();
   });
 
-  it('kills a managed session when confirm is true', async () => {
-    const { terminal, invoke } = setup();
+  it('kills a managed session (through SessionService) when confirm is true', async () => {
+    const { sessions, invoke } = setup();
     await expect(
       invoke(InvokeChannel.TerminalKillSession, { sessionName: 'termhub_a', confirm: true }),
     ).resolves.toEqual({ ok: true, data: undefined });
-    expect(terminal.killSession).toHaveBeenCalledWith('termhub_a');
+    expect(sessions.killTmuxSession).toHaveBeenCalledWith('termhub_a');
   });
 
   it.each([
@@ -63,11 +70,19 @@ describe('terminal:kill-session', () => {
     [new SessionNotManagedError('nope'), 'SESSION_NOT_MANAGED'],
     [new TmuxNotFoundError('tmux missing'), 'TMUX_NOT_FOUND'],
   ])('maps %s to %s', async (err, code) => {
-    const { terminal, invoke } = setup();
-    terminal.killSession.mockRejectedValueOnce(err);
+    const { sessions, invoke } = setup();
+    sessions.killTmuxSession.mockRejectedValueOnce(err);
     await expect(
       invoke(InvokeChannel.TerminalKillSession, { sessionName: 'termhub_a', confirm: true }),
     ).resolves.toMatchObject({ ok: false, error: { code } });
+  });
+});
+
+describe('removed Phase 0 channels', () => {
+  it('terminal:create-session and terminal:list-sessions are not registered', () => {
+    const { invokeHandlers } = setup();
+    expect(invokeHandlers.has('terminal:create-session')).toBe(false);
+    expect(invokeHandlers.has('terminal:list-sessions')).toBe(false);
   });
 });
 

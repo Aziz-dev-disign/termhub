@@ -2,7 +2,16 @@ import { z } from 'zod';
 import type { IpcResult } from './result';
 import { PROJECT_COLORS, PROJECT_ICONS, type ProjectColor, type ProjectIcon } from './constants';
 
-export { PROJECT_COLORS, PROJECT_ICONS, TMUX_SESSION_PREFIX, TMUX_SOCKET_NAME } from './constants';
+import { MAX_STARTUP_COMMAND_LENGTH } from './constants';
+
+export {
+  LIVE_SESSION_STATUSES,
+  MAX_STARTUP_COMMAND_LENGTH,
+  PROJECT_COLORS,
+  PROJECT_ICONS,
+  TMUX_SESSION_PREFIX,
+  TMUX_SOCKET_NAME,
+} from './constants';
 export type { ProjectColor, ProjectIcon } from './constants';
 
 /**
@@ -23,8 +32,9 @@ export type { ProjectColor, ProjectIcon } from './constants';
 /** Renderer -> Main, request/response (ipcRenderer.invoke / ipcMain.handle). */
 export const InvokeChannel = {
   SystemGetInfo: 'system:get-info',
-  TerminalCreateSession: 'terminal:create-session',
-  TerminalListSessions: 'terminal:list-sessions',
+  // Phase 4: `terminal:create-session` / `terminal:list-sessions` (unlinked
+  // prototype sessions) are REMOVED. Sessions are created through `sessions:*`
+  // and always belong to a project.
   TerminalAttach: 'terminal:attach',
   TerminalDetach: 'terminal:detach',
   // Phase 3 — terminal engine
@@ -40,6 +50,15 @@ export const InvokeChannel = {
   ProjectsListSessions: 'projects:list-sessions',
   WorkspaceGet: 'workspace:get',
   WorkspaceSelectProject: 'workspace:select-project',
+  // Phase 4 — session manager
+  SessionsList: 'sessions:list',
+  SessionsCreate: 'sessions:create',
+  SessionsRename: 'sessions:rename',
+  SessionsStop: 'sessions:stop',
+  SessionsRestart: 'sessions:restart',
+  SessionsDelete: 'sessions:delete',
+  SessionsAdopt: 'sessions:adopt',
+  WorkspaceSelectSession: 'workspace:select-session',
 } as const;
 
 /** Renderer -> Main, fire-and-forget (ipcRenderer.send / ipcMain.on). */
@@ -57,6 +76,8 @@ export const EventChannel = {
   TerminalDetached: 'terminal:detached',
   TerminalExited: 'terminal:exited',
   TerminalError: 'terminal:error',
+  /** Phase 4: session metadata or reconciled status changed; the renderer re-lists. */
+  SessionsChanged: 'sessions:changed',
 } as const;
 
 export type InvokeChannelName = (typeof InvokeChannel)[keyof typeof InvokeChannel];
@@ -86,11 +107,6 @@ export const MAX_WRITE_LENGTH = 1024 * 1024;
 // ---------------------------------------------------------------------------
 // Request schemas (validated in Main with Zod)
 // ---------------------------------------------------------------------------
-
-export const CreateSessionRequestSchema = TerminalSizeSchema.extend({
-  /** Absolute working directory. Defaults to the user's home directory. */
-  cwd: z.string().startsWith('/').max(4096).optional(),
-});
 
 export const AttachRequestSchema = TerminalSizeSchema.extend({
   sessionName: TmuxSessionNameSchema,
@@ -168,6 +184,8 @@ export const DeleteProjectRequestSchema = z.object({
 });
 
 export const ProjectIdRequestSchema = z.object({ projectId: ProjectIdSchema });
+/** Phase 4: optional folder the native picker opens in (e.g. the project folder). */
+export const PickDirectoryRequestSchema = z.object({ defaultPath: ProjectPathSchema.optional() }).optional();
 export const SelectProjectRequestSchema = z.object({ projectId: ProjectIdSchema.nullable() });
 
 export type CreateProjectRequest = z.infer<typeof CreateProjectRequestSchema>;
@@ -177,7 +195,6 @@ export type DeleteProjectRequest = z.infer<typeof DeleteProjectRequestSchema>;
 export type ProjectIdRequest = z.infer<typeof ProjectIdRequestSchema>;
 export type SelectProjectRequest = z.infer<typeof SelectProjectRequestSchema>;
 
-export type CreateSessionRequest = z.infer<typeof CreateSessionRequestSchema>;
 export type AttachRequest = z.infer<typeof AttachRequestSchema>;
 export type DetachRequest = z.infer<typeof DetachRequestSchema>;
 export type WriteRequest = z.infer<typeof WriteRequestSchema>;
@@ -185,6 +202,95 @@ export type ResizeRequest = z.infer<typeof ResizeRequestSchema>;
 export type AckRequest = z.infer<typeof AckRequestSchema>;
 export type SessionInfoRequest = z.infer<typeof SessionInfoRequestSchema>;
 export type KillSessionRequest = z.infer<typeof KillSessionRequestSchema>;
+export type PickDirectoryRequest = z.infer<typeof PickDirectoryRequestSchema>;
+
+// ---------------------------------------------------------------------------
+// Phase 4 — session manager
+// ---------------------------------------------------------------------------
+//
+// Three distinct identities (CLAUDE.md §5): the TermHub session id (uuid,
+// `sessions.id`), the tmux session name (`termhub_<another uuid>`, never
+// derived from the TermHub id) and, from Phase 5, the agent conversation id.
+
+export const SessionIdSchema = z.uuid();
+export const SessionNameSchema = z.string().trim().min(1).max(100);
+
+/**
+ * A startup command is ONE command line typed into the user's login shell
+ * once, as if the user typed it (`send-keys -l`). TermHub never builds a shell
+ * string around it. No control characters (no newline, no escape).
+ */
+export const StartupCommandSchema = z
+  .string()
+  // Checked BEFORE trimming: a trailing "\r" / "\n" must be rejected, not trimmed away.
+  // eslint-disable-next-line no-control-regex
+  .refine((value) => !/[\u0000-\u001f\u007f]/.test(value), { message: 'Control characters are not allowed' })
+  .trim()
+  .min(1)
+  .max(MAX_STARTUP_COMMAND_LENGTH);
+
+export const SessionStartupSchema = z.discriminatedUnion('mode', [
+  /** Login shell only. */
+  z.object({ mode: z.literal('shell') }),
+  /** Login shell, then the command is typed once. */
+  z.object({ mode: z.literal('command'), command: StartupCommandSchema }),
+]);
+
+/**
+ * Phase 4 launches the shell only. Phase 5 widens this to the Claude Code and
+ * Codex adapters (the UI already shows them, disabled).
+ */
+export const LaunchableAgentTypeSchema = z.literal('shell');
+
+export const CreateTermHubSessionRequestSchema = TerminalSizeSchema.extend({
+  projectId: ProjectIdSchema,
+  /** Defaults to "Shell N" (first free N within the project). */
+  name: SessionNameSchema.optional(),
+  agentType: LaunchableAgentTypeSchema,
+  /** Absolute existing directory. Defaults to the project folder. Main canonicalizes it. */
+  workingDirectory: ProjectPathSchema.optional(),
+  startup: SessionStartupSchema,
+});
+
+export const RenameSessionRequestSchema = z.object({ id: SessionIdSchema, name: SessionNameSchema });
+
+/** Destructive: kills the session's tmux session and its processes. Metadata is kept. */
+export const StopSessionRequestSchema = z.object({ id: SessionIdSchema, confirm: z.literal(true) });
+
+/**
+ * Explicit relaunch of a non-live session (process_exited / recovery_required
+ * / error) in a NEW tmux session. Never automatic. The startup command is
+ * typed again only when `runStartupCommand` is true (UI default: false).
+ * Refused with SESSION_IS_LIVE when the tmux session still exists.
+ */
+export const RestartSessionRequestSchema = TerminalSizeSchema.extend({
+  id: SessionIdSchema,
+  runStartupCommand: z.boolean(),
+});
+
+/**
+ * Deletes the session METADATA only. Refused with SESSION_IS_LIVE while the
+ * tmux session exists (stop it first): never silent, never kills anything.
+ */
+export const DeleteSessionRequestSchema = z.object({ id: SessionIdSchema, confirm: z.literal(true) });
+
+/** Links an unlinked managed tmux session (no record) to a project. Never restarts it. */
+export const AdoptSessionRequestSchema = z.object({
+  sessionName: TmuxSessionNameSchema,
+  projectId: ProjectIdSchema,
+  name: SessionNameSchema,
+});
+
+export const SelectSessionRequestSchema = z.object({ sessionId: SessionIdSchema.nullable() });
+
+export type SessionStartup = z.infer<typeof SessionStartupSchema>;
+export type CreateTermHubSessionRequest = z.infer<typeof CreateTermHubSessionRequestSchema>;
+export type RenameSessionRequest = z.infer<typeof RenameSessionRequestSchema>;
+export type StopSessionRequest = z.infer<typeof StopSessionRequestSchema>;
+export type RestartSessionRequest = z.infer<typeof RestartSessionRequestSchema>;
+export type DeleteSessionRequest = z.infer<typeof DeleteSessionRequestSchema>;
+export type AdoptSessionRequest = z.infer<typeof AdoptSessionRequestSchema>;
+export type SelectSessionRequest = z.infer<typeof SelectSessionRequestSchema>;
 
 // ---------------------------------------------------------------------------
 // Responses
@@ -238,10 +344,6 @@ export interface TmuxSessionDetails extends TmuxSessionInfo {
   height: number;
 }
 
-export interface CreateSessionResult {
-  sessionName: string;
-}
-
 export interface AttachResult {
   clientId: string;
   sessionName: string;
@@ -270,21 +372,52 @@ export interface Project {
   liveSessionCount: number;
 }
 
+/**
+ * Status of a TermHub session, reconciled by Main against tmux (spec §5.4):
+ * - running: the tmux session exists and at least one client is attached.
+ * - detached: the tmux session exists, no client attached.
+ * - process_exited: the tmux session ended while its tmux server kept running
+ *   (shell exited, explicit stop, process killed).
+ * - recovery_required: the tmux session was lost with its tmux server (Mac
+ *   reboot, server killed): last seen before the current server started.
+ * - error: an operation on the session failed (e.g. relaunch failed).
+ * 'running' never means an agent is actively working.
+ */
 export type SessionStatus = 'running' | 'detached' | 'process_exited' | 'recovery_required' | 'error';
 export type AgentType = 'claude-code' | 'codex' | 'shell';
 
-/** Session metadata stored by TermHub (created from Phase 4 on). */
-export interface ProjectSession {
+/** A TermHub session (metadata + reconciled status). */
+export interface TermHubSession {
   id: string;
   projectId: string;
   name: string;
   agentType: AgentType;
   workingDirectory: string;
+  /** Current tmux session name (changes on restart). */
   tmuxSessionName: string;
   status: SessionStatus;
+  startup: SessionStartup;
   createdAt: number;
   updatedAt: number;
   lastActiveAt: number | null;
+}
+
+/** @deprecated Phase 2 name, kept for `projects.listSessions`. */
+export type ProjectSession = TermHubSession;
+
+/**
+ * `sessions:list` result. Main reconciles every record against tmux before
+ * answering (idempotent). Unknown non-prefixed tmux sessions are never listed.
+ */
+export interface SessionsListing {
+  /** All TermHub sessions, ordered by project then creation time. */
+  sessions: TermHubSession[];
+  /** Managed (`termhub_` prefix) tmux sessions without a record. Never auto-deleted. */
+  unlinked: TmuxSessionInfo[];
+  /** false when tmux is unavailable: statuses are the last known ones, not reconciled. */
+  reconciled: boolean;
+  /** false when the database is unavailable: `sessions` is empty, every tmux session is unlinked, adopt is impossible. */
+  databaseAvailable: boolean;
 }
 
 export type PickDirectoryResult = { canceled: true } | { canceled: false; path: string };
@@ -297,6 +430,8 @@ export interface DeleteProjectResult {
 
 export interface WorkspaceSnapshot {
   selectedProjectId: string | null;
+  /** Phase 4: last session shown (persisted; restored in Phase 8). */
+  activeSessionId: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -327,6 +462,10 @@ export interface TerminalErrorEvent {
   clientId: string | null;
   message: string;
 }
+export interface SessionsChangedEvent {
+  /** Ids of the TermHub sessions whose metadata/status changed (may be empty for unlinked changes). */
+  sessionIds: string[];
+}
 
 // ---------------------------------------------------------------------------
 // Preload API exposed as `window.termhub` (contextBridge)
@@ -341,7 +480,7 @@ export interface TermHubApi {
   projects: {
     list(): Promise<IpcResult<Project[]>>;
     /** Opens the native macOS folder picker (attached to the calling window). */
-    pickDirectory(): Promise<IpcResult<PickDirectoryResult>>;
+    pickDirectory(req?: PickDirectoryRequest): Promise<IpcResult<PickDirectoryResult>>;
     create(req: CreateProjectRequest): Promise<IpcResult<Project>>;
     update(req: UpdateProjectRequest): Promise<IpcResult<Project>>;
     relocate(req: RelocateProjectRequest): Promise<IpcResult<Project>>;
@@ -351,10 +490,23 @@ export interface TermHubApi {
   workspace: {
     get(): Promise<IpcResult<WorkspaceSnapshot>>;
     selectProject(req: SelectProjectRequest): Promise<IpcResult<WorkspaceSnapshot>>;
+    selectSession(req: SelectSessionRequest): Promise<IpcResult<WorkspaceSnapshot>>;
+  };
+  /** Phase 4 — session manager. Attach/detach stay on `terminal` (by tmux session name). */
+  sessions: {
+    list(): Promise<IpcResult<SessionsListing>>;
+    /** Creates the record AND its tmux session (status 'detached'); attach afterwards. */
+    create(req: CreateTermHubSessionRequest): Promise<IpcResult<TermHubSession>>;
+    rename(req: RenameSessionRequest): Promise<IpcResult<TermHubSession>>;
+    /** Destructive (kills processes); requires prior user confirmation. Keeps metadata. */
+    stop(req: StopSessionRequest): Promise<IpcResult<TermHubSession>>;
+    restart(req: RestartSessionRequest): Promise<IpcResult<TermHubSession>>;
+    /** Metadata only; refused while live. */
+    delete(req: DeleteSessionRequest): Promise<IpcResult<void>>;
+    adopt(req: AdoptSessionRequest): Promise<IpcResult<TermHubSession>>;
+    onChanged(listener: (event: SessionsChangedEvent) => void): Unsubscribe;
   };
   terminal: {
-    createSession(req: CreateSessionRequest): Promise<IpcResult<CreateSessionResult>>;
-    listSessions(): Promise<IpcResult<TmuxSessionInfo[]>>;
     attach(req: AttachRequest): Promise<IpcResult<AttachResult>>;
     detach(req: DetachRequest): Promise<IpcResult<void>>;
     write(req: WriteRequest): void;
@@ -362,7 +514,12 @@ export interface TermHubApi {
     /** Flow control: call after xterm has processed `bytes` of terminal:data for this client. */
     ack(req: AckRequest): void;
     getSessionInfo(req: SessionInfoRequest): Promise<IpcResult<TmuxSessionDetails>>;
-    /** Destructive: kills the tmux session and its processes. Requires prior user confirmation. */
+    /**
+     * Destructive: kills the tmux session and its processes. Requires prior
+     * user confirmation. Phase 4: meant for UNLINKED sessions; for a session
+     * with a record use `sessions.stop` (Main still marks a linked record
+     * process_exited if this is used).
+     */
     killSession(req: KillSessionRequest): Promise<IpcResult<void>>;
     onData(listener: (event: TerminalDataEvent) => void): Unsubscribe;
     onAttached(listener: (event: TerminalAttachedEvent) => void): Unsubscribe;

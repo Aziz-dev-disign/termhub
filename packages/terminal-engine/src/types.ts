@@ -118,11 +118,11 @@ export interface TerminalClient {
    * the pipe; lossless — tmux buffers the backlog in server memory). Idempotent.
    */
   pause(): void;
-  /** Flow control: resume reading PTY output. Idempotent. */
+  /** Flow control: resume reading the client's output. Idempotent. */
   resume(): void;
   /**
    * Detach this client from tmux WITHOUT killing the tmux session, then make
-   * sure the PTY process is gone. Idempotent.
+   * sure the client process is gone. Idempotent.
    */
   detach(): Promise<void>;
 }
@@ -148,7 +148,22 @@ export interface TerminalEngine {
   hasSession(name: string): Promise<boolean>;
   /** Explicit stop. Throws SessionNotManagedError for any non-managed name. */
   killSession(name: string): Promise<void>;
-  /** Spawns a PTY client attached to an existing managed session. */
+  /**
+   * Phase 4. Types `text` literally into the session's active pane (as if the
+   * user typed it: `send-keys -l`, never interpreted by TermHub or a shell
+   * built by TermHub), then presses Enter when `options.enter` is true.
+   * `text` must not contain control characters (no newline: one command line).
+   * Throws SessionNotManagedError / SessionNotFoundError / TypeError.
+   */
+  typeText(name: string, text: string, options?: { enter?: boolean }): Promise<void>;
+  /**
+   * Phase 4. Start time (epoch ms) of the tmux server on the dedicated socket,
+   * or null when no server is running. Never starts a server. Used by
+   * reconciliation: a session last seen before the current server started was
+   * lost with the previous server (reboot, kill-server) rather than exited.
+   */
+  getServerStartedAt(): Promise<number | null>;
+  /** Spawns a control-mode client attached to an existing managed session. */
   attach(name: string, size: TerminalSize, options?: AttachOptions): Promise<TerminalClient>;
   getClient(id: string): TerminalClient | undefined;
   /** Detaches all live clients (app quit). Never kills tmux sessions. */

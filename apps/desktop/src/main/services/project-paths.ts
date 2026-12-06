@@ -37,10 +37,23 @@ function isRoot(path: string): boolean {
  * Throws ProjectPathInvalidError when the path is relative, does not exist,
  * is not a directory, is not readable + traversable, or is `/`.
  */
-export async function canonicalizeProjectPath(input: string): Promise<string> {
+export function canonicalizeProjectPath(input: string): Promise<string> {
+  return canonicalizeDirectory(input, { allowRoot: false });
+}
+
+/**
+ * Phase 4: same validation for a session working directory (any existing,
+ * readable + traversable folder; `/` is allowed there).
+ * Throws ProjectPathInvalidError (callers map it to their own error).
+ */
+export function canonicalizeWorkingDirectory(input: string): Promise<string> {
+  return canonicalizeDirectory(input, { allowRoot: true });
+}
+
+async function canonicalizeDirectory(input: string, options: { allowRoot: boolean }): Promise<string> {
   if (!isAbsolute(input)) throw new ProjectPathInvalidError('not-absolute');
   const normalized = resolve(input);
-  if (isRoot(normalized)) throw new ProjectPathInvalidError('root');
+  if (!options.allowRoot && isRoot(normalized)) throw new ProjectPathInvalidError('root');
 
   let canonical: string;
   try {
@@ -49,7 +62,7 @@ export async function canonicalizeProjectPath(input: string): Promise<string> {
     throw new ProjectPathInvalidError(reasonForFsError(err));
   }
   // A symlink may point at the root.
-  if (isRoot(canonical)) throw new ProjectPathInvalidError('root');
+  if (!options.allowRoot && isRoot(canonical)) throw new ProjectPathInvalidError('root');
 
   let stats: Stats;
   try {

@@ -41,3 +41,9 @@ export const PROJECT_ICONS = [
 
 export type ProjectColor = (typeof PROJECT_COLORS)[number];
 export type ProjectIcon = (typeof PROJECT_ICONS)[number];
+
+/** Phase 4: session statuses for which the tmux session exists (process presumed alive). */
+export const LIVE_SESSION_STATUSES = ['running', 'detached'] as const;
+
+/** Phase 4: max length of a session startup command line. */
+export const MAX_STARTUP_COMMAND_LENGTH = 4096;

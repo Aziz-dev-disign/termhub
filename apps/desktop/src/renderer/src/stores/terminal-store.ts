@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { TerminalExitedEvent, TmuxSessionInfo, Unsubscribe } from '@termhub/shared';
+import type { IpcResult, TerminalExitedEvent, Unsubscribe } from '@termhub/shared';
 
 import { fromThrown, preloadMissing, toAppError, type AppError } from '@renderer/lib/app-error';
 import { getTermHubApi } from '@renderer/lib/termhub-api';
@@ -32,11 +32,20 @@ export interface TerminalSize {
   rows: number;
 }
 
+/**
+ * The session listing lives in the sessions store (Phase 4). The terminal
+ * store only signals that tmux state may have changed (attach, detach, exit,
+ * stop) through this hook, registered by the sessions store; this keeps the
+ * two stores free of an import cycle.
+ */
+let sessionsRefresher: (() => void) | null = null;
+export function setSessionsRefresher(refresher: (() => void) | null): void {
+  sessionsRefresher = refresher;
+}
+
+export type EndResult<T> = { ok: true; data: T } | { ok: false; error: AppError };
+
 interface TerminalState {
-  sessions: TmuxSessionInfo[];
-  sessionsLoading: boolean;
-  /** True once the session list has been fetched successfully at least once. */
-  sessionsLoaded: boolean;
   /** The visual client currently attached, if any. */
   currentClient: CurrentClient | null;
   /** Session the latest attach request targets (set while attaching). */
@@ -47,24 +56,33 @@ interface TerminalState {
   /** Set when the current client's PTY exited on its own. */
   lastExit: TerminalExitedEvent | null;
   lastError: AppError | null;
-  /** True while a create/attach/detach/stop operation is queued or running. */
+  /** True while an attach/detach/stop operation is queued or running. */
   busy: boolean;
   /** Last size measured by TerminalView; used for create/attach requests. */
   terminalSize: TerminalSize;
 
-  /** Subscribes to terminal events and loads the session list. */
+  /** Subscribes to terminal events. */
   init: () => Unsubscribe;
-  refreshSessions: () => Promise<void>;
-  createSessionAndAttach: () => Promise<void>;
+  /** Asks the sessions store to re-list (tmux state may have changed). */
+  refreshSessions: () => void;
   /** Switches the view to `sessionName`. Serialized; the latest request wins. */
   attach: (sessionName: string) => Promise<void>;
   detach: () => Promise<void>;
   reattach: () => Promise<void>;
   /**
-   * Destructive: kills a managed tmux session. Call only after user
+   * Destructive: kills an UNLINKED managed tmux session. Call only after user
    * confirmation. Resolves to null on success, the error otherwise.
    */
   killSession: (sessionName: string) => Promise<AppError | null>;
+  /**
+   * Runs a destructive request that ends the tmux session `sessionName`
+   * (e.g. `sessions.stop`) inside the operation queue, so no pending attach
+   * runs after it and the view's client is released cleanly. Call only after
+   * user confirmation.
+   */
+  endSession: <T>(sessionName: string, request: () => Promise<IpcResult<T>>) => Promise<EndResult<T>>;
+  /** Detaches the current client (if any) without changing the selection; used when a non-live session is shown. */
+  release: () => Promise<void>;
   setTerminalSize: (size: TerminalSize) => void;
   clearError: () => void;
 }
@@ -83,7 +101,7 @@ const intentionalDetaches = new Set<string>();
 const awaitingFirstOutput = new Set<string>();
 
 /**
- * Attach/detach/create/stop operations run one at a time on this chain, so
+ * Attach/detach/stop operations run one at a time on this chain, so
  * two of them never interleave (no orphan client, no mixed output). Each
  * user request takes a new token; a queued or in-flight operation whose
  * token is no longer the latest is skipped or rolled back (stale result).
@@ -197,10 +215,34 @@ export const useTerminalStore = create<TerminalState>()((set, get) => {
     }
   }
 
+  /** Shared body of killSession / endSession (inside the queue). */
+  async function runEnd<T>(
+    sessionName: string,
+    token: number,
+    request: () => Promise<IpcResult<T>>,
+  ): Promise<EndResult<T>> {
+    const wasViewing = get().currentClient?.sessionName === sessionName || get().lastSessionName === sessionName;
+    let result: IpcResult<T>;
+    try {
+      result = await request();
+    } catch (cause) {
+      return { ok: false, error: fromThrown('stop', cause) };
+    }
+    if (!result.ok) return { ok: false, error: toAppError('stop', result) };
+    const current = get().currentClient;
+    if (current?.sessionName === sessionName) {
+      // Its exit event is expected; it no longer belongs to the view.
+      discardTerminalData(current.clientId);
+      awaitingFirstOutput.delete(current.clientId);
+      set({ currentClient: null });
+    }
+    if (wasViewing && !isStale(token)) {
+      set({ status: 'ended', lastSessionName: sessionName, targetSessionName: null, lastExit: null });
+    }
+    return { ok: true, data: result.data };
+  }
+
   return {
-    sessions: [],
-    sessionsLoading: false,
-    sessionsLoaded: false,
     currentClient: null,
     targetSessionName: null,
     lastSessionName: null,
@@ -220,7 +262,7 @@ export const useTerminalStore = create<TerminalState>()((set, get) => {
       const unsubscribers: Unsubscribe[] = [
         startTerminalDataBus(api),
         api.terminal.onData(({ clientId }) => {
-          if (awaitingFirstOutput.delete(clientId)) void get().refreshSessions();
+          if (awaitingFirstOutput.delete(clientId)) get().refreshSessions();
         }),
         api.terminal.onAttached(({ clientId, sessionName }) => {
           // `attach()` already applied the state; this only confirms it.
@@ -233,7 +275,7 @@ export const useTerminalStore = create<TerminalState>()((set, get) => {
           awaitingFirstOutput.delete(clientId);
           if (get().currentClient?.clientId === clientId) {
             set({ currentClient: null, status: 'detached', lastSessionName: sessionName });
-            void get().refreshSessions();
+            get().refreshSessions();
           }
         }),
         api.terminal.onExited((event) => {
@@ -248,7 +290,7 @@ export const useTerminalStore = create<TerminalState>()((set, get) => {
               lastSessionName: event.sessionName,
             });
           }
-          void get().refreshSessions();
+          get().refreshSessions();
         }),
         api.terminal.onError(({ clientId, message }) => {
           const isCurrent = clientId === null || get().currentClient?.clientId === clientId;
@@ -258,60 +300,13 @@ export const useTerminalStore = create<TerminalState>()((set, get) => {
         }),
       ];
 
-      void get().refreshSessions();
-
       return () => {
         for (const unsubscribe of unsubscribers) unsubscribe();
       };
     },
 
-    refreshSessions: async () => {
-      const api = getTermHubApi();
-      if (!api) {
-        set({ lastError: preloadMissing('sessions') });
-        return;
-      }
-      set({ sessionsLoading: true });
-      try {
-        const result = await api.terminal.listSessions();
-        if (result.ok) {
-          const sessions = [...result.data].sort((a, b) => a.createdAt - b.createdAt);
-          set({ sessions, sessionsLoaded: true });
-        } else {
-          set({ lastError: toAppError('sessions', result) });
-        }
-      } catch (cause) {
-        set({ lastError: fromThrown('sessions', cause) });
-      } finally {
-        set({ sessionsLoading: false });
-      }
-    },
-
-    createSessionAndAttach: async () => {
-      const api = getTermHubApi();
-      if (!api) {
-        set({ lastError: preloadMissing('create') });
-        return;
-      }
-      const token = ++latestToken;
-      set({ lastError: null });
-      await enqueue(async () => {
-        if (isStale(token)) return;
-        try {
-          const result = await api.terminal.createSession({ ...get().terminalSize });
-          if (!result.ok) {
-            if (!isStale(token)) set({ status: 'error', lastError: toAppError('create', result) });
-            return;
-          }
-          // The session exists even if a newer request superseded this one:
-          // it shows up in the list, only the attach is skipped.
-          if (!isStale(token)) set({ targetSessionName: result.data.sessionName });
-          await runAttach(result.data.sessionName, token);
-        } catch (cause) {
-          if (!isStale(token)) set({ status: 'error', lastError: fromThrown('create', cause) });
-        }
-      });
-      void get().refreshSessions();
+    refreshSessions: () => {
+      sessionsRefresher?.();
     },
 
     attach: async (sessionName) => {
@@ -330,7 +325,7 @@ export const useTerminalStore = create<TerminalState>()((set, get) => {
         lastError: null,
       });
       await enqueue(() => runAttach(sessionName, token));
-      void get().refreshSessions();
+      get().refreshSessions();
     },
 
     detach: async () => {
@@ -348,7 +343,7 @@ export const useTerminalStore = create<TerminalState>()((set, get) => {
           set({ status: 'detached', lastSessionName: name });
         }
       });
-      void get().refreshSessions();
+      get().refreshSessions();
     },
 
     reattach: async () => {
@@ -359,32 +354,37 @@ export const useTerminalStore = create<TerminalState>()((set, get) => {
     killSession: async (sessionName) => {
       const api = getTermHubApi();
       if (!api) return preloadMissing('stop');
+      const result = await get().endSession(sessionName, () =>
+        api.terminal.killSession({ sessionName, confirm: true }),
+      );
+      return result.ok ? null : result.error;
+    },
+
+    endSession: async <T>(sessionName: string, request: () => Promise<IpcResult<T>>): Promise<EndResult<T>> => {
+      if (!getTermHubApi()) return { ok: false, error: preloadMissing('stop') };
       const token = ++latestToken; // a pending attach must not run after this
-      let failure: AppError | null = null;
       set({ lastError: null });
+      let outcome: EndResult<T> = {
+        ok: false,
+        error: { context: 'stop', code: 'IPC_FAILURE', message: 'The stop request did not run.' },
+      };
       await enqueue(async () => {
-        const wasViewing =
-          get().currentClient?.sessionName === sessionName || get().lastSessionName === sessionName;
-        try {
-          const result = await api.terminal.killSession({ sessionName, confirm: true });
-          if (!result.ok) failure = toAppError('stop', result);
-        } catch (cause) {
-          failure = fromThrown('stop', cause);
-        }
-        if (failure) return;
-        const current = get().currentClient;
-        if (current?.sessionName === sessionName) {
-          // Its exit event is expected; it no longer belongs to the view.
-          discardTerminalData(current.clientId);
-          awaitingFirstOutput.delete(current.clientId);
-          set({ currentClient: null });
-        }
-        if (wasViewing && !isStale(token)) {
-          set({ status: 'ended', lastSessionName: sessionName, targetSessionName: null });
-        }
+        outcome = await runEnd(sessionName, token, request);
       });
-      await get().refreshSessions();
-      return failure;
+      get().refreshSessions();
+      return outcome;
+    },
+
+    release: async () => {
+      if (!getTermHubApi()) return;
+      if (!get().currentClient && get().targetSessionName === null) return;
+      const token = ++latestToken; // cancels pending attaches
+      set({ targetSessionName: null });
+      await enqueue(async () => {
+        if (isStale(token)) return;
+        if (await detachCurrent()) set({ status: 'idle', lastExit: null });
+      });
+      get().refreshSessions();
     },
 
     setTerminalSize: (size) => {
