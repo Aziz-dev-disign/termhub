@@ -219,8 +219,21 @@ export async function claudeVersion(executable: string): Promise<string> {
  * config dir (never the user's ~/.claude) and no auto-update / telemetry /
  * non-essential traffic for any real Claude started inside the test tmux server.
  */
-export function agentTestEnv(claudeConfigDir: string, extraPath?: string): Record<string, string> {
+/** Real Codex shipped inside the ChatGPT app (not on the PATH), if present. */
+export const BUNDLED_CODEX = '/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex';
+
+/**
+ * App env for agent tests. By default the Codex fallback locations (ChatGPT
+ * bundle) are DISABLED so "Codex missing" stays deterministic; the real-Codex
+ * test passes `realCodexHome` (an isolated CODEX_HOME) to enable them.
+ */
+export function agentTestEnv(
+  claudeConfigDir: string,
+  extraPath?: string,
+  options: { realCodexHome?: string } = {},
+): Record<string, string> {
   return {
+    ...(options.realCodexHome ? { CODEX_HOME: options.realCodexHome } : { TERMHUB_AGENT_DISABLE_FALLBACK: '1' }),
     CLAUDE_CONFIG_DIR: claudeConfigDir,
     DISABLE_AUTOUPDATER: '1',
     DISABLE_TELEMETRY: '1',

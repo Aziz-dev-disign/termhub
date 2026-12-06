@@ -459,8 +459,8 @@ L'utilisateur peut créer une session avec Claude Code, Codex ou un shell classi
 
 ### Résultat Phase 5 (2026-12-07)
 
-Statut : **en validation** — voir [`docs/PHASE5_REPORT.md`](docs/PHASE5_REPORT.md).
-Décisions utilisateur : la commande de l'agent est tapée une fois dans le shell de connexion (l'utilisateur revient au shell à la sortie de l'agent) ; Codex n'est pas installé (adaptateur testé avec un exécutable factice, lancement réel non vérifié) ; l'identifiant de conversation Claude est assigné au lancement (`--session-id <uuid>`) puis repris avec `--resume <uuid>`.
+Statut : **terminé** (validé par l'utilisateur) — voir [`docs/PHASE5_REPORT.md`](docs/PHASE5_REPORT.md).
+Décisions utilisateur : la commande de l'agent est tapée une fois dans le shell de connexion (l'utilisateur revient au shell à la sortie de l'agent) ; Codex, d'abord absent, a ensuite été installé via l'application ChatGPT ; il est détecté dans ce bundle après le PATH et son lancement réel est vérifié dans un `CODEX_HOME` isolé ; l'identifiant de conversation Claude est assigné au lancement (`--session-id <uuid>`) puis repris avec `--resume <uuid>`.
 
 ---
 
@@ -699,7 +699,7 @@ Maintenir ce tableau à jour :
 | 2 | Project Manager | Terminé |
 | 3 | Terminal Engine | Terminé |
 | 4 | Session Manager | Terminé |
-| 5 | Agent Manager | En validation |
+| 5 | Agent Manager | Terminé |
 | 6 | Workspace et interface | À faire |
 | 7 | Git Integration | À faire |
 | 8 | Restauration | À faire |

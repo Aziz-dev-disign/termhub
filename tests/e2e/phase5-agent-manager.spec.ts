@@ -24,7 +24,7 @@
  * the TEST socket at start; afterEach kills only that server.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { SessionStatus, TermHubSession } from '../../packages/shared/src/ipc';
@@ -32,6 +32,7 @@ import {
   FAKE_CLAUDE_VERSION,
   FAKE_CODEX_VERSION,
   UUID_RE,
+  BUNDLED_CODEX,
   agentTestEnv,
   agentsApi,
   childrenOf,
@@ -349,6 +350,69 @@ test('detection: real Claude available with its version, real Codex missing (doc
 // ---------------------------------------------------------------------------
 // 2. Real Claude: new session
 // ---------------------------------------------------------------------------
+
+test('real Codex (ChatGPT app bundle): detected via the fallback, new session launches it in an isolated CODEX_HOME; quitting returns to the shell', async () => {
+  test.setTimeout(150_000);
+  test.skip(!existsSync(BUNDLED_CODEX), 'Codex (ChatGPT app bundle) is not installed on this machine');
+  const codexHome = mkdtempSync(path.join(tmpRoot, 'codex-home-'));
+  current = await launchApp(tmux.socket, { userDataDir, env: agentTestEnv(claudeConfigDir, undefined, { realCodexHome: codexHome }) });
+  await waitForReady(current.page);
+  const page = current.page;
+  const project = await newProject('real-codex');
+
+  // Safety first: the session shells see the ISOLATED CODEX_HOME (the user's ~/.codex is never used).
+  const probe = await create({ project: project.id, name: 'env probe' });
+  await waitForShell(tmux, probe.tmuxName);
+  await runInTerminal(page, `[ "$CODEX_HOME" = '${codexHome}' ] && echo P5_CODEX_HOME_$((40+2))`);
+  await expect.poll(() => paneLineCount(probe.tmuxName, 'P5_CODEX_HOME_42')).toBe(1);
+
+  const info = await agentInfo(page, 'codex', true);
+  expect(info.status).toBe('available');
+  expect(info.path).toBe(BUNDLED_CODEX);
+  expect(info.version).toMatch(/^\d+\.\d+/);
+  expect(info.capabilities).toEqual({ assignSessionId: false, resumeById: true, continueLast: true, resumePicker: true });
+
+  const s = await create({ project: project.id, agent: 'codex', launch: 'new' });
+  expect(s.session.agentType).toBe('codex');
+  expect(s.session.externalSessionId).toBeNull();
+  const shellPid = await tmux.panePid(s.tmuxName);
+  // bin/codex is a wrapper that execs CodexCLI.app/Contents/MacOS/codex with the same argv (none for "new").
+  let child: ProcInfo | undefined;
+  await expect
+    .poll(
+      async () => {
+        child = (await childrenOf(shellPid)).find((p) => p.args.includes('CodexCLI.app/Contents/MacOS/codex'));
+        return child?.args.replace(/^.*CodexCLI\.app\/Contents\/MacOS\/codex/, 'codex') ?? '';
+      },
+      { message: 'the real codex should run as a child of the pane shell', timeout: 20_000 },
+    )
+    .toBe('codex');
+  spawnedPids.push(child!.pid);
+  expect(await processCwd(child!.pid)).toBe(s.session.workingDirectory);
+  await expectStatus(page, s.id, 'running');
+  note('real-codex', `argv: ${child!.args}`);
+
+  await page.getByTestId('terminal-container').click();
+  let quitVia = 'ctrl-c';
+  for (let attempt = 0; attempt < 3 && isPidAlive(child!.pid); attempt++) {
+    await page.keyboard.press('Control+c');
+    await sleep(700);
+    await page.keyboard.press('Control+c');
+    await expect.poll(() => isPidAlive(child!.pid), { timeout: 5_000 }).toBe(false).catch(() => undefined);
+  }
+  if (isPidAlive(child!.pid)) {
+    quitVia = 'SIGTERM';
+    process.kill(child!.pid, 'SIGTERM');
+    await expect.poll(() => isPidAlive(child!.pid)).toBe(false);
+  }
+  note('real-codex', `quit via ${quitVia}`);
+  expect(await tmux.panePid(s.tmuxName), 'same login shell').toBe(shellPid);
+  await waitForShell(tmux, s.tmuxName);
+  await runInTerminal(page, 'echo P5_CODEX_BACK_$((6*7))');
+  await expect.poll(() => paneLineCount(s.tmuxName, 'P5_CODEX_BACK_42'), { timeout: 15_000 }).toBe(1);
+  await expectStatus(page, s.id, 'running');
+  note('real-codex', `isolated CODEX_HOME entries: ${readdirSync(codexHome).join(',') || '(none)'}`);
+});
 
 test('real Claude: new session types the absolute path + --session-id <uuid>, recorded id, cwd; quitting returns to the shell', async () => {
   test.setTimeout(150_000);

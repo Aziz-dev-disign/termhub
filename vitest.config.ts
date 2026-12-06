@@ -8,5 +8,8 @@ export default defineConfig({
     fileParallelism: false,
     testTimeout: 20_000,
     hookTimeout: 20_000,
+    // Deterministic agent detection: Codex is searched only on the PATH given
+    // by each test (the real ChatGPT-bundle fallback is exercised explicitly).
+    env: { TERMHUB_AGENT_DISABLE_FALLBACK: '1' },
   },
 });

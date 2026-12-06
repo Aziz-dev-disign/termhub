@@ -1,3 +1,4 @@
+import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -7,6 +8,7 @@ import {
   CODEX_DOCS_URL,
   codexCapabilitiesFromHelp,
   createCodexAdapter,
+  defaultCodexFallbackDirs,
   quoteCommandLine,
   resolveAgentEnvironment,
   type AgentInfo,
@@ -178,16 +180,43 @@ describe('Codex adapter: commands', () => {
   });
 });
 
-describe('Codex adapter: REAL environment', () => {
-  it('detection is consistent with `command -v codex` in the login shell', async () => {
+describe('Codex adapter: fallback locations (ChatGPT app bundle)', () => {
+  it('finds codex in a fallback dir only when it is not on the PATH (PATH wins)', async () => {
+    const onPath = makeTmpDir();
+    const bundle = makeTmpDir();
+    const bundled = fakeCodex(bundle);
+    const env = { pathDirs: [makeTmpDir()], env: { PATH: '/usr/bin:/bin' } };
+    expect((await createCodexAdapter({ fallbackDirs: [bundle] }).detect(env)).path).toBe(bundled);
+    const first = fakeCodex(onPath);
+    const withPath = { pathDirs: [onPath], env: { PATH: `${onPath}:/usr/bin:/bin` } };
+    expect((await createCodexAdapter({ fallbackDirs: [bundle] }).detect(withPath)).path).toBe(first);
+    const none = await createCodexAdapter({ fallbackDirs: [] }).detect(env);
+    expect(none.status).toBe('missing');
+  });
+
+  it('default fallback dirs point at the ChatGPT bundle and can be disabled (test hook)', () => {
+    expect(defaultCodexFallbackDirs('/Users/x', {})).toEqual([
+      '/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin',
+      '/Users/x/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin',
+    ]);
+    expect(defaultCodexFallbackDirs('/Users/x', { TERMHUB_AGENT_DISABLE_FALLBACK: '1' })).toEqual([]);
+  });
+});
+
+describe('Codex adapter: REAL environment (only --help / --version are run)', () => {
+  const bundled = '/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex';
+  it('detection is consistent with the login-shell PATH and the ChatGPT bundle', async () => {
     const environment = await resolveAgentEnvironment({ baseEnv: { ...cleanProcessEnv(), PATH: '/usr/bin:/bin' } });
-    const info = await createCodexAdapter().detect(environment);
-    const real = loginShellCommandV('codex');
+    // Real fallback dirs (the suite disables them by default via the test hook).
+    const adapter = createCodexAdapter({ fallbackDirs: defaultCodexFallbackDirs(os.homedir(), {}) });
+    const info = await adapter.detect(environment);
+    const real = loginShellCommandV('codex') ?? (fs.existsSync(bundled) ? bundled : null);
     if (real) {
       expect(info.path).toBe(real);
-      expect(info.status).not.toBe('missing');
+      expect(info.status).toBe('available');
+      expect(info.version).toMatch(/^\d+\.\d+/);
+      expect(info.capabilities).toEqual({ assignSessionId: false, resumeById: true, continueLast: true, resumePicker: true });
     } else {
-      // Development Mac: Codex is NOT installed (and must not be installed).
       expect(info.status).toBe('missing');
       expect(info.path).toBeNull();
     }
