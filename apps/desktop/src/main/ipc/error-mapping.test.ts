@@ -15,6 +15,7 @@ import {
   WorkingDirectoryInvalidError,
 } from '../services/errors';
 import { SessionProjectNotFoundError, SessionTmuxNameConflictError } from '@termhub/database';
+import { AgentResumeUnsupportedError, AgentUnavailableError } from '@termhub/agents';
 import { toIpcFailure, toUserMessage } from './error-mapping';
 
 describe('toIpcFailure', () => {
@@ -34,6 +35,8 @@ describe('toIpcFailure', () => {
     [new SessionIsLiveError('delete'), 'SESSION_IS_LIVE'],
     [new SessionAlreadyLinkedError(), 'SESSION_ALREADY_LINKED'],
     [new WorkingDirectoryInvalidError('not-found'), 'WORKING_DIRECTORY_INVALID'],
+    [new AgentUnavailableError('Codex is not available.'), 'AGENT_UNAVAILABLE'],
+    [new AgentResumeUnsupportedError('No conversation id is recorded.'), 'AGENT_RESUME_UNSUPPORTED'],
   ])('maps %s to %s keeping its message', (err, code) => {
     expect(toIpcFailure(err)).toEqual({ ok: false, error: { code, message: err.message } });
   });

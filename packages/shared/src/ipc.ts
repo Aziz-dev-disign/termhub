@@ -59,6 +59,9 @@ export const InvokeChannel = {
   SessionsDelete: 'sessions:delete',
   SessionsAdopt: 'sessions:adopt',
   WorkspaceSelectSession: 'workspace:select-session',
+  // Phase 5 — agents
+  AgentsList: 'agents:list',
+  AgentsOpenDocs: 'agents:open-docs',
 } as const;
 
 /** Renderer -> Main, fire-and-forget (ipcRenderer.send / ipcMain.on). */
@@ -236,20 +239,59 @@ export const SessionStartupSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('command'), command: StartupCommandSchema }),
 ]);
 
+export const AgentTypeSchema = z.enum(['claude-code', 'codex', 'shell']);
+
 /**
- * Phase 4 launches the shell only. Phase 5 widens this to the Claude Code and
- * Codex adapters (the UI already shows them, disabled).
+ * Phase 5. External conversation id typed/pasted by the user for "resume by
+ * id": a UUID or an agent session name. Never interpreted by a shell (it is
+ * quoted as one argument), but restricted to a safe charset anyway.
  */
-export const LaunchableAgentTypeSchema = z.literal('shell');
+export const ExternalSessionIdSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(128)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, 'Letters, digits, ".", "_" and "-" only');
+
+/**
+ * Phase 5. How an agent session starts (agentType 'claude-code' | 'codex').
+ * - new: a new conversation (Claude: TermHub assigns `--session-id <uuid>`).
+ * - continue-last: the agent's own "most recent conversation in this directory"
+ *   (Claude `--continue`, Codex `resume --last`).
+ * - resume: a conversation id known to the user (Claude `--resume <id>`,
+ *   Codex `resume <id>`).
+ * - picker: the agent's interactive conversation picker (Claude `--resume`,
+ *   Codex `resume`).
+ * The agent command line is typed once into the login shell (user decision);
+ * when the agent exits the user is back in the shell.
+ */
+export const AgentLaunchSchema = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('new') }),
+  z.object({ mode: z.literal('continue-last') }),
+  z.object({ mode: z.literal('resume'), externalSessionId: ExternalSessionIdSchema }),
+  z.object({ mode: z.literal('picker') }),
+]);
 
 export const CreateTermHubSessionRequestSchema = TerminalSizeSchema.extend({
   projectId: ProjectIdSchema,
   /** Defaults to "Shell N" (first free N within the project). */
   name: SessionNameSchema.optional(),
-  agentType: LaunchableAgentTypeSchema,
+  agentType: AgentTypeSchema,
   /** Absolute existing directory. Defaults to the project folder. Main canonicalizes it. */
   workingDirectory: ProjectPathSchema.optional(),
+  /** Shell sessions: shell only or a startup command. Agent sessions: must be `{mode:'shell'}`. */
   startup: SessionStartupSchema,
+  /** Required for agent sessions, forbidden for shell sessions. */
+  agentLaunch: AgentLaunchSchema.optional(),
+}).superRefine((req, ctx) => {
+  if (req.agentType === 'shell') {
+    if (req.agentLaunch) ctx.addIssue({ code: 'custom', path: ['agentLaunch'], message: 'Not allowed for a shell session' });
+  } else {
+    if (!req.agentLaunch) ctx.addIssue({ code: 'custom', path: ['agentLaunch'], message: 'Required for an agent session' });
+    if (req.startup.mode !== 'shell') {
+      ctx.addIssue({ code: 'custom', path: ['startup'], message: 'Agent sessions have no startup command' });
+    }
+  }
 });
 
 export const RenameSessionRequestSchema = z.object({ id: SessionIdSchema, name: SessionNameSchema });
@@ -265,8 +307,26 @@ export const StopSessionRequestSchema = z.object({ id: SessionIdSchema, confirm:
  */
 export const RestartSessionRequestSchema = TerminalSizeSchema.extend({
   id: SessionIdSchema,
+  /** Shell sessions only (ignored for agent sessions). */
   runStartupCommand: z.boolean(),
+  /**
+   * Phase 5, agent sessions only (ignored for shell sessions; default 'none'):
+   * - resume: resume the recorded conversation (`externalSessionId`), else
+   *   AGENT_RESUME_UNSUPPORTED (use continue-last).
+   * - continue-last / picker / new: as AgentLaunch.
+   * - none: login shell only, the agent is not started.
+   */
+  agentAction: z.enum(['resume', 'continue-last', 'picker', 'new', 'none']).optional(),
 });
+
+// ---------------------------------------------------------------------------
+// Phase 5 — agents
+// ---------------------------------------------------------------------------
+
+/** `agents:list`; `refresh: true` re-runs detection instead of using the cache. */
+export const ListAgentsRequestSchema = z.object({ refresh: z.boolean().optional() }).optional();
+/** Opens the agent's OFFICIAL install documentation (URL fixed in Main, never from the renderer). */
+export const OpenAgentDocsRequestSchema = z.object({ agentType: AgentTypeSchema });
 
 /**
  * Deletes the session METADATA only. Refused with SESSION_IS_LIVE while the
@@ -291,6 +351,9 @@ export type RestartSessionRequest = z.infer<typeof RestartSessionRequestSchema>;
 export type DeleteSessionRequest = z.infer<typeof DeleteSessionRequestSchema>;
 export type AdoptSessionRequest = z.infer<typeof AdoptSessionRequestSchema>;
 export type SelectSessionRequest = z.infer<typeof SelectSessionRequestSchema>;
+export type AgentLaunch = z.infer<typeof AgentLaunchSchema>;
+export type ListAgentsRequest = z.infer<typeof ListAgentsRequestSchema>;
+export type OpenAgentDocsRequest = z.infer<typeof OpenAgentDocsRequestSchema>;
 
 // ---------------------------------------------------------------------------
 // Responses
@@ -397,6 +460,12 @@ export interface TermHubSession {
   tmuxSessionName: string;
   status: SessionStatus;
   startup: SessionStartup;
+  /**
+   * Phase 5: agent conversation id recorded by TermHub (Claude: the uuid
+   * assigned with `--session-id` or given for resume; Codex: only an id given
+   * by the user). null when unknown — never guessed.
+   */
+  externalSessionId: string | null;
   createdAt: number;
   updatedAt: number;
   lastActiveAt: number | null;
@@ -426,6 +495,35 @@ export interface DeleteProjectResult {
   deletedProjectId: string;
   /** Number of session metadata rows removed (tmux untouched). */
   deletedSessionMetadata: number;
+}
+
+/** Phase 5: what an installed agent CLI supports (from its own `--help`). */
+export interface AgentCapabilities {
+  /** Claude `--session-id <uuid>`: TermHub can know the conversation id at start. */
+  assignSessionId: boolean;
+  resumeById: boolean;
+  continueLast: boolean;
+  resumePicker: boolean;
+}
+
+/**
+ * Phase 5: detection result for one agent.
+ * - available: executable found and usable.
+ * - missing: not found in the login-shell PATH.
+ * - unsupported: found, but its version lacks an option TermHub needs (`reason`).
+ * - error: found but `--version` / `--help` failed or timed out (`reason`).
+ */
+export interface AgentInfo {
+  agentType: AgentType;
+  name: string;
+  status: 'available' | 'missing' | 'unsupported' | 'error';
+  /** Absolute path of the executable when found. */
+  path: string | null;
+  version: string | null;
+  reason: string | null;
+  capabilities: AgentCapabilities;
+  /** Official installation docs (opened by Main via agents.openDocs). */
+  docsUrl: string;
 }
 
 export interface WorkspaceSnapshot {
@@ -493,6 +591,11 @@ export interface TermHubApi {
     selectSession(req: SelectSessionRequest): Promise<IpcResult<WorkspaceSnapshot>>;
   };
   /** Phase 4 — session manager. Attach/detach stay on `terminal` (by tmux session name). */
+  /** Phase 5 — agent registry. TermHub never installs or authenticates an agent. */
+  agents: {
+    list(req?: ListAgentsRequest): Promise<IpcResult<AgentInfo[]>>;
+    openDocs(req: OpenAgentDocsRequest): Promise<IpcResult<void>>;
+  };
   sessions: {
     list(): Promise<IpcResult<SessionsListing>>;
     /** Creates the record AND its tmux session (status 'detached'); attach afterwards. */

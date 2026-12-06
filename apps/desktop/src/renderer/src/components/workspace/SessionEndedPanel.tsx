@@ -2,6 +2,8 @@ import type { TermHubSession } from '@termhub/shared';
 import { AlertTriangle, CircleSlash, History, RotateCcw, Trash2 } from 'lucide-react';
 
 import { Button } from '@renderer/components/ui/button';
+import { isAgentSession } from '@renderer/lib/agents';
+import { AGENT_LABEL } from '@renderer/lib/session-status';
 import { EmptyState } from '@renderer/components/ui/empty-state';
 import { useEngineStatus } from '@renderer/stores/system-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
@@ -18,6 +20,7 @@ export function SessionEndedPanel({ session }: { session: TermHubSession }) {
     s.lastExit?.sessionName === session.tmuxSessionName ? s.lastExit : null,
   );
   const engine = useEngineStatus();
+  const agent = isAgentSession(session.agentType) ? AGENT_LABEL[session.agentType] : null;
 
   const content = (() => {
     switch (session.status) {
@@ -72,8 +75,20 @@ export function SessionEndedPanel({ session }: { session: TermHubSession }) {
           <p className="mt-2">
             Restarting opens a new shell in{' '}
             <span className="font-mono text-foreground/85 select-text">{session.workingDirectory}</span>
-            {session.startup.mode === 'command' ? '; you choose whether the startup command runs again.' : '.'}
+            {agent
+              ? `; you choose whether ${agent} starts again.`
+              : session.startup.mode === 'command'
+                ? '; you choose whether the startup command runs again.'
+                : '.'}
           </p>
+          {agent ? (
+            <p data-testid="session-ended-agent-hint" className="mt-1">
+              The {agent} conversation itself may still be resumable from {agent}&apos;s own history: Restart… lets you
+              ask {agent} to resume it
+              {session.externalSessionId ? ' (TermHub recorded its conversation id)' : ''}. Whether it works depends on{' '}
+              {agent}, not on TermHub.
+            </p>
+          ) : null}
         </>
       }
       actions={

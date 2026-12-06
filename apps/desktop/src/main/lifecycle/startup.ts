@@ -1,5 +1,6 @@
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog, shell } from 'electron';
+import { createAgentRegistry, quoteCommandLine } from '@termhub/agents';
 import { openDatabase } from '@termhub/database';
 import { EventChannel, type SessionsChangedEvent } from '@termhub/shared';
 import {
@@ -15,6 +16,7 @@ import { registerAppProtocolHandler, registerAppSchemePrivileges } from '../secu
 import { buildDevCsp, installCspHeaders, PRODUCTION_CSP } from '../security/csp';
 import { denyAllPermissions } from '../security/hardening';
 import { SenderValidator } from '../security/sender';
+import { AgentService } from '../services/agent-service';
 import type { AppContext } from '../services/app-context';
 import { DATABASE_FILE_NAME, DatabaseService } from '../services/database-service';
 import { ProjectService } from '../services/project-service';
@@ -44,7 +46,8 @@ const DATABASE_CLOSE_TIMEOUT_MS = 1000;
  *   --- app ready ---
  *   5. security after `ready`: CSP headers, permission lockdown, app:// handler
  *   6. database: open + migrate (failure => degraded status, app continues)
- *   7. services: terminal, system info, projects, workspace -> AppContext
+ *   7. services: terminal, system info, projects, workspace, agents (registry,
+ *      detection lazy and cached: nothing is started) -> AppContext
  *   8. IPC handlers
  *   9. terminal engine warm-up (async, non-fatal): write <userData>/tmux.conf,
  *      create the engine with it, ensure the tmux server runs
@@ -143,9 +146,20 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     getDatabaseStatus: () => database.status(),
   });
 
+  // One registry for the app: detection is cached until an explicit refresh.
+  // Never installs nor authenticates an agent.
+  const agents = new AgentService({
+    registry: createAgentRegistry(),
+    quoteCommandLine,
+    // Looked up at call time (e2e tests stub it). Main passes fixed https URLs only.
+    openExternal: (url) => shell.openExternal(url),
+    logger: createLogger('agents'),
+  });
+
   const sessions = new SessionService({
     database,
     terminal,
+    agents,
     broadcast: broadcastSessionsChanged,
     logger: createLogger('sessions'),
   });
@@ -161,6 +175,7 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     projects: new ProjectService({ database }),
     workspace: new WorkspaceService({ database }),
     sessions,
+    agents,
   };
 }
 

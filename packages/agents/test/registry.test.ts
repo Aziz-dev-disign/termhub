@@ -1,0 +1,121 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  createAgentRegistry,
+  createClaudeCodeAdapter,
+  createCodexAdapter,
+  type AgentAdapter,
+  type AgentEnvironment,
+  type AgentInfo,
+} from '../src';
+import { CLAUDE_HELP, fakeEnvironment, makeTmpDir, printText, writeScript } from './helpers';
+
+function countingClaude(dir: string): string {
+  const counter = `${dir}/count`;
+  return writeScript(
+    dir,
+    'claude',
+    `echo x >> '${counter}'
+case "$1" in
+  --version) echo '2.1.0 (Claude Code)'
+    ;;
+  --help) ${printText(CLAUDE_HELP)}
+    ;;
+  *) exit 99
+    ;;
+esac`,
+  );
+}
+
+describe('createAgentRegistry', () => {
+  it('lists Claude Code then Codex, cached until refresh', async () => {
+    const dir = makeTmpDir();
+    countingClaude(dir);
+    const resolveEnvironment = vi.fn(async (): Promise<AgentEnvironment> => fakeEnvironment(dir));
+    const registry = createAgentRegistry({ resolveEnvironment });
+
+    const first = await registry.list();
+    expect(first.map((a) => [a.agentType, a.status])).toEqual([
+      ['claude-code', 'available'],
+      ['codex', 'missing'],
+    ]);
+    const probes = (): number => readFileSync(`${dir}/count`, 'utf8').split('\n').filter(Boolean).length;
+    expect(probes()).toBe(2);
+
+    // Cached, and returned objects are copies.
+    first[0]!.capabilities.resumeById = false;
+    const second = await registry.list();
+    expect(second[0]!.capabilities.resumeById).toBe(true);
+    expect(probes()).toBe(2);
+    expect(resolveEnvironment).toHaveBeenCalledTimes(1);
+
+    await registry.list({ refresh: true });
+    expect(probes()).toBe(4);
+    expect(resolveEnvironment).toHaveBeenCalledTimes(2);
+  });
+
+  it('concurrent list() calls share one detection', async () => {
+    const detect = vi.fn(async (): Promise<AgentInfo> => {
+      await new Promise((r) => setTimeout(r, 50));
+      return createCodexAdapter().detect(fakeEnvironment(makeTmpDir()));
+    });
+    const adapter: AgentAdapter = { ...createCodexAdapter(), detect };
+    const registry = createAgentRegistry({ adapters: [adapter], resolveEnvironment: async () => fakeEnvironment() });
+    const [a, b] = await Promise.all([registry.list(), registry.list()]);
+    expect(a).toEqual(b);
+    expect(detect).toHaveBeenCalledTimes(1);
+  });
+
+  it('get() returns the adapters; unknown types throw', () => {
+    const registry = createAgentRegistry({ resolveEnvironment: async () => fakeEnvironment() });
+    expect(registry.get('claude-code').agentType).toBe('claude-code');
+    expect(registry.get('codex').docsUrl).toBe('https://developers.openai.com/codex/cli');
+    expect(() => registry.get('shell' as 'codex')).toThrow(TypeError);
+  });
+
+  it('rejects duplicate adapters', () => {
+    expect(() => createAgentRegistry({ adapters: [createCodexAdapter(), createCodexAdapter()] })).toThrow(TypeError);
+  });
+
+  it('an adapter that throws, or a failing environment, becomes status error (never rejects)', async () => {
+    const broken: AgentAdapter = {
+      ...createClaudeCodeAdapter(),
+      detect: async () => {
+        throw new Error('kaboom');
+      },
+    };
+    const registry = createAgentRegistry({ adapters: [broken], resolveEnvironment: async () => fakeEnvironment() });
+    expect(await registry.list()).toEqual([
+      expect.objectContaining({ agentType: 'claude-code', status: 'error', reason: 'Detection failed: kaboom' }),
+    ]);
+
+    const noEnv = createAgentRegistry({
+      resolveEnvironment: async () => {
+        throw new Error('no shell');
+      },
+    });
+    const infos = await noEnv.list();
+    expect(infos.map((i) => i.status)).toEqual(['error', 'error']);
+    expect(infos[0]!.reason).toMatch(/no shell/);
+  });
+
+  it('environment() and shell() are cached', async () => {
+    const resolveEnvironment = vi.fn(async () => fakeEnvironment());
+    const detectShell = vi.fn(async () => ({ path: '/bin/zsh', kind: 'zsh' as const }));
+    const registry = createAgentRegistry({ resolveEnvironment, detectShell });
+    expect(await registry.environment()).toBe(await registry.environment());
+    expect(await registry.shell()).toEqual({ path: '/bin/zsh', kind: 'zsh' });
+    await registry.shell();
+    expect(resolveEnvironment).toHaveBeenCalledTimes(1);
+    expect(detectShell).toHaveBeenCalledTimes(1);
+  });
+
+  it('REAL default registry: detects with the login-shell environment', async () => {
+    const registry = createAgentRegistry();
+    const infos = await registry.list();
+    expect(infos.map((i) => i.agentType)).toEqual(['claude-code', 'codex']);
+    for (const info of infos) expect(['available', 'missing', 'unsupported', 'error']).toContain(info.status);
+    const shell = await registry.shell();
+    expect(shell.path.startsWith('/')).toBe(true);
+  });
+});

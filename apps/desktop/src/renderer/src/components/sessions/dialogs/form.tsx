@@ -18,6 +18,10 @@ export function describeSessionError(error: AppError): string {
       return 'This project no longer exists.';
     case 'DATABASE_UNAVAILABLE':
       return `The local database is unavailable: ${error.message}`;
+    case 'AGENT_UNAVAILABLE':
+      return `The agent is not available: ${error.message}`;
+    case 'AGENT_RESUME_UNSUPPORTED':
+      return `This launch mode is not supported: ${error.message}`;
     case 'TMUX_NOT_FOUND':
       return `tmux is unavailable: ${error.message}`;
     default:

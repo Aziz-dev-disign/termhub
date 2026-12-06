@@ -24,6 +24,11 @@ export type IpcErrorCode =
   | 'SESSION_ALREADY_LINKED'
   /** Working directory missing / not a directory / not accessible. */
   | 'WORKING_DIRECTORY_INVALID'
+  // Phase 5 — agents
+  /** The requested agent CLI is missing, unsupported (version lacks a required option) or failed detection. */
+  | 'AGENT_UNAVAILABLE'
+  /** The requested resume mode is not supported by this agent, or no conversation id is recorded. */
+  | 'AGENT_RESUME_UNSUPPORTED'
   | 'INTERNAL_ERROR';
 
 export interface IpcError {

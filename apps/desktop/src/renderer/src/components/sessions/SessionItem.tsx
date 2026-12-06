@@ -2,8 +2,9 @@ import { useState } from 'react';
 import type { TermHubSession } from '@termhub/shared';
 import { MoreHorizontal } from 'lucide-react';
 
+import { SessionAgent } from '@renderer/components/agents/AgentIcon';
 import { StatusIndicator } from '@renderer/components/ui/status-indicator';
-import { SESSION_STATUS_META } from '@renderer/lib/session-status';
+import { AGENT_LABEL, SESSION_STATUS_META } from '@renderer/lib/session-status';
 import { cn } from '@renderer/lib/utils';
 
 import { SessionMenu } from './SessionMenu';
@@ -47,11 +48,12 @@ export function SessionItem({ session, active, shortcutIndex, onSelect }: Sessio
       ) : null}
       <button
         type="button"
-        title={`${session.name} — ${meta.label}${shortcut}\n${session.workingDirectory}`}
+        title={`${session.name} — ${AGENT_LABEL[session.agentType]} · ${meta.label}${shortcut}\n${session.workingDirectory}`}
         onClick={() => onSelect(session.id)}
         className="app-no-drag flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-md pr-1 pl-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         <StatusIndicator state={meta.indicator} />
+        <SessionAgent agentType={session.agentType} className="-mr-1" />
         <span
           className={cn(
             'min-w-0 flex-1 truncate text-base',

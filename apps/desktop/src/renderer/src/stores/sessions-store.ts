@@ -10,6 +10,7 @@ import type {
   Unsubscribe,
 } from '@termhub/shared';
 
+import type { RestartAgentAction } from '@renderer/lib/agents';
 import { fromThrown, preloadMissing, toAppError, type AppError } from '@renderer/lib/app-error';
 import { isLiveSession } from '@renderer/lib/session-status';
 import { getTermHubApi } from '@renderer/lib/termhub-api';
@@ -64,8 +65,14 @@ interface SessionsState {
   rename: (id: string, name: string) => Promise<ActionResult<TermHubSession>>;
   /** Destructive (confirmed by the caller): kills the tmux session, keeps the metadata. */
   stop: (id: string) => Promise<ActionResult<TermHubSession>>;
-  /** Explicit relaunch of a non-live session, then attach to its NEW tmux session. */
-  restart: (id: string, runStartupCommand: boolean) => Promise<ActionResult<TermHubSession>>;
+  /**
+   * Explicit relaunch of a non-live session, then attach to its NEW tmux
+   * session. `agentAction` applies to agent sessions only (Main default: none).
+   */
+  restart: (
+    id: string,
+    options: { runStartupCommand: boolean; agentAction?: RestartAgentAction },
+  ) => Promise<ActionResult<TermHubSession>>;
   /** Metadata only (confirmed by the caller); refused by Main while live. */
   remove: (id: string) => Promise<ActionResult<void>>;
   adopt: (req: AdoptSessionRequest) => Promise<ActionResult<TermHubSession>>;
@@ -249,9 +256,11 @@ export const useSessionsStore = create<SessionsState>()((set, get) => {
       return result.ok ? result : { ok: false, error: { ...result.error, context: 'session' } };
     },
 
-    restart: async (id, runStartupCommand) => {
+    restart: async (id, { runStartupCommand, agentAction }) => {
       const { terminalSize } = useTerminalStore.getState();
-      const result = await call((api) => api.sessions.restart({ id, runStartupCommand, ...terminalSize }));
+      const result = await call((api) =>
+        api.sessions.restart({ id, runStartupCommand, ...(agentAction ? { agentAction } : {}), ...terminalSize }),
+      );
       if (result.ok) {
         upsert(result.data);
         useUiStore.getState().navigate('workspace');

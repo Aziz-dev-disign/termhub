@@ -4,6 +4,7 @@ import {
   SessionNotManagedError,
   TmuxNotFoundError,
 } from '@termhub/terminal-engine';
+import { AgentResumeUnsupportedError, AgentUnavailableError } from '@termhub/agents';
 import { ProjectPathConflictError, SessionProjectNotFoundError, SessionTmuxNameConflictError } from '@termhub/database';
 import {
   ClientNotFoundError,
@@ -60,6 +61,10 @@ const MAPPINGS: ReadonlyArray<readonly [ErrorClass, string, IpcErrorCode, string
     'This tmux session already belongs to a TermHub session.',
   ],
   [SessionProjectNotFoundError, 'SessionProjectNotFoundError', 'PROJECT_NOT_FOUND', 'This project no longer exists.'],
+  // Phase 5 — agents. AgentService re-throws adapter errors with fixed,
+  // user-safe messages (agent name + status; no path, no CLI output, no id).
+  [AgentUnavailableError, 'AgentUnavailableError', 'AGENT_UNAVAILABLE'],
+  [AgentResumeUnsupportedError, 'AgentResumeUnsupportedError', 'AGENT_RESUME_UNSUPPORTED'],
 ];
 
 /**

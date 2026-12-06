@@ -776,8 +776,8 @@ test('renderer API surface: projects/workspace expose exactly the contract metho
       workspace: api?.workspace ? Object.keys(api.workspace).sort() : null,
     };
   });
-  // Phase 4 added the `sessions` namespace and workspace.selectSession.
-  expect(probe.keys).toEqual(['projects', 'sessions', 'system', 'terminal', 'workspace']);
+  // Phase 4 added the `sessions` namespace and workspace.selectSession, Phase 5 `agents`.
+  expect(probe.keys).toEqual(['agents', 'projects', 'sessions', 'system', 'terminal', 'workspace']);
   expect(probe.projects).toEqual(['create', 'delete', 'list', 'listSessions', 'pickDirectory', 'relocate', 'update']);
   expect(probe.workspace).toEqual(['get', 'selectProject', 'selectSession']);
   expectErrorCode(await projectsApi.update(page(), { id: 'not-a-uuid', name: 'x' }), 'VALIDATION_ERROR', 'bad id');
