@@ -519,7 +519,7 @@ L'interface permet de travailler quotidiennement sans ouvrir de terminal externe
 
 ### Résultat Phase 6 (2026-12-07)
 
-Statut : **en validation** — voir [`docs/PHASE6_REPORT.md`](docs/PHASE6_REPORT.md).
+Statut : **terminé** (validé par l'utilisateur) — voir [`docs/PHASE6_REPORT.md`](docs/PHASE6_REPORT.md).
 Décisions utilisateur : Cmd+K = recherche globale (vider le terminal : Cmd+Shift+K et menu contextuel) ; split à l'intérieur de l'onglet (1 à 4 panneaux) ; onglets cachés détachés puis rattachés à l'affichage ; une session dans un seul panneau.
 
 ---
@@ -705,7 +705,7 @@ Maintenir ce tableau à jour :
 | 3 | Terminal Engine | Terminé |
 | 4 | Session Manager | Terminé |
 | 5 | Agent Manager | Terminé |
-| 6 | Workspace et interface | En validation |
+| 6 | Workspace et interface | Terminé |
 | 7 | Git Integration | À faire |
 | 8 | Restauration | À faire |
 | 9 | Sécurité et tests | À faire |
