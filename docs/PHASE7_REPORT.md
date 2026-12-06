@@ -1,6 +1,6 @@
 # Phase 7 — Intégration Git (lecture seule)
 
-**Date :** 2026-12-07 · **Statut :** En validation (en attente de l'utilisateur)
+**Date :** 2026-12-07 · **Statut :** Terminé (validé par l'utilisateur)
 
 ## Décisions (Tech Lead, sécurité)
 - **Lecture seule stricte.** TermHub n'exécute jamais commit, push, pull, fetch, checkout, switch, reset ni stash, et n'accède jamais au réseau. L'avance et le retard sur le remote sont calculés à partir des références locales : ils reflètent donc **votre dernier fetch**, et l'interface le dit.

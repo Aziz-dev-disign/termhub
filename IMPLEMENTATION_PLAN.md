@@ -555,7 +555,7 @@ Les informations Git affichées correspondent à l'état réel du dépôt.
 
 ### Résultat Phase 7 (2026-12-07)
 
-Statut : **en validation** — voir [`docs/PHASE7_REPORT.md`](docs/PHASE7_REPORT.md).
+Statut : **terminé** (validé par l'utilisateur) — voir [`docs/PHASE7_REPORT.md`](docs/PHASE7_REPORT.md).
 Lecture seule stricte : jamais de fetch (synchronisation calculée depuis les refs locales), `--no-optional-locks` et `core.fsmonitor=false` sur chaque commande ; le renderer demande un projet ou une session, jamais un chemin.
 
 ---
@@ -711,7 +711,7 @@ Maintenir ce tableau à jour :
 | 4 | Session Manager | Terminé |
 | 5 | Agent Manager | Terminé |
 | 6 | Workspace et interface | Terminé |
-| 7 | Git Integration | En validation |
+| 7 | Git Integration | Terminé |
 | 8 | Restauration | À faire |
 | 9 | Sécurité et tests | À faire |
 | 10 | Packaging macOS | À faire |
