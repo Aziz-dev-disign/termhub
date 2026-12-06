@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { app, BrowserWindow, dialog, shell } from 'electron';
 import { createAgentRegistry, quoteCommandLine } from '@termhub/agents';
 import { openDatabase } from '@termhub/database';
+import { createGitClient, GIT_PATH_ENV } from '@termhub/git';
 import { EventChannel, type SessionsChangedEvent } from '@termhub/shared';
 import {
   buildTmuxConfig,
@@ -20,6 +21,7 @@ import { SenderValidator } from '../security/sender';
 import { AgentService } from '../services/agent-service';
 import type { AppContext } from '../services/app-context';
 import { DATABASE_FILE_NAME, DatabaseService } from '../services/database-service';
+import { GitService } from '../services/git-service';
 import { ProjectService } from '../services/project-service';
 import { SessionService } from '../services/session-service';
 import { SystemInfoService } from '../services/system-info-service';
@@ -48,7 +50,8 @@ const DATABASE_CLOSE_TIMEOUT_MS = 1000;
  *   5. security after `ready`: CSP headers, permission lockdown, app:// handler
  *   6. database: open + migrate (failure => degraded status, app continues)
  *   7. services: terminal, system info, projects, workspace, agents (registry,
- *      detection lazy and cached: nothing is started) -> AppContext
+ *      detection lazy and cached: nothing is started), git (read-only, lazy)
+ *      -> AppContext
  *   8. IPC handlers, native application menu (set once; renderer-owned
  *      shortcuts are never menu accelerators)
  *   9. terminal engine warm-up (async, non-fatal): write <userData>/tmux.conf,
@@ -151,8 +154,9 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
 
   // One registry for the app: detection is cached until an explicit refresh.
   // Never installs nor authenticates an agent.
+  const agentRegistry = createAgentRegistry();
   const agents = new AgentService({
-    registry: createAgentRegistry(),
+    registry: agentRegistry,
     quoteCommandLine,
     // Looked up at call time (e2e tests stub it). Main passes fixed https URLs only.
     openExternal: (url) => shell.openExternal(url),
@@ -179,7 +183,29 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     workspace: new WorkspaceService({ database, logger: createLogger('workspace') }),
     sessions,
     agents,
+    git: new GitService({
+      database,
+      // READ-ONLY. Git is located on the login-shell PATH resolved (and cached)
+      // by the agent registry; TERMHUB_GIT_PATH is a test-only override.
+      client: createGitClient({
+        resolveEnvironment: () => agentRegistry.environment(),
+        explicitPath: readGitPathOverride(),
+      }),
+      logger: createLogger('git'),
+      // Follow `cd` in a live session (tmux pane_current_path; read-only query).
+      liveWorkingDirectory: (name) =>
+        terminal
+          .getSessionInfo(name)
+          .then((info) => info.paneCurrentPath || null)
+          .catch(() => null),
+    }),
   };
+}
+
+/** TERMHUB_GIT_PATH (tests only). Empty = not set; validated by locateGit (absolute executable file). */
+function readGitPathOverride(): string | undefined {
+  const value = process.env[GIT_PATH_ENV];
+  return value === undefined || value === '' ? undefined : value;
 }
 
 /** `sessions:changed` to every window (all are created by us and trusted). */

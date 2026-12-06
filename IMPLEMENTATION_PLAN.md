@@ -532,13 +532,13 @@ Fournir les informations Git essentielles directement dans l'interface.
 
 ### Fonctionnalités
 
-- [ ] Détecter un dépôt Git.
-- [ ] Afficher la branche.
-- [ ] Afficher les fichiers modifiés.
-- [ ] Afficher les fichiers non suivis.
-- [ ] Détecter un état propre.
-- [ ] Afficher les informations de synchronisation disponibles.
-- [ ] Rafraîchir les informations.
+- [x] Détecter un dépôt Git.
+- [x] Afficher la branche.
+- [x] Afficher les fichiers modifiés.
+- [x] Afficher les fichiers non suivis.
+- [x] Détecter un état propre.
+- [x] Afficher les informations de synchronisation disponibles.
+- [x] Rafraîchir les informations.
 
 ### Contraintes
 
@@ -552,6 +552,11 @@ Fournir les informations Git essentielles directement dans l'interface.
 ### Critères d'acceptation
 
 Les informations Git affichées correspondent à l'état réel du dépôt.
+
+### Résultat Phase 7 (2026-12-07)
+
+Statut : **en validation** — voir [`docs/PHASE7_REPORT.md`](docs/PHASE7_REPORT.md).
+Lecture seule stricte : jamais de fetch (synchronisation calculée depuis les refs locales), `--no-optional-locks` et `core.fsmonitor=false` sur chaque commande ; le renderer demande un projet ou une session, jamais un chemin.
 
 ---
 
@@ -706,7 +711,7 @@ Maintenir ce tableau à jour :
 | 4 | Session Manager | Terminé |
 | 5 | Agent Manager | Terminé |
 | 6 | Workspace et interface | Terminé |
-| 7 | Git Integration | À faire |
+| 7 | Git Integration | En validation |
 | 8 | Restauration | À faire |
 | 9 | Sécurité et tests | À faire |
 | 10 | Packaging macOS | À faire |

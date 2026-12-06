@@ -45,3 +45,11 @@ describe('preload Phase 6 API', () => {
     expect(handlers.size).toBe(0);
   });
 });
+
+describe('preload Phase 7 API', () => {
+  it('git.status invokes git:status with the request only', async () => {
+    const req = { projectId: '3b241101-e2bb-4255-8caf-4136c566a962', force: true };
+    await api.git.status(req);
+    expect(invoke).toHaveBeenLastCalledWith('git:status', req);
+  });
+});

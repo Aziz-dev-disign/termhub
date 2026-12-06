@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
 
+import { GitStatusSegment } from '@renderer/components/git/GitStatusSegment';
 import { StatusIndicator, type IndicatorState } from '@renderer/components/ui/status-indicator';
 import { cn } from '@renderer/lib/utils';
 import { useEngineStatus, useDatabaseState, useSystemStore } from '@renderer/stores/system-store';
@@ -7,7 +8,7 @@ import { isLiveSession } from '@renderer/lib/session-status';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useUiStore } from '@renderer/stores/ui-store';
 
-/** Thin bottom bar: local engine, managed session count, database, runtime. */
+/** Thin bottom bar: local engine, managed session count, Git (read-only), database, runtime. */
 export function StatusBar() {
   return (
     <footer
@@ -16,6 +17,7 @@ export function StatusBar() {
     >
       <EngineItem />
       <SessionsCountItem />
+      <GitStatusSegment />
       <DatabaseItem />
       <div className="flex-1" />
       <RuntimeItem />

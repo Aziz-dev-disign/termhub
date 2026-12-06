@@ -40,6 +40,7 @@ const InvokeChannel = {
   AgentsList: 'agents:list',
   AgentsOpenDocs: 'agents:open-docs',
   WorkspaceSaveLayout: 'workspace:save-layout',
+  GitStatus: 'git:status',
 } as const satisfies typeof InvokeChannelMap;
 
 const SendChannel = {
@@ -97,6 +98,9 @@ const api: TermHubApi = {
   agents: {
     list: (req) => ipcRenderer.invoke(InvokeChannel.AgentsList, req),
     openDocs: (req) => ipcRenderer.invoke(InvokeChannel.AgentsOpenDocs, req),
+  },
+  git: {
+    status: (req) => ipcRenderer.invoke(InvokeChannel.GitStatus, req),
   },
   sessions: {
     list: () => ipcRenderer.invoke(InvokeChannel.SessionsList),

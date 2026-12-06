@@ -379,6 +379,49 @@ environment), `services/agent-service.ts`, `services/session-service.ts`,
   production. Tests that launch the real Claude set `CLAUDE_CONFIG_DIR` to a
   temp dir and never send a prompt.
 
+## 14d. Git status (Phase 7, READ-ONLY)
+
+- **Read-only by construction**: `@termhub/git` only ever runs
+  `rev-parse --show-toplevel`, `status --porcelain=v2 --branch -z
+  --untracked-files=normal`, `symbolic-ref --quiet --short
+  refs/remotes/origin/HEAD` and `rev-parse --verify --quiet refs/heads/main|master`.
+  Never commit, push, pull, fetch, checkout, switch, reset, stash or gc; no
+  network access (ahead/behind come from local refs, "as of the last fetch").
+- **No interference with the user's Git**: every call is prefixed with
+  `--no-optional-locks -c core.fsmonitor=false -C <dir>` (no index refresh /
+  `index.lock`; a repository's `core.fsmonitor` hook is never run). The
+  environment drops every inherited `GIT_*` variable (`GIT_DIR`,
+  `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_CONFIG_PARAMETERS`...), `EDITOR` and
+  `VISUAL`, and sets `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`,
+  `LC_ALL=C`, `GIT_PAGER=cat`, `PAGER=cat`, `GIT_EDITOR=:`; PATH/HOME are
+  inherited (login-shell PATH) so the user's own config applies. Integration
+  tests prove `.git` is byte-for-byte unchanged (mtime/size of every file,
+  with a deliberately stale index), no `index.lock`, no `FETCH_HEAD`, and that a
+  configured fsmonitor hook never runs. Residual: other repository-configured
+  programs Git itself may run during `status` (e.g. clean/smudge filter
+  drivers such as git-lfs) are not disabled: they are the user's own trusted
+  configuration, run identically by `git status` in their shell.
+- **argv only, bounded**: `spawn` with an args array (`shell: false`), stdin
+  ignored, own process group killed on timeout (10 s) or stdout overflow
+  (8 MiB); at most `MAX_GIT_FILES` (500) files returned, counts complete.
+- **No path from the renderer**: `git:status` accepts `{projectId} |
+  {sessionId}` (+ `force`) only (strict Zod schema); Main resolves the project
+  path or the session's recorded working directory from SQLite. Dedup per
+  directory + 1.5 s cache unless `force`.
+- **Logs / errors**: never a path, branch, file name or git output. Failures
+  log `{state, durationMs}` only; user-facing reasons are fixed strings
+  (stderr is used only to classify "not a repository" / "dubious ownership").
+- **Locating git**: TERMHUB_GIT_PATH (tests) else the first `git` on the
+  login-shell PATH, else `/usr/bin/git`. Apple's `/usr/bin/git` is a shim that
+  shows the "install Command Line Tools" dialog when no developer tools are
+  present: before ever running it, TermHub runs `/usr/bin/xcode-select -p` (a
+  real binary, no dialog) and checks that `<developer dir>/usr/bin/git` is an
+  executable file; otherwise the state is `unavailable` with an instruction to
+  run `xcode-select --install` (TermHub never installs anything).
+- **Test-only hook `TERMHUB_GIT_PATH`**: absolute path of the git executable
+  (e.g. a slow wrapper). Not absolute / not an executable file → `unavailable`.
+  Not a user setting; must not be set in production.
+
 ## 15. Future hardening (not implemented)
 
 - **(future)** Electron fuses (`runAsNode` off, `EnableNodeCliInspectArguments`

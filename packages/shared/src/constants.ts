@@ -118,3 +118,12 @@ export function paneTargetKey(target: PaneTarget): string | null {
   if (target.kind === 'unlinked') return `tmux:${target.tmuxName}`;
   return null;
 }
+
+// ---------------------------------------------------------------------------
+// Phase 7 — Git (read-only)
+// ---------------------------------------------------------------------------
+
+/** Max changed files returned in a GitStatus (counts stay complete). */
+export const MAX_GIT_FILES = 500;
+/** Renderer refresh period for the visible Git status (also refreshed on focus / selection / explicit Refresh). */
+export const GIT_REFRESH_INTERVAL_MS = 10_000;

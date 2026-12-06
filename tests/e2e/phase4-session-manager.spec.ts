@@ -596,11 +596,17 @@ test('detach / re-attach: session-status running <-> detached; selection persist
   await expectStatus(page, b.id, 'detached');
   await expectTickerAlive(ticker);
 
-  // workspace.selectSession is persisted (restored in Phase 8; never auto-attached now).
+  // workspace.selectSession is persisted. Since Phase 6 the saved layout is restored and its
+  // VISIBLE pane (A) is re-attached on launch (same shell, nothing restarted); B, not shown,
+  // is never auto-attached. (Asserting A "detached" right after relaunch raced that restore.)
   ({ page } = await relaunch());
   expect(unwrap(await workspaceApi.get(page), 'workspace.get').activeSessionId).toBe(a.id);
-  expect(await apiStatus(page, a.id)).toBe('detached');
+  await expectStatus(page, a.id, 'running');
+  await expect.poll(() => tmux.clientCount(a.tmuxName)).toBe(1);
+  expect(await tmux.panePid(a.tmuxName)).toBe(shellPid);
   expect(await apiStatus(page, b.id)).toBe('detached');
+  expect(await tmux.clientCount(b.tmuxName)).toBe(0);
+  await expectTickerAlive(ticker);
 });
 
 // ---------------------------------------------------------------------------

@@ -49,6 +49,7 @@ Détails des tests et de leur isolation : [`tests/README.md`](tests/README.md).
 |---|---|
 | `TERMHUB_AGENT_DISABLE_FALLBACK` | Tests uniquement : `1` désactive la recherche de Codex dans l'application ChatGPT (`/Applications/ChatGPT.app/.../codex-cli/bin`). |
 | `TERMHUB_AGENT_EXTRA_PATH` | Tests uniquement : dossiers (absolus, séparés par `:`) ajoutés en tête du PATH de détection des agents, pour injecter un agent factice. |
+| `TERMHUB_GIT_PATH` | Tests uniquement : chemin absolu de l'exécutable `git` à utiliser pour le statut Git (lecture seule), p. ex. un wrapper lent. Un chemin relatif ou non exécutable donne l'état « Git indisponible ». |
 | `TERMHUB_TMUX_SOCKET` | Remplace le socket tmux dédié (`termhub` par défaut). Format `[A-Za-z0-9_-]{1,64}`. Utilisé par les tests pour ne jamais toucher les vraies sessions. |
 
 L'option Electron `--user-data-dir=<dossier>` permet d'isoler les données de l'application (base SQLite, verrou d'instance unique).

@@ -18,6 +18,8 @@ import {
 
 // Phase 6: zod-free layout types/helpers live in ./constants (renderer-safe); re-exported here.
 export {
+  GIT_REFRESH_INTERVAL_MS,
+  MAX_GIT_FILES,
   MAX_PANES_PER_TAB,
   MAX_WORKSPACE_TABS,
   MENU_COMMANDS,
@@ -95,6 +97,8 @@ export const InvokeChannel = {
    * clipboard permission is granted to the page.
    */
   EditPaste: 'edit:paste',
+  // Phase 7 — Git (read-only)
+  GitStatus: 'git:status',
 } as const;
 
 /** Renderer -> Main, fire-and-forget (ipcRenderer.send / ipcMain.on). */
@@ -475,6 +479,104 @@ export type SaveWorkspaceLayoutRequest = z.infer<typeof SaveWorkspaceLayoutReque
 export interface MenuCommandEvent {
   command: MenuCommand;
 }
+
+// ---------------------------------------------------------------------------
+// Phase 7 — Git status (READ-ONLY)
+// ---------------------------------------------------------------------------
+
+/**
+ * Which directory to inspect. The renderer never sends a path: Main resolves
+ * the directory from a known project (its path) or a known TermHub session
+ * (its working directory). Exactly one of the two.
+ */
+export const GitStatusRequestSchema = z
+  .object({
+    projectId: ProjectIdSchema.optional(),
+    sessionId: SessionIdSchema.optional(),
+    /** Bypass Main's short-lived cache (explicit "Refresh"). */
+    force: z.boolean().optional(),
+  })
+  .strict()
+  .refine((r) => (r.projectId === undefined) !== (r.sessionId === undefined), {
+    message: 'Exactly one of projectId or sessionId is required',
+  });
+export type GitStatusRequest = z.infer<typeof GitStatusRequestSchema>;
+
+/**
+ * One changed path (porcelain v2). Paths are relative to the repository root,
+ * as reported by Git (never interpreted as shell input).
+ * - kind: the most significant change (unmerged > renamed/copied > added >
+ *   deleted > type-changed > modified); untracked files have kind 'untracked'.
+ * - staged / unstaged: index vs HEAD, worktree vs index.
+ */
+export interface GitFileChange {
+  path: string;
+  /** Source path of a rename/copy, else null. */
+  originalPath: string | null;
+  kind: 'modified' | 'added' | 'deleted' | 'renamed' | 'copied' | 'type-changed' | 'unmerged' | 'untracked';
+  staged: boolean;
+  unstaged: boolean;
+}
+
+export interface GitCounts {
+  /** Tracked files with any change (staged and/or unstaged, incl. conflicts). */
+  changed: number;
+  staged: number;
+  unstaged: number;
+  untracked: number;
+  conflicted: number;
+}
+
+/**
+ * Sync with the upstream, from LOCAL refs only: TermHub never fetches, so the
+ * numbers are as of the user's last fetch/pull.
+ * - none:     the branch has no upstream configured (or HEAD is detached).
+ * - gone:     the upstream is configured but its ref no longer exists locally.
+ * - tracking: ahead/behind are known.
+ */
+export type GitSync =
+  | { state: 'none' }
+  | { state: 'gone'; upstream: string }
+  | { state: 'tracking'; upstream: string; ahead: number; behind: number };
+
+export interface GitRepositoryStatus {
+  state: 'repository';
+  /** Directory that was inspected (project path or session working directory). */
+  directory: string;
+  /** Repository top-level (`git rev-parse --show-toplevel`). */
+  root: string;
+  /** Current branch, null when HEAD is detached. */
+  branch: string | null;
+  /** Abbreviated HEAD commit (null before the first commit). */
+  headOid: string | null;
+  detached: boolean;
+  /** No commit yet. */
+  initial: boolean;
+  /** Main branch if detectable (origin/HEAD target, else a local main/master), else null. */
+  mainBranch: string | null;
+  sync: GitSync;
+  /** No tracked change and no untracked file. */
+  clean: boolean;
+  counts: GitCounts;
+  /** At most MAX_GIT_FILES entries (counts are always complete). */
+  files: GitFileChange[];
+  filesTruncated: boolean;
+  /** Epoch ms when Git was run. */
+  checkedAt: number;
+}
+
+/**
+ * - unavailable:    git is not installed / not runnable (reason is human readable).
+ * - not-repository: the directory is not inside a Git work tree.
+ * - missing:        the directory no longer exists.
+ * - error:          git failed or timed out (reason without file contents).
+ */
+export type GitStatus =
+  | GitRepositoryStatus
+  | { state: 'not-repository'; directory: string; checkedAt: number }
+  | { state: 'missing'; directory: string; checkedAt: number }
+  | { state: 'unavailable'; reason: string; checkedAt: number }
+  | { state: 'error'; directory: string; reason: string; checkedAt: number };
 export type AgentLaunch = z.infer<typeof AgentLaunchSchema>;
 export type ListAgentsRequest = z.infer<typeof ListAgentsRequestSchema>;
 export type OpenAgentDocsRequest = z.infer<typeof OpenAgentDocsRequestSchema>;
@@ -723,6 +825,10 @@ export interface TermHubApi {
     selectSession(req: SelectSessionRequest): Promise<IpcResult<WorkspaceSnapshot>>;
     /** Phase 6: persists the tabs/split layout (the renderer debounces calls). */
     saveLayout(req: SaveWorkspaceLayoutRequest): Promise<IpcResult<void>>;
+  };
+  /** Phase 7: READ-ONLY Git status (TermHub never commits, pushes, pulls, fetches or switches branches). */
+  git: {
+    status(req: GitStatusRequest): Promise<IpcResult<GitStatus>>;
   };
   /** Phase 6: native editing commands run by Main on the calling window. */
   edit: {
