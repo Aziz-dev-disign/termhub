@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog } from 'electron';
 import { openDatabase } from '@termhub/database';
+import { EventChannel, type SessionsChangedEvent } from '@termhub/shared';
 import {
   buildTmuxConfig,
   createTerminalEngine,
@@ -17,6 +18,7 @@ import { SenderValidator } from '../security/sender';
 import type { AppContext } from '../services/app-context';
 import { DATABASE_FILE_NAME, DatabaseService } from '../services/database-service';
 import { ProjectService } from '../services/project-service';
+import { SessionService } from '../services/session-service';
 import { SystemInfoService } from '../services/system-info-service';
 import { TerminalService } from '../services/terminal-service';
 import { TMUX_CONFIG_FILE_NAME, writeTmuxConfigFile } from '../services/tmux-config-file';
@@ -47,6 +49,8 @@ const DATABASE_CLOSE_TIMEOUT_MS = 1000;
  *   9. terminal engine warm-up (async, non-fatal): write <userData>/tmux.conf,
  *      create the engine with it, ensure the tmux server runs
  *  10. main window
+ *  11. session reconciliation (async, after step 9, non-blocking, never
+ *      fatal): records vs tmux. Never kills nor relaunches anything.
  *
  * Shutdown (see ShutdownCoordinator): detach PTY clients (timeout) -> close
  * the database -> quit. tmux sessions are never killed.
@@ -79,7 +83,7 @@ export function startApp(): void {
       installRuntimeSecurity(config);
       context = createAppContext(config, coordinator);
       registerIpcHandlers(context);
-      void context.terminal.initialize();
+      void reconcileAtStartup(context);
       log.info('starting', {
         version: app.getVersion(),
         socketName: config.socketName,
@@ -139,6 +143,13 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     getDatabaseStatus: () => database.status(),
   });
 
+  const sessions = new SessionService({
+    database,
+    terminal,
+    broadcast: broadcastSessionsChanged,
+    logger: createLogger('sessions'),
+  });
+
   return {
     config,
     createLogger,
@@ -149,7 +160,33 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     // Both return DATABASE_UNAVAILABLE while the store is not open.
     projects: new ProjectService({ database }),
     workspace: new WorkspaceService({ database }),
+    sessions,
   };
+}
+
+/** `sessions:changed` to every window (all are created by us and trusted). */
+function broadcastSessionsChanged(event: SessionsChangedEvent): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    const contents = window.webContents;
+    if (contents.isDestroyed()) continue;
+    contents.send(EventChannel.SessionsChanged, event);
+  }
+}
+
+/**
+ * Warms up the engine, then reconciles session records against tmux. Runs
+ * after the window is requested (never blocks it); failures are logged
+ * without secrets and never fatal. Never kills nor relaunches anything:
+ * sessions lost with their tmux server become `recovery_required`.
+ */
+async function reconcileAtStartup(ctx: AppContext): Promise<void> {
+  await ctx.terminal.initialize();
+  try {
+    const { reconciled, changedSessionIds } = await ctx.sessions.reconcile();
+    log.info('startup reconciliation done', { reconciled, changed: changedSessionIds.length });
+  } catch (err) {
+    log.error('startup reconciliation failed', { error: describeError(err) });
+  }
 }
 
 function openMainWindowOnDemand(ctx: AppContext): void {

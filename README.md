@@ -6,7 +6,7 @@ Elle organise des **projets** (dossiers réels) et des **sessions de terminal pe
 
 TermHub n'est ni un chatbot ni un IDE : son rôle est de piloter des environnements de travail en terminal.
 
-> **État d'avancement :** Phases 0 à 2 terminées, Phase 3 (moteur de terminal) en validation. L'application crée des sessions tmux persistantes et s'y attache dans un terminal xterm.js via un client tmux en mode contrôle : la sortie est transmise sans perte (y compris lors de sorties très rapides), le scrollback est natif et l'état de l'écran (historique, applications plein écran comme vim, modes du terminal) est reconstruit au rattachement. Les sessions survivent au détachement et à la fermeture complète de l'application. Recherche dans le terminal, arrêt explicite et confirmé d'une session, informations de session (processus, dossier, PID). Elle permet aussi d'organiser ses projets (dossiers réels) : création via le sélecteur macOS, nom, couleur, icône, favoris, recherche, détection des dossiers indisponibles et suppression sans jamais toucher au dossier sur disque. Les sessions liées aux projets et les agents arrivent dans les phases suivantes — voir [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md).
+> **État d'avancement :** Phases 0 à 3 terminées, Phase 4 (gestionnaire de sessions) en validation. Chaque session appartient à un projet : nom, dossier de travail, shell ou commande de démarrage (tapée une fois dans votre shell), renommage, arrêt confirmé, relance explicite, suppression des métadonnées, statuts réels (actif, détaché, processus terminé, à récupérer après un redémarrage) et sessions tmux non liées adoptables. L'application crée des sessions tmux persistantes et s'y attache dans un terminal xterm.js via un client tmux en mode contrôle : la sortie est transmise sans perte (y compris lors de sorties très rapides), le scrollback est natif et l'état de l'écran (historique, applications plein écran comme vim, modes du terminal) est reconstruit au rattachement. Les sessions survivent au détachement et à la fermeture complète de l'application. Recherche dans le terminal, arrêt explicite et confirmé d'une session, informations de session (processus, dossier, PID). Elle permet aussi d'organiser ses projets (dossiers réels) : création via le sélecteur macOS, nom, couleur, icône, favoris, recherche, détection des dossiers indisponibles et suppression sans jamais toucher au dossier sur disque. Les agents Claude Code et Codex arrivent en Phase 5 — voir [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md).
 
 ## Prérequis
 
@@ -26,9 +26,8 @@ tmux est recherché dans `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, puis
 npm install
 ```
 
-- npm 11 bloque les scripts d'installation par défaut : `node-pty` et `better-sqlite3` sont explicitement autorisés via `allowScripts` dans `package.json` (better-sqlite3 est compilé localement, d'où le besoin des Xcode Command Line Tools).
-- Le `postinstall` (`scripts/fix-node-pty-permissions.mjs`) rétablit le bit exécutable de `spawn-helper` de node-pty, que npm supprime parfois (sinon : erreur `posix_spawnp failed`).
-- node-pty et better-sqlite3 utilisent N-API : un même binaire fonctionne sous Node (tests) et sous Electron, aucun rebuild spécifique n'est nécessaire. En cas de besoin : `npm run rebuild:native`.
+- npm 11 bloque les scripts d'installation par défaut : `better-sqlite3` est explicitement autorisé via `allowScripts` dans `package.json` (better-sqlite3 est compilé localement, d'où le besoin des Xcode Command Line Tools).
+- better-sqlite3 utilise N-API : un même binaire fonctionne sous Node (tests) et sous Electron, aucun rebuild spécifique n'est nécessaire. En cas de besoin : `npm run rebuild:native`.
 - Le binaire Electron est téléchargé automatiquement au premier lancement.
 
 ## Commandes
@@ -39,7 +38,7 @@ npm install
 | `npm run build` | Typecheck puis build de production (`apps/desktop/out/`) |
 | `npm start` | Prévisualise le build de production |
 | `npm run typecheck` | Vérification TypeScript stricte de tous les workspaces |
-| `npm test` | Tests Vitest (dont les tests d'intégration réels tmux / node-pty) |
+| `npm test` | Tests Vitest (dont les tests d'intégration réels avec tmux) |
 | `npm run test:e2e` | Build puis tests end-to-end Playwright sur l'application Electron |
 
 Détails des tests et de leur isolation : [`tests/README.md`](tests/README.md).
@@ -56,6 +55,8 @@ L'option Electron `--user-data-dir=<dossier>` permet d'isoler les données de l'
 
 | Raccourci | Action |
 |---|---|
+| Cmd + N | Nouvelle session |
+| Cmd + 1 à 9 | Aller à la session n de la liste |
 | Cmd + Shift + N | Nouveau projet |
 | Cmd + , | Paramètres |
 | Échap | Fermer les paramètres / effacer la recherche / fermer la recherche du terminal |
@@ -85,18 +86,18 @@ termhub/
 │   ├── shared/                   Contrats IPC partagés (canaux, schémas Zod, types ;
 │   │                             constantes sans Zod dans @termhub/shared/constants)
 │   ├── database/                 SQLite + Drizzle : schéma, migrations, repositories
-│   └── terminal-engine/          Moteur tmux + node-pty (sans dépendance Electron)
+│   └── terminal-engine/          Moteur tmux en mode contrôle (sans dépendance Electron)
 ├── tests/                        Tests end-to-end Playwright
 ├── scripts/                      Scripts d'outillage
 └── docs/                         Rapports de phase et documentation technique
 ```
 
-Stack : Electron 45 · React 19 · TypeScript 5.9 (strict) · electron-vite 6 / Vite 8 · Tailwind CSS 4 · shadcn/ui · Zustand 5 · Zod 4 · xterm.js 6 · node-pty 1.1 · tmux · SQLite (better-sqlite3 13) · Drizzle ORM 0.45 · Vitest 5 · Playwright 1.65.
+Stack : Electron 45 · React 19 · TypeScript 5.9 (strict) · electron-vite 6 / Vite 8 · Tailwind CSS 4 · shadcn/ui · Zustand 5 · Zod 4 · xterm.js 6 · tmux · SQLite (better-sqlite3 13) · Drizzle ORM 0.45 · Vitest 5 · Playwright 1.65.
 
 ### Fonctionnement du terminal
 
 - Chaque session TermHub correspond à une session tmux nommée `termhub_<id>` sur un **socket dédié** (`tmux -L termhub`). Vos sessions tmux personnelles ne sont jamais visibles ni modifiées.
-- Chaque terminal affiché est un client node-pty exécutant `tmux attach-session`. Détacher, fermer la fenêtre ou quitter l'application détache le client sans jamais tuer la session tmux.
+- Chaque terminal affiché est un client tmux en mode contrôle (`tmux -C attach-session`, piloté par pipes, sans pty). Détacher, fermer la fenêtre ou quitter l'application détache le client sans jamais tuer la session tmux.
 - Les commandes système sont exécutées avec des tableaux d'arguments, jamais via une chaîne shell.
 
 Pour inspecter les sessions gérées par TermHub depuis un terminal :

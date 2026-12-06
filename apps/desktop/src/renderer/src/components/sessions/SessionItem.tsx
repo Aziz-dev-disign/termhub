@@ -1,69 +1,87 @@
-import type { TmuxSessionInfo } from '@termhub/shared';
-import { TMUX_SESSION_PREFIX } from '@termhub/shared/constants';
+import { useState } from 'react';
+import type { TermHubSession } from '@termhub/shared';
+import { MoreHorizontal } from 'lucide-react';
 
 import { StatusIndicator } from '@renderer/components/ui/status-indicator';
+import { SESSION_STATUS_META } from '@renderer/lib/session-status';
 import { cn } from '@renderer/lib/utils';
 
-/** Short, readable id: the managed prefix is implied in the list. */
-export function shortSessionId(name: string): string {
-  const id = name.startsWith(TMUX_SESSION_PREFIX) ? name.slice(TMUX_SESSION_PREFIX.length) : name;
-  return id.length > 8 ? id.slice(0, 8) : id;
-}
-
-function formatCreatedAt(epochMs: number): string {
-  const date = new Date(epochMs);
-  const sameDay = date.toDateString() === new Date().toDateString();
-  return sameDay
-    ? date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-    : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}
+import { SessionMenu } from './SessionMenu';
+import { SessionStatusBadge } from './SessionStatusBadge';
 
 interface SessionItemProps {
-  session: TmuxSessionInfo;
-  /** This window's visual client is attached to the session. */
+  session: TermHubSession;
+  /** The session is the one shown in the Workspace. */
   active: boolean;
-  disabled?: boolean;
-  onSelect: (name: string) => void;
+  /** 1-based position for the ⌘1…⌘9 shortcut hint, if any. */
+  shortcutIndex: number | null;
+  onSelect: (sessionId: string) => void;
 }
 
-/** One managed tmux session in the sidebar. */
-export function SessionItem({ session, active, disabled, onSelect }: SessionItemProps) {
-  const attached = session.attachedClients > 0;
+/** One TermHub session in the sidebar: select on click, actions in the "⋯" / context menu. */
+export function SessionItem({ session, active, shortcutIndex, onSelect }: SessionItemProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const meta = SESSION_STATUS_META[session.status];
+  const shortcut = shortcutIndex !== null ? ` (⌘${shortcutIndex})` : '';
+
   return (
-    <button
-      type="button"
+    <div
       data-testid="session-item"
-      data-session-name={session.name}
+      data-session-id={session.id}
+      data-tmux-name={session.tmuxSessionName}
+      data-status={session.status}
       data-active={active ? 'true' : 'false'}
       aria-current={active ? 'true' : undefined}
-      title={session.name}
-      disabled={disabled}
-      onClick={() => onSelect(session.name)}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        setMenuOpen(true);
+      }}
       className={cn(
-        'app-no-drag group relative flex h-8 w-full items-center gap-2.5 rounded-md pr-2 pl-2.5 text-left outline-none transition-colors',
-        'focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default',
+        'group relative flex h-8 items-center rounded-md transition-colors',
         active ? 'bg-primary/12' : 'hover:bg-surface-3',
+        menuOpen && !active && 'bg-surface-3',
       )}
     >
       {active ? (
         <span aria-hidden className="absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-full bg-primary" />
       ) : null}
-      <StatusIndicator
-        state={attached ? 'running' : 'detached'}
-        label={attached ? 'Client attached' : 'No client attached'}
-      />
-      <span
-        className={cn(
-          'min-w-0 flex-1 truncate font-mono text-sm',
-          active ? 'text-foreground' : 'text-foreground/85',
-        )}
+      <button
+        type="button"
+        title={`${session.name} — ${meta.label}${shortcut}\n${session.workingDirectory}`}
+        onClick={() => onSelect(session.id)}
+        className="app-no-drag flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-md pr-1 pl-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
-        {shortSessionId(session.name)}
-      </span>
-      <span className="shrink-0 font-mono text-2xs text-subtle-foreground tabular-nums group-hover:text-muted-foreground">
-        {session.windows > 1 ? `${session.windows}w · ` : ''}
-        {formatCreatedAt(session.createdAt)}
-      </span>
-    </button>
+        <StatusIndicator state={meta.indicator} />
+        <span
+          className={cn(
+            'min-w-0 flex-1 truncate text-base',
+            active ? 'text-foreground' : 'text-foreground/85',
+            !(session.status === 'running' || session.status === 'detached') && 'text-muted-foreground',
+          )}
+        >
+          {session.name}
+        </span>
+        <SessionStatusBadge
+          status={session.status}
+          compact
+          className={cn('transition-[margin] group-hover:mr-6', menuOpen && 'mr-6')}
+        />
+      </button>
+      <SessionMenu session={session} open={menuOpen} onOpenChange={setMenuOpen}>
+        <button
+          type="button"
+          aria-label={`Actions for ${session.name}`}
+          title="Actions"
+          data-testid="session-menu-trigger"
+          className={cn(
+            'app-no-drag absolute right-1 inline-flex size-6 items-center justify-center rounded-sm text-muted-foreground outline-none transition-opacity',
+            'hover:bg-surface-4 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5',
+            menuOpen ? 'bg-surface-4 text-foreground opacity-100' : 'opacity-0 group-hover:opacity-100',
+          )}
+        >
+          <MoreHorizontal />
+        </button>
+      </SessionMenu>
+    </div>
   );
 }

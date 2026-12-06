@@ -123,10 +123,10 @@ describe('handleInvoke', () => {
 
   it('maps unknown errors to INTERNAL_ERROR without message or stack, and logs them', async () => {
     const { ipc, invoke, logger } = setup();
-    ipc.handleInvoke(InvokeChannel.TerminalListSessions, null, () => {
+    ipc.handleInvoke(InvokeChannel.SessionsList, null, () => {
       throw new Error('secret internal detail');
     });
-    const result = await invoke(InvokeChannel.TerminalListSessions, trusted);
+    const result = await invoke(InvokeChannel.SessionsList, trusted);
     expect(result).toEqual({ ok: false, error: { code: 'INTERNAL_ERROR', message: 'Internal error' } });
     expect(JSON.stringify(result)).not.toContain('secret');
     expect(JSON.stringify(result)).not.toContain('at ');

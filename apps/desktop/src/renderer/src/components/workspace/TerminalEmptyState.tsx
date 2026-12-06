@@ -1,39 +1,70 @@
-import { AlertTriangle, CircleSlash, Loader2, Plus, RotateCcw, SquareTerminal, Unplug } from 'lucide-react';
+import { AlertTriangle, CircleSlash, Loader2, Plug, Plus, RotateCcw, SquareTerminal, Unplug } from 'lucide-react';
 
 import { Button } from '@renderer/components/ui/button';
 import { EmptyState } from '@renderer/components/ui/empty-state';
+import type { ShownSession } from '@renderer/hooks/use-shown-session';
+import { isLiveSession } from '@renderer/lib/session-status';
+import { useProjectsStore } from '@renderer/stores/projects-store';
+import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useEngineStatus } from '@renderer/stores/system-store';
 import { useTerminalStore } from '@renderer/stores/terminal-store';
 
-/** What the Workspace shows when no visual client is attached. */
-export function TerminalEmptyState() {
+/** What the Workspace shows when no visual client is attached (and the shown session is not an ended one). */
+export function TerminalEmptyState({ shown }: { shown: ShownSession }) {
   const status = useTerminalStore((s) => s.status);
-  const sessionName = useTerminalStore((s) => s.lastSessionName);
   const exit = useTerminalStore((s) => s.lastExit);
   const busy = useTerminalStore((s) => s.busy);
-  const hasSessions = useTerminalStore((s) => s.sessions.length > 0);
-  const createSessionAndAttach = useTerminalStore((s) => s.createSessionAndAttach);
-  const reattach = useTerminalStore((s) => s.reattach);
+  const attach = useTerminalStore((s) => s.attach);
   const targetSessionName = useTerminalStore((s) => s.targetSessionName);
+  const hasSessions = useSessionsStore((s) => s.sessions.length + s.unlinked.length > 0);
+  const databaseAvailable = useSessionsStore((s) => s.databaseAvailable);
+  const openDialog = useSessionsStore((s) => s.openDialog);
+  const hasProjects = useProjectsStore((s) => s.projects.length > 0);
+  const selectedProjectId = useProjectsStore((s) => s.selectedProjectId);
   const engine = useEngineStatus();
 
+  const label = shown.record?.name ?? shown.tmuxName ?? 'session';
+  const sessionLabel = shown.record ? (
+    <span className="text-foreground/85">{shown.record.name}</span>
+  ) : (
+    <span className="font-mono text-foreground/85">{shown.tmuxName}</span>
+  );
+  /** tmux name to attach to, when the shown session still exists. */
+  const attachable =
+    shown.record !== null
+      ? isLiveSession(shown.record)
+        ? shown.record.tmuxSessionName
+        : null
+      : (shown.unlinked?.name ?? null);
+
+  const canCreate = engine.state === 'ok' && databaseAvailable && hasProjects;
   const newSession = (
     <Button
+      variant={attachable ? 'outline' : 'default'}
       data-testid="empty-new-session-btn"
-      disabled={busy || engine.state !== 'ok'}
-      onClick={() => void createSessionAndAttach()}
+      disabled={!canCreate}
+      title={
+        !hasProjects ? 'Add a project first (⌘⇧N).' : !databaseAvailable ? 'The database is unavailable.' : 'New session (⌘N)'
+      }
+      onClick={() => openDialog({ kind: 'new', projectId: selectedProjectId })}
     >
       <Plus />
       New session
     </Button>
   );
+  const attachButton = attachable ? (
+    <Button data-testid="empty-attach-btn" disabled={busy} onClick={() => void attach(attachable)}>
+      <Plug />
+      Attach
+    </Button>
+  ) : null;
 
   if (status === 'attaching') {
     return (
       <EmptyState
         icon={<Loader2 className="animate-spin text-primary" />}
         title="Attaching…"
-        description={<span className="font-mono">{targetSessionName ?? sessionName ?? 'session'}</span>}
+        description={<span className={shown.record ? undefined : 'font-mono'}>{shown.record?.name ?? targetSessionName ?? label}</span>}
       />
     );
   }
@@ -62,7 +93,7 @@ export function TerminalEmptyState() {
     </>
   ) : null;
 
-  if (status === 'exited') {
+  if (status === 'exited' && attachable) {
     return (
       <EmptyState
         data-testid="terminal-exited"
@@ -73,7 +104,7 @@ export function TerminalEmptyState() {
         description={
           <>
             <p>
-              <span className="font-mono text-foreground/85">{sessionName}</span>
+              {sessionLabel}
               {exitDetail}
             </p>
             <p className="mt-1">The view lost its connection; the tmux session and its processes kept running.</p>
@@ -81,21 +112,20 @@ export function TerminalEmptyState() {
         }
         actions={
           <>
-            <Button data-testid="terminal-exited-reattach-btn" disabled={busy} onClick={() => void reattach()}>
+            <Button data-testid="terminal-exited-reattach-btn" disabled={busy} onClick={() => void attach(attachable)}>
               <RotateCcw />
               Re-attach
             </Button>
-            <Button variant="outline" disabled={busy || engine.state !== 'ok'} onClick={() => void createSessionAndAttach()}>
-              <Plus />
-              New session
-            </Button>
+            {newSession}
           </>
         }
       />
     );
   }
 
-  if (status === 'ended') {
+  if (status === 'ended' && !attachable) {
+    // The tmux session is gone; for a TermHub session the "ended" panel takes
+    // over as soon as the listing reflects it.
     return (
       <EmptyState
         data-testid="terminal-ended"
@@ -105,12 +135,10 @@ export function TerminalEmptyState() {
         description={
           <>
             <p>
-              <span className="font-mono text-foreground/85">{sessionName}</span>
+              {sessionLabel}
               {exitDetail}
             </p>
-            <p className="mt-1">
-              The tmux session no longer exists, so it cannot be re-attached. Its processes are gone.
-            </p>
+            <p className="mt-1">The tmux session no longer exists. Its processes are gone.</p>
           </>
         }
         actions={newSession}
@@ -118,18 +146,23 @@ export function TerminalEmptyState() {
     );
   }
 
-  if (status === 'detached') {
+  if (attachable) {
     return (
       <EmptyState
+        data-testid="terminal-detached"
         icon={<Unplug />}
-        title="Detached"
+        title="Not attached"
         description={
           <>
-            <span className="font-mono text-foreground/85">{sessionName}</span> is still running in
-            tmux. Re-attach, pick another session, or start a new one.
+            {sessionLabel} is still running in tmux. Attach to see it, or pick another session.
           </>
         }
-        actions={newSession}
+        actions={
+          <>
+            {attachButton}
+            {newSession}
+          </>
+        }
       />
     );
   }
@@ -140,8 +173,10 @@ export function TerminalEmptyState() {
       title="No terminal attached"
       description={
         hasSessions
-          ? 'Pick a tmux session in the sidebar or start a new one.'
-          : 'Start a persistent tmux session. It keeps running when you detach or quit TermHub.'
+          ? 'Pick a session in the sidebar or start a new one.'
+          : hasProjects
+            ? 'Start a persistent session. It keeps running when you detach or quit TermHub.'
+            : 'Add a project folder first (⌘⇧N), then start a session in it.'
       }
       actions={newSession}
     />

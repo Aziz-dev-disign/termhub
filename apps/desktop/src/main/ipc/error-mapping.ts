@@ -4,7 +4,7 @@ import {
   SessionNotManagedError,
   TmuxNotFoundError,
 } from '@termhub/terminal-engine';
-import { ProjectPathConflictError } from '@termhub/database';
+import { ProjectPathConflictError, SessionProjectNotFoundError, SessionTmuxNameConflictError } from '@termhub/database';
 import {
   ClientNotFoundError,
   DatabaseUnavailableError,
@@ -14,6 +14,10 @@ import {
   ProjectNotFoundError,
   ProjectPathExistsError,
   ProjectPathInvalidError,
+  SessionAlreadyLinkedError,
+  SessionIsLiveError,
+  SessionRecordNotFoundError,
+  WorkingDirectoryInvalidError,
 } from '../services/errors';
 
 /**
@@ -43,6 +47,19 @@ const MAPPINGS: ReadonlyArray<readonly [ErrorClass, string, IpcErrorCode, string
     'PROJECT_PATH_EXISTS',
     'This folder is already registered as a project.',
   ],
+  // Phase 4 — session manager.
+  [SessionRecordNotFoundError, 'SessionRecordNotFoundError', 'SESSION_RECORD_NOT_FOUND'],
+  [SessionIsLiveError, 'SessionIsLiveError', 'SESSION_IS_LIVE'],
+  [SessionAlreadyLinkedError, 'SessionAlreadyLinkedError', 'SESSION_ALREADY_LINKED'],
+  [WorkingDirectoryInvalidError, 'WorkingDirectoryInvalidError', 'WORKING_DIRECTORY_INVALID'],
+  // Raw repository errors (safety net; messages replaced by fixed user-safe ones).
+  [
+    SessionTmuxNameConflictError,
+    'SessionTmuxNameConflictError',
+    'SESSION_ALREADY_LINKED',
+    'This tmux session already belongs to a TermHub session.',
+  ],
+  [SessionProjectNotFoundError, 'SessionProjectNotFoundError', 'PROJECT_NOT_FOUND', 'This project no longer exists.'],
 ];
 
 /**

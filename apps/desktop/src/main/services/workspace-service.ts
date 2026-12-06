@@ -1,5 +1,5 @@
 import type { WorkspaceSnapshot } from '@termhub/shared';
-import { ProjectNotFoundError } from './errors';
+import { ProjectNotFoundError, SessionRecordNotFoundError } from './errors';
 import { requireDatabase, type DatabaseProvider } from './project-service';
 
 export interface WorkspaceServiceDeps {
@@ -17,16 +17,28 @@ export class WorkspaceService {
    */
   get(): WorkspaceSnapshot {
     const db = requireDatabase(this.deps.database);
-    const { selectedProjectId } = db.workspaceState.get();
-    if (selectedProjectId !== null && !db.projects.get(selectedProjectId)) return { selectedProjectId: null };
-    return { selectedProjectId };
+    const state = db.workspaceState.get();
+    return {
+      selectedProjectId:
+        state.selectedProjectId !== null && db.projects.get(state.selectedProjectId) ? state.selectedProjectId : null,
+      activeSessionId:
+        state.activeSessionId !== null && db.sessions.getById(state.activeSessionId) ? state.activeSessionId : null,
+    };
   }
 
   /** Persists the selected project (null clears the selection). */
   selectProject(projectId: string | null): WorkspaceSnapshot {
     const db = requireDatabase(this.deps.database);
     if (projectId !== null && !db.projects.get(projectId)) throw new ProjectNotFoundError();
-    const state = db.workspaceState.update({ selectedProjectId: projectId });
-    return { selectedProjectId: state.selectedProjectId };
+    db.workspaceState.update({ selectedProjectId: projectId });
+    return this.get();
+  }
+
+  /** Phase 4: persists the session last shown (null clears it). Restored in Phase 8. */
+  selectSession(sessionId: string | null): WorkspaceSnapshot {
+    const db = requireDatabase(this.deps.database);
+    if (sessionId !== null && !db.sessions.getById(sessionId)) throw new SessionRecordNotFoundError();
+    db.workspaceState.update({ activeSessionId: sessionId });
+    return this.get();
   }
 }

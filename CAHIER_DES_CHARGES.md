@@ -48,7 +48,7 @@ Développeurs utilisant régulièrement :
 | Application desktop | Electron |
 | Frontend | React + TypeScript |
 | Gestion des sessions | tmux |
-| Gestion PTY | node-pty |
+| Clients terminal | tmux en mode contrôle (`tmux -C`), sans pty côté client |
 | Affichage terminal | xterm.js |
 | Base de données | SQLite |
 | ORM | Drizzle ORM |
@@ -213,7 +213,7 @@ Ne jamais supposer que les identifiants de conversation sont interchangeables en
 
 Le moteur de terminal est responsable de :
 - La création des sessions tmux.
-- La création des clients PTY.
+- La création des clients terminal (clients tmux en mode contrôle).
 - L'attachement aux sessions existantes.
 - La transmission des entrées et sorties.
 - La gestion des dimensions.
@@ -228,13 +228,13 @@ Lorsqu'une session est créée :
 2. Il crée une session tmux nommée avec un identifiant stable.
 3. Il définit le répertoire de travail.
 4. Il démarre le shell ou l'agent demandé.
-5. Il crée un client node-pty attaché à tmux.
+5. Il crée un client tmux en mode contrôle attaché à la session.
 6. Il transmet les sorties à xterm.js.
 
 Lorsqu'une session est rouverte :
 
 1. TermHub vérifie l'existence de la session tmux.
-2. Il crée un nouveau client PTY.
+2. Il crée un nouveau client tmux en mode contrôle.
 3. Il s'attache à la session.
 4. Il restaure l'affichage et les dimensions du terminal.
 
@@ -542,7 +542,7 @@ Responsabilités :
 - Shell utilisateur.
 - Claude Code.
 - Codex CLI.
-- node-pty pour les clients terminal.
+- Clients tmux en mode contrôle pour les terminaux affichés.
 
 Le MVP ne nécessite pas un service réseau ou un backend distant.
 
@@ -686,7 +686,7 @@ Documentation officielle à consulter pendant le développement :
 - Electron IPC: https://www.electronjs.org/docs/latest/tutorial/ipc/
 - Electron Context Isolation: https://www.electronjs.org/docs/latest/tutorial/context-isolation/
 - xterm.js: https://xtermjs.org/docs/
-- node-pty: https://github.com/microsoft/node-pty
+- tmux control mode: https://github.com/tmux/tmux/wiki/Control-Mode
 - tmux: https://github.com/tmux/tmux/wiki
 - Claude Code: https://code.claude.com/docs/
 - Codex CLI: https://developers.openai.com/codex/cli/

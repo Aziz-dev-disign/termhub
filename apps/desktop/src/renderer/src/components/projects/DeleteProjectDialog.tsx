@@ -14,6 +14,7 @@ import {
 } from '@renderer/components/ui/dialog';
 import type { AppError } from '@renderer/lib/app-error';
 import { useProjectsStore } from '@renderer/stores/projects-store';
+import { useSessionsStore } from '@renderer/stores/sessions-store';
 
 import { ProjectAvatar } from './ProjectAvatar';
 
@@ -56,6 +57,8 @@ export function DeleteProjectDialog({ project, onClose }: DeleteProjectDialogPro
     const result = await remove(project.id, needsSessionConfirm && confirmSessions);
     setSubmitting(false);
     if (result.ok) {
+      // Its session records were removed with it (cascade).
+      void useSessionsStore.getState().load();
       onClose();
       return;
     }

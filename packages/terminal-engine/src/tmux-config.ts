@@ -110,7 +110,11 @@ set -g destroy-unattached off
 # Window names are not shown anywhere; avoid renames driven by programs.
 set -g allow-rename off
 set -g automatic-rename off
-# exit-empty stays at its default (on): no idle tmux server when TermHub has no
-# session; createSession() starts a server (with this file) on demand.
+# Keep the server running when its last session ends (Phase 4). Reconciliation
+# tells "the process exited" (server still up) from "lost with its server"
+# (reboot / kill-server: server absent or started later). With the default
+# (on), the last session's exit would also stop the server and be misreported
+# as a loss. Cost: one idle tmux server on TermHub's own socket.
+set -s exit-empty off
 `;
 }

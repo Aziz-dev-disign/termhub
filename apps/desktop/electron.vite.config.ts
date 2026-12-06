@@ -41,7 +41,7 @@ export default defineConfig({
     plugins: [copyMigrationsPlugin()],
     build: {
       // Every runtime dependency stays external (resolved from node_modules
-      // at runtime, notably the native `node-pty` and `better-sqlite3`),
+      // at runtime, notably the native `better-sqlite3`),
       // except workspace sources, which are bundled.
       externalizeDeps: { exclude: WORKSPACE_PACKAGES },
       rolldownOptions: {

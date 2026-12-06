@@ -354,7 +354,7 @@ Scénarios obligatoires :
 
 ### Résultat Phase 3 (2026-12-06)
 
-Statut : **en validation** — voir [`docs/PHASE3_REPORT.md`](docs/PHASE3_REPORT.md).
+Statut : **terminé (validé par l'utilisateur)** — voir [`docs/PHASE3_REPORT.md`](docs/PHASE3_REPORT.md).
 Décisions utilisateur : configuration tmux propre à TermHub (`<userData>/tmux.conf`, `~/.tmux.conf` ignoré), préfixe tmux désactivé, scrollback natif xterm.js, puis **client tmux en mode contrôle** (le client `attach-session` dans un pty perdait des lignes lors des sorties rapides). Le client « PtyService » de 6.2 est donc un processus `tmux -C attach-session` piloté par pipes ; node-pty n'est plus utilisé par le code (dépendance conservée en attente de décision).
 
 ---
@@ -367,19 +367,19 @@ Créer la logique métier de gestion des sessions.
 
 ### Fonctionnalités
 
-- [ ] Créer une session.
-- [ ] Renommer.
-- [ ] Associer à un projet.
-- [ ] Définir le répertoire de travail.
-- [ ] Choisir un agent.
-- [ ] Définir la commande de démarrage.
-- [ ] Démarrer.
-- [ ] Détacher.
-- [ ] Réattacher.
-- [ ] Terminer.
-- [ ] Supprimer les métadonnées.
-- [ ] Afficher les statuts.
-- [ ] Gérer les sessions orphelines.
+- [x] Créer une session.
+- [x] Renommer.
+- [x] Associer à un projet.
+- [x] Définir le répertoire de travail.
+- [x] Choisir un agent. *(shell lançable ; Claude Code et Codex visibles mais désactivés jusqu'à la Phase 5)*
+- [x] Définir la commande de démarrage.
+- [x] Démarrer.
+- [x] Détacher.
+- [x] Réattacher.
+- [x] Terminer.
+- [x] Supprimer les métadonnées.
+- [x] Afficher les statuts.
+- [x] Gérer les sessions orphelines.
 
 ### Règles
 
@@ -392,6 +392,11 @@ Créer la logique métier de gestion des sessions.
 ### Critères d'acceptation
 
 Un projet peut contenir plusieurs sessions indépendantes, avec une navigation fiable et des opérations de cycle de vie cohérentes.
+
+### Résultat Phase 4 (2026-12-07)
+
+Statut : **en validation** — voir [`docs/PHASE4_REPORT.md`](docs/PHASE4_REPORT.md).
+Décisions utilisateur : sessions tmux gérées sans métadonnées affichées dans une section « Unlinked » (attacher, adopter, arrêter avec confirmation) ; commande de démarrage tapée une fois dans le shell de connexion ; node-pty supprimé.
 
 ---
 
@@ -645,7 +650,7 @@ Produire une application installable.
 
 - [ ] Configurer le packaging Electron.
 - [ ] Vérifier les dépendances natives.
-- [ ] Reconstruire node-pty pour la version Electron ciblée.
+- [ ] Reconstruire les modules natifs (better-sqlite3) pour la version Electron ciblée. *(node-pty supprimé en Phase 4, décision utilisateur)*
 - [ ] Générer le bundle macOS.
 - [ ] Générer le DMG.
 - [ ] Tester l'installation.
@@ -687,8 +692,8 @@ Maintenir ce tableau à jour :
 | 0 | Initialisation et prototype terminal | Terminé |
 | 1 | Fondations | Terminé |
 | 2 | Project Manager | Terminé |
-| 3 | Terminal Engine | En validation |
-| 4 | Session Manager | À faire |
+| 3 | Terminal Engine | Terminé |
+| 4 | Session Manager | En validation |
 | 5 | Agent Manager | À faire |
 | 6 | Workspace et interface | À faire |
 | 7 | Git Integration | À faire |

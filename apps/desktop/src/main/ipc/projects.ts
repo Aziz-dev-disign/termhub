@@ -1,8 +1,10 @@
+import { stat } from 'node:fs/promises';
 import { BrowserWindow, dialog, type OpenDialogOptions } from 'electron';
 import {
   CreateProjectRequestSchema,
   DeleteProjectRequestSchema,
   InvokeChannel,
+  PickDirectoryRequestSchema,
   ProjectIdRequestSchema,
   RelocateProjectRequestSchema,
   UpdateProjectRequestSchema,
@@ -12,36 +14,58 @@ import type { AppContext } from '../services/app-context';
 import type { MainIpcRegistrar } from './index';
 
 const PICK_DIRECTORY_OPTIONS: OpenDialogOptions = {
-  title: 'Choose a project folder',
+  title: 'Choose a folder',
   buttonLabel: 'Choose',
   properties: ['openDirectory', 'createDirectory'],
 };
 
-/** Thin handlers: business rules live in ProjectService. */
-export function registerProjectHandlers(ipc: MainIpcRegistrar, ctx: AppContext): void {
-  const { projects } = ctx;
+/** Phase 4: the picker opens in `defaultPath` only when it is an existing directory. */
+export async function existingDirectory(path: string | undefined): Promise<string | undefined> {
+  if (path === undefined) return undefined;
+  try {
+    return (await stat(path)).isDirectory() ? path : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Thin handlers: business rules live in ProjectService / SessionService. */
+export function registerProjectHandlers(ipc: MainIpcRegistrar, ctx: Pick<AppContext, 'projects' | 'sessions'>): void {
+  const { projects, sessions } = ctx;
 
   ipc.handleInvoke(InvokeChannel.ProjectsList, null, () => projects.list());
 
-  ipc.handleInvoke(InvokeChannel.ProjectsPickDirectory, null, async (_input, event): Promise<PickDirectoryResult> => {
-    // No point in picking a folder that cannot be saved.
-    projects.assertAvailable();
-    // Sheet attached to the calling window. The selected path is returned
-    // raw: create/relocate validate and canonicalize it.
-    const window = BrowserWindow.fromWebContents(event.sender);
-    const result = window
-      ? await dialog.showOpenDialog(window, PICK_DIRECTORY_OPTIONS)
-      : await dialog.showOpenDialog(PICK_DIRECTORY_OPTIONS);
-    const path = result.filePaths[0];
-    if (result.canceled || path === undefined) return { canceled: true };
-    return { canceled: false, path };
-  });
+  ipc.handleInvoke(
+    InvokeChannel.ProjectsPickDirectory,
+    PickDirectoryRequestSchema,
+    async (req, event): Promise<PickDirectoryResult> => {
+      // No point in picking a folder that cannot be saved.
+      projects.assertAvailable();
+      const defaultPath = await existingDirectory(req?.defaultPath);
+      const options: OpenDialogOptions = defaultPath ? { ...PICK_DIRECTORY_OPTIONS, defaultPath } : PICK_DIRECTORY_OPTIONS;
+      // Sheet attached to the calling window. The selected path is returned
+      // raw: create/relocate/sessions validate and canonicalize it.
+      // `dialog.showOpenDialog` is looked up at call time (e2e tests stub it).
+      const window = BrowserWindow.fromWebContents(event.sender);
+      const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+      const path = result.filePaths[0];
+      if (result.canceled || path === undefined) return { canceled: true };
+      return { canceled: false, path };
+    },
+  );
 
   ipc.handleInvoke(InvokeChannel.ProjectsCreate, CreateProjectRequestSchema, (req) => projects.create(req));
   ipc.handleInvoke(InvokeChannel.ProjectsUpdate, UpdateProjectRequestSchema, (req) => projects.update(req));
   ipc.handleInvoke(InvokeChannel.ProjectsRelocate, RelocateProjectRequestSchema, (req) => projects.relocate(req));
-  ipc.handleInvoke(InvokeChannel.ProjectsDelete, DeleteProjectRequestSchema, (req) => projects.delete(req));
+  // Reconciled first, in the session queue, so that live counts are real.
+  // Broadcast afterwards: the project (and its session metadata) changed
+  // outside the renderer that asked, e.g. another window or the API.
+  ipc.handleInvoke(InvokeChannel.ProjectsDelete, DeleteProjectRequestSchema, async (req) => {
+    const result = await sessions.withReconciled(() => projects.delete(req));
+    sessions.notifyChanged();
+    return result;
+  });
   ipc.handleInvoke(InvokeChannel.ProjectsListSessions, ProjectIdRequestSchema, (req) =>
-    projects.listSessions(req.projectId),
+    sessions.listByProject(req.projectId),
   );
 }

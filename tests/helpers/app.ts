@@ -89,26 +89,6 @@ export async function waitForReady(page: Page): Promise<void> {
   await expect(page.getByTestId('status-pill')).toContainText(/tmux \d+\.\d+/, { timeout: 15_000 });
 }
 
-/**
- * Click "new session" and return the name of the tmux session that appeared
- * on the test socket (diffed through the tmux CLI, not the UI).
- */
-export async function createSessionViaUi(page: Page, tmux: TmuxHelper): Promise<string> {
-  const before = new Set(await tmux.listSessions());
-  await page.getByTestId('new-session-btn').click();
-  let created: string | undefined;
-  await expect
-    .poll(
-      async () => {
-        created = (await tmux.listSessions()).find((s) => !before.has(s));
-        return created;
-      },
-      { message: 'a new tmux session should appear on the test socket', timeout: 15_000 },
-    )
-    .toMatch(/^termhub_[A-Za-z0-9_-]{1,64}$/);
-  return created as string;
-}
-
 /** Wait until the session's shell has drawn something (prompt) in its pane. */
 export async function waitForShell(tmux: TmuxHelper, session: string): Promise<void> {
   await expect

@@ -4,7 +4,7 @@
  * idempotent), the base design is coherent, the renderer has no Node access.
  *
  * Real, non-simulated: the built Electron app, real SQLite file on disk, real
- * node-pty and a real tmux server on a unique test socket. Every test gets its
+ * tmux control-mode client and a real tmux server on a unique test socket. Every test gets its
  * own Electron user-data dir (hence its own `termhub.db`), so database state
  * never leaks between tests or into the Phase 0 spec.
  */
@@ -17,7 +17,6 @@ import path from 'node:path';
 import {
   DB_FILE_NAME,
   closeApp,
-  createSessionViaUi,
   launchApp,
   runInTerminal,
   terminalRows,
@@ -25,6 +24,8 @@ import {
   waitForShell,
   type LaunchedApp,
 } from '../helpers/app';
+import { expectErrorCode } from '../helpers/projects';
+import { createSessionViaUi as createTermHubSessionViaUi, listing, sessionsApi, unlinkedItem } from '../helpers/sessions';
 import { TmuxHelper, uniqueSocketName } from '../helpers/tmux';
 
 // Browser globals used inside page.evaluate callbacks (tests compile without the DOM lib).
@@ -84,6 +85,12 @@ test.afterAll(async () => {
  */
 function newUserDataDir(label: string): string {
   return realpathSync(mkdtempSync(path.join(tmpRoot, `${label}-`)));
+}
+
+/** Phase 4: sessions belong to a project, created through the new-session dialog. Returns the tmux name. */
+async function createSessionViaUi(_page: Page, _tmux: TmuxHelper): Promise<string> {
+  if (!current) throw new Error('app not launched');
+  return (await createTermHubSessionViaUi(current, tmux)).tmuxName;
 }
 
 function dbPathOf(userDataDir: string): string {
@@ -419,8 +426,33 @@ test('corrupted database: app still starts, reports the error, terminal works, f
   // User-safe message: no stack trace.
   expect(info.database.message).not.toMatch(/\n\s+at /);
 
-  // The terminal is independent of the database.
-  const session = await createSessionViaUi(page, tmux);
+  // The terminal is independent of the database. Phase 4: creating a TermHub
+  // session needs the database (refused), but a managed tmux session without
+  // a record is listed as unlinked and can still be attached and used.
+  await expect(page.getByTestId('new-session-btn')).toBeDisabled();
+  const refused = await sessionsApi.create(page, {
+    projectId: '00000000-0000-4000-8000-000000000000',
+    agentType: 'shell',
+    startup: { mode: 'shell' },
+    cols: 80,
+    rows: 24,
+  });
+  expectErrorCode(refused, 'DATABASE_UNAVAILABLE', 'sessions.create without database');
+  const session = `termhub_corrupt_${Date.now().toString(36)}`;
+  const made = await tmux.run(['new-session', '-d', '-s', session, '-x', '120', '-y', '30']);
+  expect(made.code, made.stderr).toBe(0);
+  await expect
+    .poll(async () => {
+      const l = await listing(page);
+      return { db: l.databaseAvailable, sessions: l.sessions.length, unlinked: l.unlinked.some((u) => u.name === session) };
+    })
+    .toEqual({ db: false, sessions: 0, unlinked: true });
+  if ((await unlinkedItem(page, session).count()) === 0) {
+    await page.reload();
+    await waitForReady(page);
+  }
+  await unlinkedItem(page, session).click();
+  await expect.poll(() => tmux.clientCount(session), { message: 'unlinked session attached' }).toBe(1);
   await waitForShell(tmux, session);
   await runInTerminal(page, 'echo CORRUPT_OK_$((40+2))');
   await expect(terminalRows(page)).toContainText('CORRUPT_OK_42');
@@ -458,8 +490,8 @@ test('renderer isolation still holds with the Phase 1 UI', async () => {
     expect(probe.processType, view).toBe('undefined');
     expect(probe.nodeVersion, view).toBeNull();
     expect(probe.bufferType, view).toBe('undefined');
-    // Phase 2 added the `projects` and `workspace` namespaces to the contract.
-    expect(probe.apiKeys, view).toEqual(['projects', 'system', 'terminal', 'workspace']);
+    // Phase 2 added the `projects` and `workspace` namespaces, Phase 4 `sessions`.
+    expect(probe.apiKeys, view).toEqual(['projects', 'sessions', 'system', 'terminal', 'workspace']);
     expect(probe.systemKeys, view).toEqual(['getInfo']);
   }
 });

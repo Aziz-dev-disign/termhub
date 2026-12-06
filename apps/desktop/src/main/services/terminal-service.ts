@@ -1,14 +1,8 @@
-import { randomUUID } from 'node:crypto';
-import { stat } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import {
   EventChannel,
   type AckRequest,
   type AttachRequest,
   type AttachResult,
-  type CreateSessionRequest,
-  type CreateSessionResult,
-  type EventChannelName,
   type ResizeRequest,
   type SystemInfo,
   type TerminalAttachedEvent,
@@ -30,7 +24,7 @@ import {
 } from '@termhub/terminal-engine';
 import { createLogger, describeError } from '../logger';
 import { DataBatcher, DEFAULT_BATCHER_OPTIONS, type DataBatcherOptions } from './data-batcher';
-import { ClientNotFoundError, InvalidRequestError } from './errors';
+import { ClientNotFoundError } from './errors';
 import { DEFAULT_FLOW_CONTROL_OPTIONS, FlowController, type FlowControlOptions } from './flow-controller';
 
 const log = createLogger('terminal');
@@ -61,6 +55,30 @@ interface ClientEntry {
   detaching: Promise<void> | null;
 }
 
+/**
+ * Phase 4: client lifecycle notifications for observers (SessionService),
+ * by tmux session name. Never carries terminal data.
+ * - attached: a client of this app attached the session;
+ * - detached: one of this app's clients detached (session alive);
+ * - exited: a client went away on its own (`sessionAlive` from the engine).
+ */
+export type TerminalSessionEvent =
+  | { type: 'attached'; sessionName: string }
+  | { type: 'detached'; sessionName: string }
+  | { type: 'exited'; sessionName: string; sessionAlive: boolean };
+
+export type TerminalSessionListener = (event: TerminalSessionEvent) => void;
+
+/** Internal (Main-only) tmux session creation; the cwd is validated by the caller. */
+export interface CreateTmuxSessionInput {
+  /** Becomes `${sessionPrefix}${id}`; [A-Za-z0-9_-]{1,64}. */
+  id: string;
+  /** Canonical, existing directory. */
+  cwd: string;
+  cols: number;
+  rows: number;
+}
+
 export interface TerminalServiceOptions {
   /** Builds the engine; may throw TmuxNotFoundError. Retried until it succeeds. */
   createEngine: () => TerminalEngine | Promise<TerminalEngine>;
@@ -68,6 +86,11 @@ export interface TerminalServiceOptions {
   flowControl?: FlowControlOptions;
   /** Options passed to engine.attach (default: engine defaults, history prefill on). */
   attachOptions?: AttachOptions;
+  /**
+   * Initial process of new tmux sessions as argv. Default (production): the
+   * engine default, i.e. the user's login shell. Tests pin `/bin/sh`.
+   */
+  sessionCommand?: readonly string[];
 }
 
 /**
@@ -79,6 +102,7 @@ export class TerminalService {
   private engine: TerminalEngine | null = null;
   private enginePending: Promise<TerminalEngine> | null = null;
   private readonly clients = new Map<string, ClientEntry>();
+  private readonly sessionListeners = new Set<TerminalSessionListener>();
 
   constructor(private readonly options: TerminalServiceOptions) {}
 
@@ -152,17 +176,42 @@ export class TerminalService {
   // Commands
   // -------------------------------------------------------------------------
 
-  async createSession(req: CreateSessionRequest): Promise<CreateSessionResult> {
-    const cwd = await resolveWorkingDirectory(req.cwd);
+  /**
+   * Phase 4 (internal): creates a detached tmux session. Only SessionService
+   * calls it, after validating the project and the working directory.
+   */
+  async createTmuxSession(input: CreateTmuxSessionInput): Promise<string> {
     const engine = await this.getEngine();
     const sessionName = await engine.createSession({
-      id: randomUUID(),
-      cwd,
-      cols: req.cols,
-      rows: req.rows,
+      id: input.id,
+      cwd: input.cwd,
+      cols: input.cols,
+      rows: input.rows,
+      ...(this.options.sessionCommand ? { command: this.options.sessionCommand } : {}),
     });
-    log.info('session created', { sessionName });
-    return { sessionName };
+    log.info('tmux session created', { sessionName });
+    return sessionName;
+  }
+
+  /**
+   * Phase 4: types one command line into the session as if the user typed it
+   * (`send-keys -l`). The text is never logged.
+   */
+  async typeText(sessionName: string, text: string, options?: { enter?: boolean }): Promise<void> {
+    const engine = await this.getEngine();
+    await engine.typeText(sessionName, text, options);
+  }
+
+  /** Phase 4: start time of the tmux server (epoch ms), null if none runs. */
+  async getServerStartedAt(): Promise<number | null> {
+    const engine = await this.getEngine();
+    return engine.getServerStartedAt();
+  }
+
+  /** Phase 4: observes client attach / detach / exit (no terminal data). */
+  onSessionEvent(listener: TerminalSessionListener): Disposable {
+    this.sessionListeners.add(listener);
+    return { dispose: () => void this.sessionListeners.delete(listener) };
   }
 
   async attach(owner: ClientOwner, req: AttachRequest): Promise<AttachResult> {
@@ -200,6 +249,7 @@ export class TerminalService {
       clientId: client.id,
       sessionName: client.sessionName,
     });
+    this.notify({ type: 'attached', sessionName: client.sessionName });
     return { clientId: client.id, sessionName: client.sessionName };
   }
 
@@ -311,6 +361,7 @@ export class TerminalService {
         this.cleanup(entry);
       }
       log.info('client detached', { clientId: client.id, sessionName: client.sessionName });
+      this.notify({ type: 'detached', sessionName: client.sessionName });
       if (opts.notify) {
         this.emit(owner, EventChannel.TerminalDetached, {
           clientId: client.id,
@@ -340,6 +391,18 @@ export class TerminalService {
       signal: exit.signal,
       sessionAlive: exit.sessionAlive,
     });
+    this.notify({ type: 'exited', sessionName: client.sessionName, sessionAlive: exit.sessionAlive });
+  }
+
+  private notify(event: TerminalSessionEvent): void {
+    for (const listener of [...this.sessionListeners]) {
+      try {
+        listener(event);
+      } catch (err) {
+        // An observer must never break the terminal flow.
+        log.warn('session event listener failed', { type: event.type, error: describeError(err) });
+      }
+    }
   }
 
   private cleanup(entry: ClientEntry): void {
@@ -355,7 +418,7 @@ export class TerminalService {
     this.clients.delete(entry.client.id);
   }
 
-  private emit<C extends EventChannelName>(owner: ClientOwner, channel: C, payload: EventPayloads[C]): void {
+  private emit<C extends keyof EventPayloads>(owner: ClientOwner, channel: C, payload: EventPayloads[C]): void {
     if (owner.isDestroyed()) return;
     try {
       owner.send(channel, payload);
@@ -368,17 +431,6 @@ export class TerminalService {
   reportError(owner: ClientOwner, clientId: string | null, message: string): void {
     this.emit(owner, EventChannel.TerminalError, { clientId, message });
   }
-}
-
-async function resolveWorkingDirectory(cwd: string | undefined): Promise<string> {
-  if (cwd === undefined) return homedir();
-  try {
-    const info = await stat(cwd);
-    if (info.isDirectory()) return cwd;
-  } catch {
-    // Fall through: same error for missing and non-directory paths.
-  }
-  throw new InvalidRequestError('cwd must be an existing directory');
 }
 
 function isTmuxNotFound(err: unknown): err is Error {

@@ -1,6 +1,6 @@
 # TermHub — Security rules
 
-Status: Phase 3. This document describes what **is implemented** today.
+Status: Phase 4. This document describes what **is implemented** today.
 Items marked **(future)** are rules that later phases must follow; they are
 not implemented yet.
 
@@ -10,7 +10,7 @@ Code references are relative to `apps/desktop/src/main/` unless stated otherwise
 
 | Process | Trust | Capabilities |
 |---|---|---|
-| Main | trusted | Electron lifecycle, SQLite, tmux, node-pty, file system |
+| Main | trusted | Electron lifecycle, SQLite, tmux, file system |
 | Preload | trusted, sandboxed | `contextBridge` + `ipcRenderer` only |
 | Renderer | **untrusted** | React UI and xterm.js; no Node.js, no file system, no processes |
 
@@ -82,7 +82,10 @@ The production renderer is served from `app://termhub/` instead of `file://`
 `window.termhub` exposes only typed functions: `system.getInfo`, the
 `projects.*` and `workspace.*` request functions, and the `terminal.*`
 methods/subscriptions of the shared `TermHubApi` (including `ack`,
-`getSessionInfo` and `killSession` since Phase 3). `ipcRenderer`,
+`getSessionInfo` and `killSession` since Phase 3), and since Phase 4 the
+`sessions.*` functions, `sessions.onChanged` (returns an unsubscribe
+function), `workspace.selectSession` and `projects.pickDirectory(req?)`.
+`terminal.createSession` / `terminal.listSessions` were removed. `ipcRenderer`,
 `IpcRendererEvent`, Node or Electron objects are never exposed; subscriptions
 return an unsubscribe function. Channel names are redeclared locally and
 type-checked against the shared contract (`satisfies`).
@@ -100,14 +103,16 @@ type-checked against the shared contract (`satisfies`).
 ## 8. Process execution
 
 - Processes are spawned with an **argv array and no shell**
-  (`execFile`/`node-pty` with explicit arguments). No command line is ever
+  (`execFile`/`spawn` with explicit argument arrays). No command line is ever
   built by string concatenation from renderer input.
 - A single-argument tmux command would be run by tmux through `sh -c`: the
   engine wraps it as `/usr/bin/env -- <cmd>` to prevent shell interpretation.
 - `cwd` for new sessions must be an absolute, existing directory (checked in Main).
-- **(future)** Agent commands (Claude Code, Codex) and custom commands are
-  resolved by adapters with argv arrays; user-supplied commands are never
-  re-run automatically after a restart.
+- Phase 4 startup commands are typed into the login shell with
+  `send-keys -l` (§14b), never wrapped in a TermHub-built shell string, and
+  never re-run automatically.
+- **(future)** Agent commands (Claude Code, Codex) are resolved by adapters
+  with argv arrays.
 
 ## 9. tmux namespace
 
@@ -136,7 +141,8 @@ type-checked against the shared contract (`satisfies`).
   written, the engine is not created (no fallback to the user's config);
   a missing tmux keeps the `TMUX_NOT_FOUND` behaviour.
 - The user's own tmux server (default socket) is unaffected by this config.
-- **(future)** Startup reconciliation must never delete unknown tmux sessions.
+- Startup reconciliation (Phase 4) never deletes nor kills any tmux session
+  (see §14b).
 
 ## 10. Data at rest
 
@@ -174,8 +180,9 @@ type-checked against the shared contract (`satisfies`).
   payload sent to a renderer, including the history prefill sent on attach.
   The renderer acknowledges processed output with `terminal:ack`
   (`AckRequestSchema`: client id + integer 1..64 Mi).
-- ≥ **1,000,000** unacknowledged chars → the PTY client is paused (node-pty
-  stops reading; tmux throttles the pane). A paused client resumes once below
+- ≥ **1,000,000** unacknowledged chars → the tmux control client is paused (Main
+  stops reading its pipe; tmux buffers the backlog in server memory, nothing
+  is dropped). A paused client resumes once below
   **250,000** (hysteresis). Acks are clamped at 0 (over-acking grants no
   credit) and ignored for unknown/foreign clients.
 - Output is still coalesced by the data batcher (flush every 8 ms or at
@@ -246,6 +253,66 @@ type-checked against the shared contract (`satisfies`).
 - **Database unavailable**: every `projects:*` / `workspace:*` channel returns
   `DATABASE_UNAVAILABLE` (user-safe message) when the store is not open;
   terminal channels are unaffected.
+
+## 14b. Session manager (Phase 4)
+
+Code: `services/session-service.ts`, `ipc/sessions.ts`, `ipc/terminal.ts`,
+`lifecycle/startup.ts`.
+
+- **Channels**: `sessions:list|create|rename|stop|restart|delete|adopt`,
+  `workspace:select-session`, event `sessions:changed` (payload: session ids
+  only). `terminal:create-session` and `terminal:list-sessions` were
+  **removed** (handlers and preload): a session always belongs to a project.
+  Every request is Zod-validated behind the sender check; errors map to
+  `SESSION_RECORD_NOT_FOUND`, `SESSION_IS_LIVE`, `SESSION_ALREADY_LINKED`,
+  `WORKING_DIRECTORY_INVALID` (fixed, user-safe messages; the raw repository
+  errors `SessionTmuxNameConflictError` / `SessionProjectNotFoundError` map
+  to `SESSION_ALREADY_LINKED` / `PROJECT_NOT_FOUND` with fixed messages, never
+  their SQL details).
+- **Identities**: TermHub id (uuid) and tmux name (`termhub_` + another
+  `randomUUID()`, never derived from the id, new on every restart) are
+  independent.
+- **Startup command**: one command line (`StartupCommandSchema`: trimmed,
+  1..4096 chars, **no control characters**: no newline, no escape) typed
+  **once** into the user's login shell with `send-keys -l` (literal) followed
+  by Enter, as if the user typed it. TermHub never builds a shell string
+  around it and never interprets it; the user's own shell does, exactly as
+  for typed input. Ctrl+C / end of command leaves the user in the shell.
+- **Storage**: the command is stored **in plain text** in SQLite
+  (`sessions.startup_config` = `{"version":1,"mode":"command","command":…}`,
+  file mode 0600). The UI warns that it must not contain secrets. An
+  unreadable value is treated as `{mode:'shell'}` (never runs anything) and
+  logged with the session id only.
+- **No automatic relaunch**: nothing is ever started at startup, after a Mac
+  restart or on restore. `restart` is an explicit user action; it types the
+  startup command again **only** when `runStartupCommand: true` (UI default:
+  unchecked).
+- **Destructive operations** require a confirmation (`confirm: true` literal
+  in the schema): `sessions:stop` (kills the tmux session, keeps metadata),
+  `sessions:delete` (metadata only, **refused while live** with
+  `SESSION_IS_LIVE` after reconciling that record; never kills anything),
+  `terminal:kill-session` (unlinked sessions; if the name is linked, the
+  record is marked `process_exited`, event `stopped`).
+- **Unlinked sessions** (managed prefix, no record) are listed for attach /
+  adopt / confirmed stop and are **never deleted automatically**. Adopt never
+  restarts the process. Non-prefixed tmux sessions are never listed or
+  touched.
+- **Reconciliation** (startup, after the DB and the tmux engine are ready,
+  non-blocking and never fatal; and on every list): records vs tmux,
+  idempotent (no write and no broadcast when nothing changed). Never kills,
+  never relaunches. tmux unavailable → no status change (`reconciled:false`).
+  All session operations and reconciliations run in one serialized queue.
+- **Events and logs**: `session_events` payloads and Main logs contain ids,
+  tmux names, statuses and booleans only: **never** commands, terminal output,
+  environment values or secrets.
+- **Working directory**: canonicalized like project folders (`realpath`,
+  existing, readable + traversable directory) → otherwise
+  `WORKING_DIRECTORY_INVALID`. Folder picker: `projects:pick-directory`
+  accepts an optional `defaultPath`, used only if it is an existing directory.
+- **Database unavailable**: `sessions:list` still answers
+  (`databaseAvailable:false`, every managed tmux session unlinked); every
+  other `sessions:*` → `DATABASE_UNAVAILABLE`; terminal attach and
+  `terminal:kill-session` keep working.
 
 ## 15. Future hardening (not implemented)
 

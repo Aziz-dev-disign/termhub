@@ -13,6 +13,7 @@ const CONTEXT_LABEL: Record<ErrorContext, string> = {
   terminal: 'Terminal',
   stop: 'Stopping session',
   'session-info': 'Reading session details',
+  session: 'Session action',
   projects: 'Projects',
 };
 

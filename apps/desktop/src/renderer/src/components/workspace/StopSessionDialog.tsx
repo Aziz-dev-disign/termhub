@@ -12,10 +12,17 @@ import {
   DialogTitle,
 } from '@renderer/components/ui/dialog';
 import type { AppError } from '@renderer/lib/app-error';
+import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useTerminalStore } from '@renderer/stores/terminal-store';
 
+export type StopTarget =
+  /** A TermHub session: `sessions.stop` (metadata kept, status process_exited). */
+  | { kind: 'linked'; sessionId: string; name: string; tmuxSessionName: string }
+  /** An unlinked managed tmux session: `terminal.killSession`. */
+  | { kind: 'unlinked'; tmuxSessionName: string };
+
 interface StopSessionDialogProps {
-  sessionName: string;
+  target: StopTarget;
   /** Process running in the pane, when known (shown to make the impact concrete). */
   currentCommand: string | null;
   onClose: () => void;
@@ -26,8 +33,10 @@ interface StopSessionDialogProps {
  * nothing happens until "Stop session" is clicked. Initial focus lands on
  * Cancel so Enter does not stop the session by accident.
  */
-export function StopSessionDialog({ sessionName, currentCommand, onClose }: StopSessionDialogProps) {
+export function StopSessionDialog({ target, currentCommand, onClose }: StopSessionDialogProps) {
   const killSession = useTerminalStore((s) => s.killSession);
+  const stop = useSessionsStore((s) => s.stop);
+  const sessionName = target.tmuxSessionName;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
 
@@ -35,7 +44,13 @@ export function StopSessionDialog({ sessionName, currentCommand, onClose }: Stop
     if (submitting) return;
     setSubmitting(true);
     setError(null);
-    const failure = await killSession(sessionName);
+    let failure: AppError | null;
+    if (target.kind === 'linked') {
+      const result = await stop(target.sessionId);
+      failure = result.ok ? null : result.error;
+    } else {
+      failure = await killSession(sessionName);
+    }
     setSubmitting(false);
     if (failure) setError(failure);
     else onClose();
@@ -48,11 +63,24 @@ export function StopSessionDialog({ sessionName, currentCommand, onClose }: Stop
           <DialogTitle>Stop this session?</DialogTitle>
           <DialogDescription>
             The tmux session and every process running in it will be terminated.
+            {target.kind === 'linked' ? ' The session stays in TermHub and can be restarted later.' : null}
           </DialogDescription>
         </DialogHeader>
 
         <div className="rounded-md border border-border-subtle bg-background/60 px-3 py-2.5">
-          <p className="truncate font-mono text-sm select-text" title={sessionName}>
+          {target.kind === 'linked' ? (
+            <p className="truncate text-base font-medium" title={target.name}>
+              {target.name}
+            </p>
+          ) : null}
+          <p
+            className={
+              target.kind === 'linked'
+                ? 'truncate font-mono text-xs text-muted-foreground select-text'
+                : 'truncate font-mono text-sm select-text'
+            }
+            title={sessionName}
+          >
             {sessionName}
           </p>
           {currentCommand ? (

@@ -8,8 +8,8 @@
  * Real, non-simulated: built Electron app, real SQLite file, real folders on
  * disk, real tmux on a unique test socket. The ONLY stub is the native macOS
  * folder picker (dialog.showOpenDialog in Main), which Playwright cannot
- * drive. Session metadata rows are seeded with better-sqlite3 while the app
- * is closed (sessions are only created by the app from Phase 4 on).
+ * drive. Non-live session metadata rows are seeded with better-sqlite3 while
+ * the app is closed; live sessions are real (created through the Phase 4 UI).
  * Every test uses its own Electron user-data dir (hence its own database).
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -28,7 +28,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { PROJECT_COLORS, PROJECT_ICONS } from '../../packages/shared/src/ipc';
-import { closeApp, createSessionViaUi, launchApp, waitForReady, waitForShell, type LaunchedApp } from '../helpers/app';
+import { closeApp, launchApp, waitForReady, waitForShell, type LaunchedApp } from '../helpers/app';
 import {
   createProjectApi,
   createProjectViaUi,
@@ -56,6 +56,7 @@ import {
   type Project,
   type TmpRoot,
 } from '../helpers/projects';
+import { createSessionViaUi } from '../helpers/sessions';
 import { TmuxHelper, uniqueSocketName } from '../helpers/tmux';
 
 const tmux = new TmuxHelper(uniqueSocketName('termhub_e2e_p2'));
@@ -162,9 +163,12 @@ test('create projects via the UI (picker -> prefilled dialog -> color/icon); Cmd
   const { app } = await launch(userDataDir);
   const p = page();
 
-  // A terminal is attached and focused before using the shortcut. (Done
-  // first: once a project is selected its view replaces the terminal.)
-  const session = await createSessionViaUi(p, tmux);
+  // A terminal is attached and focused before using the shortcut. Phase 4:
+  // a session always belongs to a project, so a host project comes first.
+  const hostDir = makeFolder(root, 'create/host');
+  const host = await createProjectApi(p, { path: hostDir });
+  await reloadRenderer();
+  const session = (await createSessionViaUi(current!, tmux, { project: host.id })).tmuxName;
   await waitForShell(tmux, session);
 
   // First project via Cmd+Shift+N while the terminal has focus: half-typed
@@ -222,7 +226,7 @@ test('create projects via the UI (picker -> prefilled dialog -> color/icon); Cmd
   await expect(projectItem(p, third.id)).toHaveAttribute('data-project-name', 'Beta Service');
 
   const list = await listProjects(p);
-  expect(list.map((x) => x.path)).toEqual([gamma, alpha, beta]);
+  expect(list.map((x) => x.path)).toEqual([hostDir, gamma, alpha, beta]);
   // The sidebar shows them in list order.
   await expect.poll(() => domProjectOrder(p)).toEqual(list.map((x) => x.id));
   await expect(p.getByTestId('projects-error')).toHaveCount(0);
@@ -571,14 +575,19 @@ test('projects with several sessions: counts, metadata-only delete needs confirm
   const dead = await createProjectApi(p, { path: deadDir });
   const live = await createProjectApi(p, { path: liveDir });
   const empty = await createProjectApi(p, { path: makeFolder(root, 'sessions/empty') });
+  // Phase 4: statuses are reconciled against tmux, so a seeded 'running' row
+  // without a tmux session would (correctly) not count as live. The live
+  // session is a real one, created through the UI; it survives the quit.
+  await reloadRenderer();
+  const devServer = await createSessionViaUi(current!, tmux, { project: live.id, name: 'dev server' });
   await quitAndWait(current);
   current = undefined;
+  expect(await tmux.hasSession(devServer.tmuxName), 'live session survives the quit').toBe(true);
 
   seedSessions(userDataDir, [
     { projectId: dead.id, status: 'process_exited', workingDirectory: deadDir, name: 'old build' },
     { projectId: dead.id, status: 'error', workingDirectory: deadDir, name: 'crashed' },
     { projectId: dead.id, status: 'process_exited', workingDirectory: deadDir, name: 'old tests' },
-    { projectId: live.id, status: 'running', workingDirectory: liveDir, name: 'dev server' },
     { projectId: live.id, status: 'process_exited', workingDirectory: liveDir, name: 'finished' },
   ]);
 
@@ -657,7 +666,9 @@ test('projects with several sessions: counts, metadata-only delete needs confirm
   expect(projects.map((r) => r.id).sort()).toEqual([live.id, empty.id].sort());
   const rows = readRows<{ project_id: string; status: string }>(userDataDir, 'SELECT project_id, status FROM sessions');
   expect(rows.filter((r) => r.project_id === dead.id)).toEqual([]);
-  expect(rows.filter((r) => r.project_id === live.id).map((r) => r.status).sort()).toEqual(['process_exited', 'running']);
+  // The real live session was reconciled as detached at launch (no client attached since).
+  expect(rows.filter((r) => r.project_id === live.id).map((r) => r.status).sort()).toEqual(['detached', 'process_exited']);
+  expect(await tmux.hasSession(devServer.tmuxName), 'project delete attempts never touch tmux').toBe(true);
   expect(existsSync(deadDir) && existsSync(liveDir)).toBe(true);
 });
 
@@ -765,9 +776,10 @@ test('renderer API surface: projects/workspace expose exactly the contract metho
       workspace: api?.workspace ? Object.keys(api.workspace).sort() : null,
     };
   });
-  expect(probe.keys).toEqual(['projects', 'system', 'terminal', 'workspace']);
+  // Phase 4 added the `sessions` namespace and workspace.selectSession.
+  expect(probe.keys).toEqual(['projects', 'sessions', 'system', 'terminal', 'workspace']);
   expect(probe.projects).toEqual(['create', 'delete', 'list', 'listSessions', 'pickDirectory', 'relocate', 'update']);
-  expect(probe.workspace).toEqual(['get', 'selectProject']);
+  expect(probe.workspace).toEqual(['get', 'selectProject', 'selectSession']);
   expectErrorCode(await projectsApi.update(page(), { id: 'not-a-uuid', name: 'x' }), 'VALIDATION_ERROR', 'bad id');
   expectErrorCode(
     await projectsApi.listSessions(page(), '00000000-0000-4000-8000-000000000000'),

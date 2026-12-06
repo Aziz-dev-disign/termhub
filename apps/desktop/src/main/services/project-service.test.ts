@@ -337,7 +337,7 @@ describe('ProjectService.delete', () => {
     const project = await service.create({ path: folder('selected') });
     workspace.selectProject(project.id);
     service.delete({ id: project.id });
-    expect(workspace.get()).toEqual({ selectedProjectId: null });
+    expect(workspace.get()).toEqual({ selectedProjectId: null, activeSessionId: null });
     expect(db.workspaceState.get().selectedProjectId).toBeNull();
   });
 
@@ -346,49 +346,20 @@ describe('ProjectService.delete', () => {
   });
 });
 
-describe('ProjectService.listSessions', () => {
-  it('returns session metadata without startup config', async () => {
-    const project = await service.create({ path: folder('sessions') });
-    const empty = await service.create({ path: folder('empty') });
-    const first = insertSession(project.id, 'running');
-    const second = insertSession(project.id, 'process_exited');
-    const sessions = service.listSessions(project.id);
-    expect(sessions.map((s) => s.id)).toEqual([first, second]);
-    expect(sessions[0]).toEqual({
-      id: first,
-      projectId: project.id,
-      name: expect.any(String) as string,
-      agentType: 'shell',
-      workingDirectory: projectsRoot,
-      tmuxSessionName: `termhub_${first}`,
-      status: 'running',
-      createdAt: expect.any(Number) as number,
-      updatedAt: expect.any(Number) as number,
-      lastActiveAt: null,
-    });
-    expect(JSON.stringify(sessions)).not.toContain('secret');
-    expect(service.listSessions(empty.id)).toEqual([]);
-  });
-
-  it('unknown project -> PROJECT_NOT_FOUND', async () => {
-    await expectCode(() => service.listSessions(crypto.randomUUID()), 'PROJECT_NOT_FOUND');
-  });
-});
-
 describe('WorkspaceService', () => {
   it('selects a project and persists it across a reopen', async () => {
     const workspace = new WorkspaceService({ database: provider });
-    expect(workspace.get()).toEqual({ selectedProjectId: null });
+    expect(workspace.get()).toEqual({ selectedProjectId: null, activeSessionId: null });
     const project = await service.create({ path: folder('ws') });
-    expect(workspace.selectProject(project.id)).toEqual({ selectedProjectId: project.id });
+    expect(workspace.selectProject(project.id)).toEqual({ selectedProjectId: project.id, activeSessionId: null });
 
     db.close();
     db = openDatabase({ filePath: dbFile, migrationsFolder: MIGRATIONS });
     provider.database = db;
-    expect(workspace.get()).toEqual({ selectedProjectId: project.id });
+    expect(workspace.get()).toEqual({ selectedProjectId: project.id, activeSessionId: null });
 
-    expect(workspace.selectProject(null)).toEqual({ selectedProjectId: null });
-    expect(workspace.get()).toEqual({ selectedProjectId: null });
+    expect(workspace.selectProject(null)).toEqual({ selectedProjectId: null, activeSessionId: null });
+    expect(workspace.get()).toEqual({ selectedProjectId: null, activeSessionId: null });
   });
 
   it('refuses an unknown project and keeps the current selection', async () => {
@@ -396,7 +367,7 @@ describe('WorkspaceService', () => {
     const project = await service.create({ path: folder('ws2') });
     workspace.selectProject(project.id);
     await expectCode(() => workspace.selectProject(crypto.randomUUID()), 'PROJECT_NOT_FOUND');
-    expect(workspace.get()).toEqual({ selectedProjectId: project.id });
+    expect(workspace.get()).toEqual({ selectedProjectId: project.id, activeSessionId: null });
   });
 
   it('reports a dangling selection as null', () => {
@@ -408,7 +379,7 @@ describe('WorkspaceService', () => {
       layoutConfig: null,
       updatedAt: 1,
     });
-    expect(workspace.get()).toEqual({ selectedProjectId: null });
+    expect(workspace.get()).toEqual({ selectedProjectId: null, activeSessionId: null });
     getProject.mockRestore();
     vi.restoreAllMocks();
   });
@@ -428,9 +399,9 @@ describe('database unavailable', () => {
       () => projects.update({ id, name: 'x' }),
       () => projects.relocate({ id, path: projectsRoot }),
       () => projects.delete({ id }),
-      () => projects.listSessions(id),
       () => workspace.get(),
       () => workspace.selectProject(null),
+      () => workspace.selectSession(null),
     ];
     for (const call of calls) {
       expect(await expectCode(call, 'DATABASE_UNAVAILABLE')).toBe(DATABASE_UNAVAILABLE_MESSAGE);

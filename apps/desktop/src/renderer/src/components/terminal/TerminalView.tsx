@@ -113,6 +113,7 @@ const EMPTY_QUERY: SearchQuery = { text: '', caseSensitive: false, regex: false 
  *                     tmux pane history is untouched and comes back (prefilled)
  *                     on the next attach.
  * - Shift+PageUp/Down scroll one page; Cmd+Up/Down scroll to top / bottom
+ * - Cmd+N, Cmd+Shift+N, Cmd+1…9: app shortcuts, never typed into the terminal
  */
 export function TerminalView({ clientId, initialSize, className }: TerminalViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -319,6 +320,19 @@ export function TerminalView({ clientId, initialSize, className }: TerminalViewP
             return consume(event);
           }
           return true;
+        case 'KeyN':
+        case 'Digit1':
+        case 'Digit2':
+        case 'Digit3':
+        case 'Digit4':
+        case 'Digit5':
+        case 'Digit6':
+        case 'Digit7':
+        case 'Digit8':
+        case 'Digit9':
+          // App shortcuts (new project / new session / nth session), handled
+          // by the window-level listener: never sent to the PTY.
+          return false;
         case 'KeyK':
           if (!shiftKey) {
             term.clear();

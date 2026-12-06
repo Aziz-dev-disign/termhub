@@ -85,3 +85,47 @@ export class ProjectHasSessionsError extends Error {
 function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
+
+// ---------------------------------------------------------------------------
+// Phase 4 — session manager. Same rule: user-safe messages only.
+// ---------------------------------------------------------------------------
+
+export class SessionRecordNotFoundError extends Error {
+  override readonly name = 'SessionRecordNotFoundError';
+  constructor() {
+    super('This session no longer exists.');
+  }
+}
+
+export class SessionIsLiveError extends Error {
+  override readonly name = 'SessionIsLiveError';
+  constructor(operation: 'delete' | 'restart') {
+    super(
+      operation === 'delete'
+        ? 'This session is still running. Stop it first, then delete it.'
+        : 'This session is still running: it cannot be restarted.',
+    );
+  }
+}
+
+export class SessionAlreadyLinkedError extends Error {
+  override readonly name = 'SessionAlreadyLinkedError';
+  constructor() {
+    super('This tmux session already belongs to a TermHub session.');
+  }
+}
+
+const WORKING_DIRECTORY_MESSAGES: Record<ProjectPathInvalidReason, string> = {
+  'not-absolute': 'The working directory must be an absolute path.',
+  'not-found': 'The working directory does not exist.',
+  'not-directory': 'The working directory is not a folder.',
+  'permission-denied': 'TermHub does not have permission to open the working directory.',
+  root: 'The root folder (/) cannot be used as a working directory.',
+};
+
+export class WorkingDirectoryInvalidError extends Error {
+  override readonly name = 'WorkingDirectoryInvalidError';
+  constructor(readonly reason: ProjectPathInvalidReason) {
+    super(WORKING_DIRECTORY_MESSAGES[reason]);
+  }
+}
