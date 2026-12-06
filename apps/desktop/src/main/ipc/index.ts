@@ -2,6 +2,7 @@ import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import type { AppContext } from '../services/app-context';
 import { createIpcRegistrar, type IpcRegistrar } from './ipc-helper';
 import { registerAgentHandlers } from './agents';
+import { registerGitHandlers } from './git';
 import { registerProjectHandlers } from './projects';
 import { registerSessionHandlers } from './sessions';
 import { registerSystemHandlers } from './system';
@@ -29,4 +30,5 @@ export function registerIpcHandlers(ctx: AppContext): void {
   registerWorkspaceHandlers(ipc, ctx);
   registerSessionHandlers(ipc, ctx);
   registerAgentHandlers(ipc, ctx);
+  registerGitHandlers(ipc, ctx);
 }

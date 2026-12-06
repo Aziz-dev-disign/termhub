@@ -162,6 +162,7 @@ test('renderer is sandboxed: no Node, minimal window.termhub API', async () => {
       workspaceKeys: api ? Object.keys(api.workspace as object).sort() : null,
       editKeys: api ? Object.keys(api.edit as object).sort() : null,
       menuKeys: api ? Object.keys(api.menu as object).sort() : null,
+      gitKeys: api ? Object.keys(api.git as object).sort() : null,
       apiFrozen: api ? Object.isFrozen(api) : null,
     };
   });
@@ -170,8 +171,8 @@ test('renderer is sandboxed: no Node, minimal window.termhub API', async () => {
   expect(probe.nodeVersion).toBeNull();
   expect(probe.bufferType).toBe('undefined');
   // Phase 2 added the `projects` and `workspace` namespaces, Phase 4 `sessions`, Phase 5 `agents`,
-  // Phase 6 `edit` (paste through Main) and `menu` (native menu commands).
-  expect(probe.apiKeys).toEqual(['agents', 'edit', 'menu', 'projects', 'sessions', 'system', 'terminal', 'workspace']);
+  // Phase 6 `edit` (paste through Main) and `menu` (native menu commands), Phase 7 `git` (read-only status).
+  expect(probe.apiKeys).toEqual(['agents', 'edit', 'git', 'menu', 'projects', 'sessions', 'system', 'terminal', 'workspace']);
   expect(probe.systemKeys).toEqual(['getInfo']);
   expect(probe.terminalKeys).toEqual(
     [
@@ -198,6 +199,8 @@ test('renderer is sandboxed: no Node, minimal window.termhub API', async () => {
   expect(probe.workspaceKeys).toEqual(['get', 'saveLayout', 'selectProject', 'selectSession']);
   expect(probe.editKeys).toEqual(['paste']);
   expect(probe.menuKeys).toEqual(['onCommand']);
+  // Phase 7: READ-ONLY Git — a single status query, nothing that acts on a repository.
+  expect(probe.gitKeys).toEqual(['status']);
 
   // The bridge works and reports the isolated socket, not the real one.
   const info = await page.evaluate(() =>

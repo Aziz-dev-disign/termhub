@@ -1,5 +1,6 @@
 import { FolderOpen } from 'lucide-react';
 
+import { GitPanel } from '@renderer/components/git/GitPanel';
 import { EmptyState } from '@renderer/components/ui/empty-state';
 import { ScrollArea } from '@renderer/components/ui/scroll-area';
 import { useSelectedProject } from '@renderer/stores/projects-store';
@@ -8,7 +9,7 @@ import { ProjectHeader } from './ProjectHeader';
 import { ProjectSessions } from './ProjectSessions';
 import { ProjectUnavailableBanner } from './ProjectUnavailableBanner';
 
-/** Main area for the selected project: identity, folder state, saved sessions. */
+/** Main area for the selected project: identity, folder state, saved sessions, read-only Git status. */
 export function ProjectView() {
   const project = useSelectedProject();
 
@@ -37,6 +38,7 @@ export function ProjectView() {
         <div className="mx-auto grid w-full max-w-3xl gap-4 px-5 py-5">
           {project.availability !== 'available' ? <ProjectUnavailableBanner project={project} /> : null}
           <ProjectSessions projectId={project.id} />
+          <GitPanel projectId={project.id} />
         </div>
       </ScrollArea>
     </section>

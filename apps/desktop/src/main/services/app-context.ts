@@ -3,6 +3,7 @@ import type { createLogger } from '../logger';
 import type { SenderValidator } from '../security/sender';
 import type { AgentService } from './agent-service';
 import type { DatabaseService } from './database-service';
+import type { GitService } from './git-service';
 import type { ProjectService } from './project-service';
 import type { SessionService } from './session-service';
 import type { SystemInfoService } from './system-info-service';
@@ -27,4 +28,6 @@ export interface AppContext {
   readonly sessions: SessionService;
   /** Phase 5: agent registry (cached detection) and agent command planning. */
   readonly agents: AgentService;
+  /** Phase 7: READ-ONLY Git status (dedup + short cache). */
+  readonly git: GitService;
 }
