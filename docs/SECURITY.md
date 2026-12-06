@@ -384,3 +384,13 @@ environment), `services/agent-service.ts`, `services/session-service.ts`,
 - **(future)** Electron fuses (`runAsNode` off, `EnableNodeCliInspectArguments`
   off, ASAR integrity) and code signing / notarization (packaging phase).
 - **(future)** Structured log file with rotation and redaction.
+
+### Phase 5 addendum — Codex bundled with the ChatGPT app
+
+The Codex CLI shipped inside `ChatGPT.app/Contents/Resources/codex-cli/bin/codex`
+(entrypoint declared by the bundle's `codex-package.json`) is searched AFTER
+the login-shell PATH, at two fixed locations (`/Applications` and
+`~/Applications`). Nothing from the renderer influences this lookup. The test
+hook `TERMHUB_AGENT_DISABLE_FALLBACK=1` disables it (tests only). End-to-end
+tests launch the real Codex with an isolated `CODEX_HOME` and never send a
+prompt.

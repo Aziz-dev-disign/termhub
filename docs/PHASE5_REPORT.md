@@ -1,11 +1,11 @@
 # Phase 5 — Agent Manager
 
-**Date :** 2026-12-07 · **Statut :** En validation (en attente de l'utilisateur)
+**Date :** 2026-12-07 · **Statut :** Terminé (validé par l'utilisateur)
 
 ## Décisions utilisateur
 
 1. **Lancement :** la commande de l'agent est tapée une seule fois dans le shell de connexion, avec l'environnement du profil (PATH, nvm, variables). Quand l'agent se termine, l'utilisateur revient dans son shell.
-2. **Codex** n'est pas installé et ne doit pas l'être. Son adaptateur suit la documentation officielle et n'est testé qu'avec un exécutable factice.
+2. **Codex** : non installé au départ (adaptateur écrit selon la documentation officielle). L'utilisateur l'a ensuite installé via l'application ChatGPT ; il a alors été vérifié en réel (voir « Correctifs après retour utilisateur »).
 3. **Identifiant de conversation Claude :** assigné au lancement (`claude --session-id <uuid>`), enregistré, puis repris avec `claude --resume <uuid>`.
 
 ## Faits vérifiés avant l'intégration
@@ -58,6 +58,17 @@
 - **Panneau de session terminée :** il indique que la reprise dépend de l'agent, sans rien promettre.
 - **Section « Agents »** dans les paramètres.
 
+## Correctifs après retour utilisateur
+- **Écran vide sans projet :** le bouton principal « New session » était désactivé, une impasse. Il est remplacé par « Add project folder… », qui ouvre le sélecteur de dossier. Test e2e ajouté (Phase 2).
+- **Codex installé avec l'application ChatGPT :** le CLI se trouve dans `ChatGPT.app/Contents/Resources/codex-cli/bin/codex` (point d'entrée déclaré dans `codex-package.json`), sans être dans le PATH.
+  - L'adaptateur cherche maintenant cet emplacement après le PATH ; le PATH reste prioritaire.
+  - Le mécanisme de test `TERMHUB_AGENT_DISABLE_FALLBACK=1` désactive ce repli. Il garde déterministes les tests « Codex absent » et est activé dans la configuration Vitest et l'environnement e2e par défaut.
+- **Vérification réelle de Codex 0.174.0-alpha.17 :**
+  - son `--help` liste `resume`, et `resume --help` définit `--last` et `[SESSION_ID]` (UUID ou nom), ce qui confirme les hypothèses de l'adaptateur ;
+  - détection `available` avec toutes les capacités attendues ;
+  - lancement réel dans un `CODEX_HOME` isolé (votre `~/.codex` n'est jamais touché), **sans envoyer de message** ;
+  - Ctrl+C ramène au shell.
+
 ## Corrections d'intégration (Tech Lead)
 - **Test e2e de validation :** `relaunch(undefined)` déclenchait la valeur par défaut du paramètre et gardait le faux Codex dans le PATH. Le helper accepte maintenant `null` pour relancer sans agent factice.
 
@@ -84,10 +95,10 @@
 
 | Critère | Statut |
 |---|---|
-| Créer une session avec Claude Code, Codex ou un shell classique sans changer d'interface | ✅ pour Claude Code et le shell (réels) ; ✅ pour Codex avec exécutable factice. **Le lancement réel de Codex n'est pas vérifié** (non installé, sur décision de l'utilisateur). |
+| Créer une session avec Claude Code, Codex ou un shell classique sans changer d'interface | ✅ Claude Code, Codex (version de l'application ChatGPT) et shell, lancés en réel. Les modes de reprise de Codex sont vérifiés par l'argv avec un exécutable factice et par l'aide réelle. |
 
 ## Limites / points ouverts
-- **Codex réel non vérifié :** le format réel de son aide pourrait différer des hypothèses tirées de la documentation, ce qui affecterait la détection des capacités.
+- **Codex de l'application ChatGPT :** c'est une version alpha. Son emplacement dans le bundle peut changer avec une mise à jour de ChatGPT ; la détection affichera alors « missing » avec le lien d'installation. La reprise réelle d'une conversation Codex n'est pas testée, car elle nécessiterait une conversation réelle (réseau, compte).
 - **Reprise d'une conversation Claude jamais sauvegardée** (aucun message envoyé) : Claude affiche sa propre erreur, et l'utilisateur reste dans le shell.
 - **`continue-last` et `picker`** ne mettent pas à jour l'identifiant enregistré : TermHub ne peut pas savoir quelle conversation l'agent a choisie.
 - **Détection relancée à chaque ouverture** du dialogue de création, ce qui exécute `--version` et `--help` des agents. Si c'est trop coûteux, on peut passer au cache seul.

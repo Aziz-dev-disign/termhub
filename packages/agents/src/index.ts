@@ -14,5 +14,12 @@ export {
 export { PROBE_MAX_BUFFER, PROBE_TIMEOUT_MS, findExecutable } from './process';
 export { NO_CAPABILITIES, parseVersion, type AdapterProbeOptions } from './adapter-common';
 export { CLAUDE_CODE_DOCS_URL, claudeCapabilitiesFromHelp, createClaudeCodeAdapter } from './claude-code';
-export { CODEX_DOCS_URL, codexCapabilitiesFromHelp, createCodexAdapter } from './codex';
+export {
+  CODEX_DOCS_URL,
+  DISABLE_FALLBACK_ENV,
+  codexCapabilitiesFromHelp,
+  createCodexAdapter,
+  defaultCodexFallbackDirs,
+  type CodexAdapterOptions,
+} from './codex';
 export { createAgentRegistry, type CreateAgentRegistryOptions } from './registry';

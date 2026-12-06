@@ -1,3 +1,5 @@
+import { homedir } from 'node:os';
+import path from 'node:path';
 import {
   command,
   describeProbeFailure,
@@ -16,6 +18,26 @@ import { AgentResumeUnsupportedError, type AgentAdapter, type AgentCapabilities 
 
 export const CODEX_DOCS_URL = 'https://developers.openai.com/codex/cli';
 export const CODEX_EXECUTABLE = 'codex';
+
+/** Test-only: set to "1" to ignore the fallback locations (deterministic "missing"). */
+export const DISABLE_FALLBACK_ENV = 'TERMHUB_AGENT_DISABLE_FALLBACK';
+
+/**
+ * Official OpenAI bundle locations searched AFTER the login-shell PATH: the
+ * ChatGPT desktop app ships the Codex CLI at
+ * `ChatGPT.app/Contents/Resources/codex-cli/bin/codex` (entrypoint declared in
+ * its `codex-package.json`) without putting it on the PATH.
+ */
+export function defaultCodexFallbackDirs(home: string = homedir(), env: NodeJS.ProcessEnv = process.env): string[] {
+  if (env[DISABLE_FALLBACK_ENV] === '1') return [];
+  const bundle = 'ChatGPT.app/Contents/Resources/codex-cli/bin';
+  return [path.join('/Applications', bundle), path.join(home, 'Applications', bundle)];
+}
+
+export interface CodexAdapterOptions extends AdapterProbeOptions {
+  /** Directories searched after the PATH. Default: defaultCodexFallbackDirs(). */
+  fallbackDirs?: readonly string[];
+}
 
 const IDENTITY: AdapterIdentity = { agentType: 'codex', name: 'Codex', docsUrl: CODEX_DOCS_URL };
 
@@ -36,8 +58,8 @@ export function codexCapabilitiesFromHelp(help: string, resumeHelp: string | nul
 }
 
 /**
- * OpenAI Codex CLI adapter (official docs; NOT verified against a real install
- * on the development Mac). Mapping:
+ * OpenAI Codex CLI adapter (official docs; verified against codex-cli
+ * 0.174.0-alpha.17 bundled with the ChatGPT app). Mapping:
  * - start: `codex`
  * - resume by id: `codex resume <id>`
  * - continue-last: `codex resume --last`
@@ -45,7 +67,8 @@ export function codexCapabilitiesFromHelp(help: string, resumeHelp: string | nul
  * `--version` is not documented: a failing `--version` gives version null (not
  * an error) as long as `--help` works.
  */
-export function createCodexAdapter(options: AdapterProbeOptions = {}): AgentAdapter {
+export function createCodexAdapter(options: CodexAdapterOptions = {}): AgentAdapter {
+  const fallbackDirs = options.fallbackDirs ?? defaultCodexFallbackDirs();
   return {
     agentType: IDENTITY.agentType,
     name: IDENTITY.name,
@@ -53,9 +76,14 @@ export function createCodexAdapter(options: AdapterProbeOptions = {}): AgentAdap
 
     async detect(environment) {
       try {
-        const executable = await findExecutable(CODEX_EXECUTABLE, environment.pathDirs);
+        const executable =
+          (await findExecutable(CODEX_EXECUTABLE, environment.pathDirs)) ??
+          (await findExecutable(CODEX_EXECUTABLE, fallbackDirs));
         if (!executable) {
-          return makeInfo(IDENTITY, { status: 'missing', reason: 'codex was not found in the login-shell PATH' });
+          return makeInfo(IDENTITY, {
+            status: 'missing',
+            reason: 'codex was not found in the login-shell PATH nor in the ChatGPT app bundle',
+          });
         }
         const helpResult = await probe(executable, ['--help'], environment, options);
         if (!helpResult.ok) {
