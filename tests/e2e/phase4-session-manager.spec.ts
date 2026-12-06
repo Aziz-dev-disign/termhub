@@ -247,8 +247,14 @@ test('several independent sessions in one project: shell + command mode, Ctrl+C 
   await ensureProject(app(), project.id);
   await openNewSessionDialog(page);
   await expect(page.getByTestId('new-session-agent-shell')).toBeEnabled();
-  await expect(page.getByTestId('new-session-agent-claude-code')).toBeDisabled();
-  await expect(page.getByTestId('new-session-agent-codex')).toBeDisabled();
+  // Phase 5: agent entries are enabled exactly when detected as available
+  // (machine-dependent; covered in detail by phase5-agent-manager.spec.ts).
+  for (const agent of ['claude-code', 'codex']) {
+    const btn = page.getByTestId(`new-session-agent-${agent}`);
+    await expect(btn).toHaveAttribute('data-agent-status', /^(available|missing|unsupported|error)$/);
+    if ((await btn.getAttribute('data-agent-status')) === 'available') await expect(btn).toBeEnabled();
+    else await expect(btn).toBeDisabled();
+  }
   await expect(page.getByTestId('new-session-cwd')).toContainText(project.path);
   const defaultName = (await page.getByTestId('new-session-name').getAttribute('placeholder')) ?? '';
   expect(defaultName).toMatch(/\S/);
@@ -1031,11 +1037,11 @@ test('IPC validation: confirm required, control characters, bad ids, unknown ids
       `command ${JSON.stringify(command.slice(0, 12))}`,
     );
   }
-  // Agents other than the shell are not launchable in Phase 4.
+  // Phase 5: an agent session requires agentLaunch (details in phase5-agent-manager.spec.ts).
   expectErrorCode(
     await sessionsApi.create(page, { ...base, agentType: 'claude-code', startup: { mode: 'shell' } }),
     'VALIDATION_ERROR',
-    'claude-code',
+    'claude-code without agentLaunch',
   );
   // Bad ids.
   expectErrorCode(

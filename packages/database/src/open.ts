@@ -3,6 +3,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { createAgentSessionsRepository } from './agent-sessions';
 import { createProjectsRepository } from './projects';
 import { createPreferencesRepository, createWorkspaceStateRepository, type Db } from './repositories';
 import { createSessionsRepository } from './sessions';
@@ -160,6 +161,7 @@ function createHandle(sqlite: Database.Database, db: Db, filePath: string, journ
     workspaceState: createWorkspaceStateRepository(getDb),
     projects: createProjectsRepository(getDb),
     sessions: createSessionsRepository(getDb),
+    agentSessions: createAgentSessionsRepository(getDb),
     transaction<T>(fn: () => T): T {
       getDb();
       return sqlite.transaction(fn)();

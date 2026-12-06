@@ -9,6 +9,8 @@ import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import type {
+  AgentLaunch,
+  AgentType,
   Project,
   SessionsListing,
   SessionStatus,
@@ -165,8 +167,14 @@ export interface CreateSessionOptions {
   /** Project id; defaults to the selected/first/auto-created project. */
   project?: string;
   name?: string;
-  /** Startup command (mode "command"); shell mode when omitted. */
+  /** Startup command (mode "command"); shell mode when omitted. Shell sessions only. */
   command?: string;
+  /** Phase 5: agent picked in the dialog (default: the shell). */
+  agent?: AgentType;
+  /** Phase 5: launch mode radio for agents (default 'new'). */
+  launch?: AgentLaunch['mode'];
+  /** Phase 5: conversation id typed in `new-session-external-id` (launch 'resume'). */
+  externalId?: string;
   /** Working directory picked with the (stubbed) native picker. */
   cwd?: string;
   /** How the dialog is opened. */
@@ -213,6 +221,15 @@ export async function createSessionViaUi(
     await stubPicker(app, opts.cwd);
     await page.getByTestId('new-session-cwd-browse').click();
     await expect(page.getByTestId('new-session-cwd')).toContainText(path.basename(opts.cwd));
+  }
+  if (opts.agent !== undefined && opts.agent !== 'shell') {
+    const agentBtn = page.getByTestId(`new-session-agent-${opts.agent}`);
+    await expect(agentBtn).toHaveAttribute('data-agent-status', 'available');
+    await expect(agentBtn).toBeEnabled();
+    await agentBtn.click();
+    const mode = opts.launch ?? 'new';
+    await page.getByTestId(`new-session-launch-${mode}`).click();
+    if (mode === 'resume') await page.getByTestId('new-session-external-id').fill(opts.externalId ?? '');
   }
   if (opts.command !== undefined) {
     await page.getByTestId('new-session-mode-command').click();
@@ -306,4 +323,17 @@ export function expectEventsClean(userDataDir: string, secrets: string[]): Sessi
     }
   }
   return events;
+}
+
+export interface AgentSessionRow {
+  id: string;
+  session_id: string;
+  provider: string;
+  external_session_id: string | null;
+  metadata: string | null;
+}
+
+/** Phase 5: rows of `agent_sessions` (app CLOSED). */
+export function dbAgentSessions(userDataDir: string): AgentSessionRow[] {
+  return readDb(userDataDir, (db) => db.prepare('SELECT * FROM agent_sessions ORDER BY rowid').all() as AgentSessionRow[]);
 }

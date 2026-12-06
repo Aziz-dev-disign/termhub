@@ -1,6 +1,6 @@
 # Phase 4 — Session Manager
 
-**Date :** 2026-12-07 · **Statut :** En validation (en attente de l'utilisateur)
+**Date :** 2026-12-07 · **Statut :** Terminé (validé par l'utilisateur)
 
 ## Décisions utilisateur
 

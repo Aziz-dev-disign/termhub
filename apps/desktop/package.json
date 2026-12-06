@@ -13,6 +13,7 @@
     "typecheck:web": "tsc -p tsconfig.web.json"
   },
   "dependencies": {
+    "@termhub/agents": "*",
     "@termhub/database": "*",
     "@termhub/shared": "*",
     "@termhub/terminal-engine": "*",

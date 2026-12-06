@@ -9,10 +9,12 @@ import {
   type SessionsListing,
   type SessionStartup,
   type SessionStatus,
+  type AgentType,
   type TermHubSession,
   type TmuxSessionDetails,
   type TmuxSessionInfo,
 } from '@termhub/shared';
+import { AgentUnavailableError } from '@termhub/agents';
 import {
   SessionTmuxNameConflictError,
   type JsonValue,
@@ -23,7 +25,9 @@ import {
 } from '@termhub/database';
 import { SessionNotFoundError, TmuxNotFoundError, type Disposable } from '@termhub/terminal-engine';
 import { describeError, type Logger } from '../logger';
+import { isLaunchableAgent, type AgentLaunchPlan, type AgentService } from './agent-service';
 import {
+  InvalidRequestError,
   ProjectNotFoundError,
   ProjectPathInvalidError,
   SessionAlreadyLinkedError,
@@ -46,9 +50,14 @@ export interface SessionTerminal {
   onSessionEvent(listener: TerminalSessionListener): Disposable;
 }
 
+/** The part of AgentService the session manager needs (Phase 5; testable). */
+export type SessionAgents = Pick<AgentService, 'requireAvailable' | 'planCreate' | 'planRestart'>;
+
 export interface SessionServiceDeps {
   database: DatabaseProvider;
   terminal: SessionTerminal;
+  /** Phase 5: agent sessions. Without it, agent sessions are AGENT_UNAVAILABLE. */
+  agents?: SessionAgents;
   /** Sends `sessions:changed` to every window. Must not throw (guarded anyway). */
   broadcast: (event: SessionsChangedEvent) => void;
   logger: Logger;
@@ -57,6 +66,9 @@ export interface SessionServiceDeps {
   now?: () => number;
   generateId?: () => string;
 }
+
+/** Version of the `agent_sessions.metadata` JSON written by Phase 5. */
+const AGENT_METADATA_VERSION = 1;
 
 /** Version of the `startup_config` JSON written by Phase 4. */
 const STARTUP_CONFIG_VERSION = 1;
@@ -86,7 +98,10 @@ interface ReconcileOutcome extends ReconcileSummary {
  *
  * Invariants:
  * - three identities: TermHub id (uuid) / tmux name (`termhub_<another uuid>`,
- *   new on restart) / agent conversation (Phase 5);
+ *   new on restart) / agent conversation (`agent_sessions`, Phase 5: Claude
+ *   uuid assigned with `randomUUID()`, never derived from the other two);
+ * - agents are started only by an explicit create / restart action, never
+ *   automatically (startup, reconciliation, restore);
  * - nothing is ever relaunched automatically and no tmux session is killed
  *   except by the explicit, confirmed stop / kill operations;
  * - unknown (non-prefixed) tmux sessions are never listed; unlinked managed
@@ -196,13 +211,28 @@ export class SessionService {
   // Commands
   // -------------------------------------------------------------------------
 
+  /**
+   * Creates the record AND its tmux session (login shell). Agent sessions
+   * (Phase 5): the agent must be available and the launch mode supported
+   * BEFORE anything is created (AGENT_UNAVAILABLE / AGENT_RESUME_UNSUPPORTED);
+   * then the agent command line is typed ONCE into the login shell.
+   */
   create(req: CreateTermHubSessionRequest): Promise<TermHubSession> {
     return this.enqueue(async () => {
+      assertAgentRequest(req);
       const project = this.db().projects.get(req.projectId);
       if (!project) throw new ProjectNotFoundError();
       const cwd = await this.resolveWorkingDirectory(req.workingDirectory ?? project.path);
 
-      const name = req.name ?? defaultSessionName(this.db().sessions.listByProject(project.id));
+      let plan: AgentLaunchPlan | null = null;
+      if (isLaunchableAgent(req.agentType) && req.agentLaunch) {
+        const agents = this.requireAgents(req.agentType);
+        plan = agents.planCreate(await agents.requireAvailable(req.agentType), req.agentLaunch);
+      }
+
+      const db0 = this.db();
+      if (!db0.projects.get(project.id)) throw new ProjectNotFoundError();
+      const name = req.name ?? defaultSessionName(db0.sessions.listByProject(project.id), req.agentType);
       const startup = req.startup;
       const tmuxName = await this.deps.terminal.createTmuxSession({
         id: this.generateId(),
@@ -226,7 +256,14 @@ export class SessionService {
             startupConfig: toStartupConfig(startup),
             lastActiveAt: this.now(),
           });
-          db.sessions.appendEvent(created.id, 'created', { agentType: req.agentType, startupMode: startup.mode });
+          if (plan) this.upsertAgentSession(db, created.id, plan);
+          db.sessions.appendEvent(
+            created.id,
+            'created',
+            plan
+              ? { agentType: req.agentType, startupMode: startup.mode, agentLaunch: plan.mode }
+              : { agentType: req.agentType, startupMode: startup.mode },
+          );
           return created;
         });
       } catch (err) {
@@ -234,9 +271,16 @@ export class SessionService {
         await this.killCreatedSession(tmuxName);
         throw err;
       }
-      this.log.info('session created', { sessionId: record.id, tmuxSessionName: tmuxName, startupMode: startup.mode });
+      this.log.info('session created', {
+        sessionId: record.id,
+        tmuxSessionName: tmuxName,
+        agentType: req.agentType,
+        startupMode: startup.mode,
+        ...(plan ? { agentLaunch: plan.mode } : {}),
+      });
 
-      if (startup.mode === 'command') await this.typeStartupCommand(record, startup.command, 'create');
+      if (plan) await this.typeCommandLine(record, plan.commandLine, 'create:agent-command');
+      else if (startup.mode === 'command') await this.typeCommandLine(record, startup.command, 'create:startup-command');
       this.broadcastChanges([record.id]);
       return this.toSession(this.db().sessions.getById(record.id) ?? record);
     });
@@ -293,6 +337,19 @@ export class SessionService {
       const cwd = await this.resolveWorkingDirectory(record.workingDirectory);
       const startup = this.readStartup(record);
 
+      // Phase 5: agent sessions start the agent only on an explicit action
+      // (default 'none'). Availability and resume support are checked BEFORE
+      // the new tmux session is created (record unchanged on failure).
+      const agentType = record.agentType;
+      const agentAction = isLaunchableAgent(agentType) ? (req.agentAction ?? 'none') : null;
+      let plan: AgentLaunchPlan | null = null;
+      if (isLaunchableAgent(agentType) && agentAction && agentAction !== 'none') {
+        const agents = this.requireAgents(agentType);
+        const installation = await agents.requireAvailable(agentType);
+        const recorded = this.db().agentSessions.getBySession(record.id)?.externalSessionId ?? null;
+        plan = agents.planRestart(installation, agentAction, recorded);
+      }
+
       let tmuxName: string;
       try {
         tmuxName = await this.deps.terminal.createTmuxSession({
@@ -326,6 +383,7 @@ export class SessionService {
             lastActiveAt: this.now(),
           });
           if (!next) throw new SessionRecordNotFoundError();
+          if (plan) this.upsertAgentSession(db, record.id, plan);
           return next;
         });
       } catch (err) {
@@ -333,16 +391,26 @@ export class SessionService {
         throw err;
       }
 
-      let ranStartupCommand = false;
-      if (req.runStartupCommand && startup.mode === 'command') {
-        ranStartupCommand = await this.typeStartupCommand(updated, startup.command, 'restart');
+      if (agentAction !== null) {
+        if (plan) await this.typeCommandLine(updated, plan.commandLine, 'restart:agent-command');
+        this.appendEventSafe(record.id, 'restarted', { agentAction });
+        this.log.info('session restarted (explicit user request)', {
+          sessionId: record.id,
+          tmuxSessionName: tmuxName,
+          agentAction,
+        });
+      } else {
+        let ranStartupCommand = false;
+        if (req.runStartupCommand && startup.mode === 'command') {
+          ranStartupCommand = await this.typeCommandLine(updated, startup.command, 'restart:startup-command');
+        }
+        this.appendEventSafe(record.id, 'restarted', { ranStartupCommand });
+        this.log.info('session restarted (explicit user request)', {
+          sessionId: record.id,
+          tmuxSessionName: tmuxName,
+          ranStartupCommand,
+        });
       }
-      this.appendEventSafe(record.id, 'restarted', { ranStartupCommand });
-      this.log.info('session restarted (explicit user request)', {
-        sessionId: record.id,
-        tmuxSessionName: tmuxName,
-        ranStartupCommand,
-      });
       this.broadcastChanges([record.id]);
       return this.toSession(this.db().sessions.getById(record.id) ?? updated);
     });
@@ -593,16 +661,44 @@ export class SessionService {
     }
   }
 
-  /** Types the startup command once. Returns whether it was typed. Never logs the command. */
-  private async typeStartupCommand(record: SessionRecord, command: string, operation: 'create' | 'restart'): Promise<boolean> {
+  /**
+   * Types a startup command / agent command line once into the login shell.
+   * Returns whether it was typed. Never logs the command.
+   */
+  private async typeCommandLine(record: SessionRecord, line: string, operation: TypedOperation): Promise<boolean> {
     try {
-      await this.deps.terminal.typeText(record.tmuxSessionName, command, { enter: true });
+      await this.deps.terminal.typeText(record.tmuxSessionName, line, { enter: true });
       return true;
     } catch (err) {
       // The session itself exists: report through an event, not a failure.
-      this.log.warn('startup command could not be typed', { sessionId: record.id, operation, error: errorName(err) });
-      this.appendEventSafe(record.id, 'error', { operation: `${operation}:startup-command` });
+      this.log.warn('command line could not be typed', { sessionId: record.id, operation, error: errorName(err) });
+      this.appendEventSafe(record.id, 'error', { operation });
       return false;
+    }
+  }
+
+  private requireAgents(agentType: AgentType): SessionAgents {
+    if (!this.deps.agents) throw new AgentUnavailableError(`The ${agentType} agent is not available.`);
+    return this.deps.agents;
+  }
+
+  /** One agent_sessions row per session (replaced on restart). Never logged. */
+  private upsertAgentSession(db: TermHubDatabase, sessionId: string, plan: AgentLaunchPlan): void {
+    db.agentSessions.upsert({
+      sessionId,
+      provider: plan.agentType,
+      externalSessionId: plan.externalSessionId,
+      metadata: { version: AGENT_METADATA_VERSION, launch: plan.mode },
+    });
+  }
+
+  private externalSessionIdOf(record: SessionRecord): string | null {
+    if (!isLaunchableAgent(record.agentType)) return null;
+    try {
+      return this.deps.database.database?.agentSessions.getBySession(record.id)?.externalSessionId ?? null;
+    } catch (err) {
+      this.log.warn('agent session lookup failed', { sessionId: record.id, error: describeError(err) });
+      return null;
     }
   }
 
@@ -649,6 +745,7 @@ export class SessionService {
       tmuxSessionName: record.tmuxSessionName,
       status: record.status,
       startup: this.readStartup(record),
+      externalSessionId: this.externalSessionIdOf(record),
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
       lastActiveAt: record.lastActiveAt,
@@ -674,11 +771,37 @@ export function parseStartupConfig(value: JsonValue | null): SessionStartup | nu
   return parsed.data;
 }
 
-/** "Shell N": first free N within the project. */
-export function defaultSessionName(existing: readonly SessionRecord[]): string {
+const DEFAULT_NAME_PREFIX: Record<AgentType, string> = {
+  shell: 'Shell',
+  'claude-code': 'Claude',
+  codex: 'Codex',
+};
+
+type TypedOperation =
+  | 'create:startup-command'
+  | 'create:agent-command'
+  | 'restart:startup-command'
+  | 'restart:agent-command';
+
+/**
+ * Defence in depth (the IPC schema already enforces it): agents need an
+ * `agentLaunch` and have no startup command; shells never have an agentLaunch.
+ */
+function assertAgentRequest(req: CreateTermHubSessionRequest): void {
+  if (isLaunchableAgent(req.agentType)) {
+    if (!req.agentLaunch) throw new InvalidRequestError('agentLaunch is required for an agent session');
+    if (req.startup.mode !== 'shell') throw new InvalidRequestError('Agent sessions have no startup command');
+  } else if (req.agentLaunch) {
+    throw new InvalidRequestError('agentLaunch is not allowed for a shell session');
+  }
+}
+
+/** "Shell N" / "Claude N" / "Codex N": first free N within the project. */
+export function defaultSessionName(existing: readonly SessionRecord[], agentType: AgentType = 'shell'): string {
   const taken = new Set(existing.map((record) => record.name));
+  const prefix = DEFAULT_NAME_PREFIX[agentType];
   for (let n = 1; ; n += 1) {
-    const candidate = `Shell ${n}`;
+    const candidate = `${prefix} ${n}`;
     if (!taken.has(candidate)) return candidate;
   }
 }

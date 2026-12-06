@@ -15,6 +15,7 @@ const CONTEXT_LABEL: Record<ErrorContext, string> = {
   'session-info': 'Reading session details',
   session: 'Session action',
   projects: 'Projects',
+  agents: 'Agents',
 };
 
 /**

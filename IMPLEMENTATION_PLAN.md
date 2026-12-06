@@ -395,7 +395,7 @@ Un projet peut contenir plusieurs sessions indépendantes, avec une navigation f
 
 ### Résultat Phase 4 (2026-12-07)
 
-Statut : **en validation** — voir [`docs/PHASE4_REPORT.md`](docs/PHASE4_REPORT.md).
+Statut : **terminé (validé par l'utilisateur)** — voir [`docs/PHASE4_REPORT.md`](docs/PHASE4_REPORT.md).
 Décisions utilisateur : sessions tmux gérées sans métadonnées affichées dans une section « Unlinked » (attacher, adopter, arrêter avec confirmation) ; commande de démarrage tapée une fois dans le shell de connexion ; node-pty supprimé.
 
 ---
@@ -408,40 +408,40 @@ Ajouter la gestion multi-agents.
 
 ### 8.1 Agent Registry
 
-- [ ] Créer le registre d'agents.
-- [ ] Définir le contrat commun.
-- [ ] Enregistrer les adaptateurs.
-- [ ] Détecter les installations.
-- [ ] Récupérer les versions.
-- [ ] Gérer les erreurs d'installation.
+- [x] Créer le registre d'agents.
+- [x] Définir le contrat commun.
+- [x] Enregistrer les adaptateurs.
+- [x] Détecter les installations.
+- [x] Récupérer les versions.
+- [x] Gérer les erreurs d'installation.
 
 ### 8.2 Claude Code Adapter
 
-- [ ] Détecter Claude Code.
-- [ ] Identifier son exécutable.
-- [ ] Lancer Claude Code.
-- [ ] Définir le répertoire de travail.
-- [ ] Reprendre une session par identifiant.
-- [ ] Continuer la dernière session du répertoire lorsque demandé.
-- [ ] Enregistrer l'identifiant externe lorsque disponible.
+- [x] Détecter Claude Code.
+- [x] Identifier son exécutable.
+- [x] Lancer Claude Code.
+- [x] Définir le répertoire de travail.
+- [x] Reprendre une session par identifiant.
+- [x] Continuer la dernière session du répertoire lorsque demandé.
+- [x] Enregistrer l'identifiant externe lorsque disponible.
 
 ### 8.3 Codex Adapter
 
-- [ ] Détecter Codex CLI.
-- [ ] Identifier son exécutable.
-- [ ] Lancer Codex.
-- [ ] Définir le répertoire de travail.
-- [ ] Reprendre une session par identifiant.
-- [ ] Gérer la reprise de la dernière session lorsque supportée.
-- [ ] Enregistrer l'identifiant externe lorsque disponible.
+- [x] Détecter Codex CLI.
+- [x] Identifier son exécutable.
+- [x] Lancer Codex.
+- [x] Définir le répertoire de travail.
+- [x] Reprendre une session par identifiant.
+- [x] Gérer la reprise de la dernière session lorsque supportée.
+- [x] Enregistrer l'identifiant externe lorsque disponible.
 
 ### 8.4 Shell Adapter
 
-- [ ] Détecter le shell.
-- [ ] Récupérer le shell configuré.
-- [ ] Lancer le shell.
-- [ ] Définir le répertoire.
-- [ ] Permettre une commande personnalisée.
+- [x] Détecter le shell.
+- [x] Récupérer le shell configuré.
+- [x] Lancer le shell.
+- [x] Définir le répertoire.
+- [x] Permettre une commande personnalisée.
 
 ### 8.5 Tests
 
@@ -456,6 +456,11 @@ Ajouter la gestion multi-agents.
 ### Critères d'acceptation
 
 L'utilisateur peut créer une session avec Claude Code, Codex ou un shell classique sans changer d'interface.
+
+### Résultat Phase 5 (2026-12-07)
+
+Statut : **en validation** — voir [`docs/PHASE5_REPORT.md`](docs/PHASE5_REPORT.md).
+Décisions utilisateur : la commande de l'agent est tapée une fois dans le shell de connexion (l'utilisateur revient au shell à la sortie de l'agent) ; Codex n'est pas installé (adaptateur testé avec un exécutable factice, lancement réel non vérifié) ; l'identifiant de conversation Claude est assigné au lancement (`--session-id <uuid>`) puis repris avec `--resume <uuid>`.
 
 ---
 
@@ -693,8 +698,8 @@ Maintenir ce tableau à jour :
 | 1 | Fondations | Terminé |
 | 2 | Project Manager | Terminé |
 | 3 | Terminal Engine | Terminé |
-| 4 | Session Manager | En validation |
-| 5 | Agent Manager | À faire |
+| 4 | Session Manager | Terminé |
+| 5 | Agent Manager | En validation |
 | 6 | Workspace et interface | À faire |
 | 7 | Git Integration | À faire |
 | 8 | Restauration | À faire |

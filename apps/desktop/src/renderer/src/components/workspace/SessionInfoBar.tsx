@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import type { TmuxSessionDetails } from '@termhub/shared';
-import { Activity, Folder, Hash, Maximize2, RotateCcw, Square, SquareTerminal, Unplug } from 'lucide-react';
+import { Activity, Check, Copy, Folder, Hash, Maximize2, RotateCcw, Square, SquareTerminal, Unplug } from 'lucide-react';
 
+import { SessionAgent } from '@renderer/components/agents/AgentIcon';
 import { Badge } from '@renderer/components/ui/badge';
 import { Button } from '@renderer/components/ui/button';
 import { Separator } from '@renderer/components/ui/separator';
@@ -116,6 +117,39 @@ function SessionDetailsRow({ details }: { details: TmuxSessionDetails | null }) 
   );
 }
 
+/**
+ * The agent conversation id recorded by TermHub (copyable). Shown only when
+ * known: TermHub never guesses it.
+ */
+function ExternalSessionId({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = (): void => {
+    navigator.clipboard
+      .writeText(id)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      })
+      .catch(() => {
+        // Clipboard refused (rare): the id stays selectable in the tooltip / text.
+      });
+  };
+  return (
+    <button
+      type="button"
+      data-testid="session-info-external-id"
+      data-external-id={id}
+      onClick={copy}
+      title={`Agent conversation id: ${id}\nClick to copy`}
+      aria-label={copied ? 'Conversation id copied' : `Copy agent conversation id ${id}`}
+      className="app-no-drag flex max-w-[11rem] min-w-0 shrink items-center gap-1 rounded-sm px-1 py-px font-mono text-2xs text-subtle-foreground outline-none hover:bg-surface-3 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3 [&_svg]:shrink-0"
+    >
+      <span className="min-w-0 truncate">{id}</span>
+      {copied ? <Check className="text-success" /> : <Copy />}
+    </button>
+  );
+}
+
 /** Header of the Workspace: shown session, client status, detach / re-attach / stop. */
 export function SessionInfoBar({ shown }: { shown: ShownSession }) {
   const status = useTerminalStore((s) => s.status);
@@ -154,12 +188,13 @@ export function SessionInfoBar({ shown }: { shown: ShownSession }) {
             <>
               <span
                 data-testid="session-info-name"
-                className="app-no-drag min-w-0 truncate text-sm font-medium text-foreground/90 select-text"
+                className="app-no-drag max-w-[16rem] shrink-0 truncate text-sm font-medium text-foreground/90 select-text"
                 title={record.name}
               >
                 {record.name}
               </span>
               <SessionStatusBadge status={record.status} compact testId="session-info-status" />
+              <SessionAgent agentType={record.agentType} label />
               {projectName ? (
                 <span data-testid="session-info-project" className="shrink-0 truncate text-xs text-muted-foreground">
                   {projectName}
@@ -168,11 +203,12 @@ export function SessionInfoBar({ shown }: { shown: ShownSession }) {
               <Separator orientation="vertical" className="h-3.5" />
               <span
                 data-testid="session-info-tmux"
-                className="app-no-drag min-w-0 shrink truncate font-mono text-2xs text-subtle-foreground select-text"
+                className="app-no-drag min-w-0 shrink-[3] truncate font-mono text-2xs text-subtle-foreground select-text"
                 title={`tmux session ${record.tmuxSessionName}`}
               >
                 {record.tmuxSessionName}
               </span>
+              {record.externalSessionId ? <ExternalSessionId id={record.externalSessionId} /> : null}
             </>
           ) : tmuxName ? (
             <>

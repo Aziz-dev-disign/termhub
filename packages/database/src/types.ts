@@ -235,12 +235,53 @@ export interface SessionsRepository {
 /** @deprecated Phase 2 name. */
 export type SessionsReadRepository = SessionsRepository;
 
+// ---------------------------------------------------------------------------
+// Phase 5 — agent conversations (table agent_sessions)
+// ---------------------------------------------------------------------------
+
+export type AgentProviderValue = 'claude-code' | 'codex';
+
+/**
+ * The agent conversation currently associated with a TermHub session: at most
+ * ONE row per session (upserted). A distinct identity from the TermHub session
+ * id and the tmux name. `externalSessionId` is null when unknown (never guessed).
+ */
+export interface AgentSessionRecord {
+  id: string;
+  sessionId: string;
+  provider: AgentProviderValue;
+  externalSessionId: string | null;
+  /** Opaque JSON owned by Main (e.g. launch mode). Never secrets, prompts or output. */
+  metadata: JsonValue | null;
+}
+
+export interface AgentSessionInput {
+  sessionId: string;
+  provider: AgentProviderValue;
+  externalSessionId: string | null;
+  metadata: JsonValue | null;
+}
+
+export interface AgentSessionsRepository {
+  getBySession(sessionId: string): AgentSessionRecord | null;
+  /**
+   * Inserts or replaces the row of `sessionId` (keeps the row id on replace).
+   * Throws SessionProjectNotFoundError-like FK error (plain Error) if the
+   * session does not exist; TypeError on invalid input.
+   */
+  upsert(input: AgentSessionInput): AgentSessionRecord;
+  /** Returns true if a row was deleted. (Also removed by session delete cascade.) */
+  deleteBySession(sessionId: string): boolean;
+}
+
 export interface TermHubDatabase {
   info(): DatabaseInfo;
   readonly preferences: PreferencesRepository;
   readonly workspaceState: WorkspaceStateRepository;
   readonly projects: ProjectsRepository;
   readonly sessions: SessionsRepository;
+  /** Phase 5. */
+  readonly agentSessions: AgentSessionsRepository;
   /** Runs fn inside a SQLite transaction (rolled back if fn throws). */
   transaction<T>(fn: () => T): T;
   /** Idempotent. */

@@ -9,7 +9,7 @@ import tailwindcss from '@tailwindcss/vite';
  * Workspace packages are shipped as TypeScript sources: they must be bundled
  * into the main/preload outputs instead of being required at runtime.
  */
-const WORKSPACE_PACKAGES = ['@termhub/shared', '@termhub/terminal-engine', '@termhub/database'];
+const WORKSPACE_PACKAGES = ['@termhub/shared', '@termhub/terminal-engine', '@termhub/database', '@termhub/agents'];
 
 const MIGRATIONS_SOURCE = resolve(__dirname, '../../packages/database/drizzle');
 

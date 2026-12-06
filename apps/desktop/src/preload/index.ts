@@ -36,6 +36,8 @@ const InvokeChannel = {
   SessionsDelete: 'sessions:delete',
   SessionsAdopt: 'sessions:adopt',
   WorkspaceSelectSession: 'workspace:select-session',
+  AgentsList: 'agents:list',
+  AgentsOpenDocs: 'agents:open-docs',
 } as const satisfies typeof InvokeChannelMap;
 
 const SendChannel = {
@@ -81,6 +83,10 @@ const api: TermHubApi = {
     get: () => ipcRenderer.invoke(InvokeChannel.WorkspaceGet),
     selectProject: (req) => ipcRenderer.invoke(InvokeChannel.WorkspaceSelectProject, req),
     selectSession: (req) => ipcRenderer.invoke(InvokeChannel.WorkspaceSelectSession, req),
+  },
+  agents: {
+    list: (req) => ipcRenderer.invoke(InvokeChannel.AgentsList, req),
+    openDocs: (req) => ipcRenderer.invoke(InvokeChannel.AgentsOpenDocs, req),
   },
   sessions: {
     list: () => ipcRenderer.invoke(InvokeChannel.SessionsList),

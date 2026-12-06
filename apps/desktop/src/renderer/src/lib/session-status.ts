@@ -94,11 +94,14 @@ export function validateStartupCommand(value: string): string | null {
   return null;
 }
 
-/** "Shell N" with the first free N among `names` (mirrors Main's default; display only). */
-export function defaultSessionName(names: readonly string[]): string {
+/**
+ * "<prefix> N" with the first free N among `names` (mirrors Main's default:
+ * "Shell N", "Claude N", "Codex N"; display only).
+ */
+export function defaultSessionName(names: readonly string[], prefix = 'Shell'): string {
   const taken = new Set(names);
   for (let n = 1; ; n += 1) {
-    const candidate = `Shell ${n}`;
+    const candidate = `${prefix} ${n}`;
     if (!taken.has(candidate)) return candidate;
   }
 }

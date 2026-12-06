@@ -49,7 +49,38 @@ const validCreate = { projectId: PROJECT, agentType: 'shell', startup: { mode: '
 describe('sessions:* validation', () => {
   it.each([
     ['create: bad project id', InvokeChannel.SessionsCreate, { ...validCreate, projectId: 'nope' }],
-    ['create: agent not launchable yet', InvokeChannel.SessionsCreate, { ...validCreate, agentType: 'claude-code' }],
+    ['create: agent without agentLaunch', InvokeChannel.SessionsCreate, { ...validCreate, agentType: 'claude-code' }],
+    ['create: codex without agentLaunch', InvokeChannel.SessionsCreate, { ...validCreate, agentType: 'codex' }],
+    ['create: shell with agentLaunch', InvokeChannel.SessionsCreate, { ...validCreate, agentLaunch: { mode: 'new' } }],
+    ['create: unknown agent', InvokeChannel.SessionsCreate, { ...validCreate, agentType: 'gemini', agentLaunch: { mode: 'new' } }],
+    [
+      'create: agent with a startup command',
+      InvokeChannel.SessionsCreate,
+      { ...validCreate, agentType: 'claude-code', agentLaunch: { mode: 'new' }, startup: { mode: 'command', command: 'ls' } },
+    ],
+    ['create: unknown launch mode', InvokeChannel.SessionsCreate, { ...validCreate, agentType: 'codex', agentLaunch: { mode: 'yolo' } }],
+    ['create: resume without id', InvokeChannel.SessionsCreate, { ...validCreate, agentType: 'codex', agentLaunch: { mode: 'resume' } }],
+    [
+      'create: resume id with shell metacharacters',
+      InvokeChannel.SessionsCreate,
+      { ...validCreate, agentType: 'claude-code', agentLaunch: { mode: 'resume', externalSessionId: 'abc; rm -rf ~' } },
+    ],
+    [
+      'create: resume id starting with a dash (option injection)',
+      InvokeChannel.SessionsCreate,
+      { ...validCreate, agentType: 'claude-code', agentLaunch: { mode: 'resume', externalSessionId: '--dangerously-skip-permissions' } },
+    ],
+    [
+      'create: resume id with newline',
+      InvokeChannel.SessionsCreate,
+      { ...validCreate, agentType: 'claude-code', agentLaunch: { mode: 'resume', externalSessionId: 'abc\nrm -rf ~' } },
+    ],
+    [
+      'create: oversized resume id',
+      InvokeChannel.SessionsCreate,
+      { ...validCreate, agentType: 'codex', agentLaunch: { mode: 'resume', externalSessionId: 'a'.repeat(129) } },
+    ],
+    ['restart: unknown agentAction', InvokeChannel.SessionsRestart, { id: ID, runStartupCommand: false, agentAction: 'auto', ...SIZE }],
     ['create: relative cwd', InvokeChannel.SessionsCreate, { ...validCreate, workingDirectory: 'src' }],
     [
       'create: newline in command',
@@ -91,6 +122,7 @@ describe('sessions:* validation', () => {
     const result = (await invoke(channel, payload)) as { ok: boolean; error?: { code: string; message: string } };
     expect(result).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
     expect(result.error?.message).not.toContain('rm -rf');
+    expect(result.error?.message).not.toContain('dangerously');
     for (const fn of Object.values(sessions)) expect(fn).not.toHaveBeenCalled();
     expect(workspace.selectSession).not.toHaveBeenCalled();
   });
@@ -106,6 +138,21 @@ describe('sessions:* validation', () => {
     expect(sessions.create).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Dev', startup: { mode: 'command', command: 'npm run dev' } }),
     );
+    await invoke(InvokeChannel.SessionsCreate, {
+      ...validCreate,
+      agentType: 'claude-code',
+      agentLaunch: { mode: 'resume', externalSessionId: '  0b6f3c2e-6b1f-4f5e-9a51-7a4f7f0f2d11 ' },
+    });
+    expect(sessions.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        agentType: 'claude-code',
+        agentLaunch: { mode: 'resume', externalSessionId: '0b6f3c2e-6b1f-4f5e-9a51-7a4f7f0f2d11' },
+      }),
+    );
+    await invoke(InvokeChannel.SessionsCreate, { ...validCreate, agentType: 'codex', agentLaunch: { mode: 'continue-last' } });
+    expect(sessions.create).toHaveBeenLastCalledWith(expect.objectContaining({ agentType: 'codex', agentLaunch: { mode: 'continue-last' } }));
+    await invoke(InvokeChannel.SessionsRestart, { id: ID, runStartupCommand: false, agentAction: 'resume', ...SIZE });
+    expect(sessions.restart).toHaveBeenLastCalledWith({ id: ID, runStartupCommand: false, agentAction: 'resume', ...SIZE });
     await invoke(InvokeChannel.SessionsRename, { id: ID, name: 'New' });
     expect(sessions.rename).toHaveBeenCalledWith(ID, 'New');
     await invoke(InvokeChannel.SessionsStop, { id: ID, confirm: true });
