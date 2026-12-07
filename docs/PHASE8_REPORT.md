@@ -1,6 +1,6 @@
 # Phase 8 — Restauration automatique
 
-**Date :** 2026-12-06 · **Statut :** En validation (en attente de l'utilisateur)
+**Date :** 2026-12-06 · **Statut :** Terminé (validé par l'utilisateur)
 
 ## Décisions de l'utilisateur
 1. **Panneau de reprise** après un redémarrage du Mac, ou plus généralement après la perte du serveur tmux.
