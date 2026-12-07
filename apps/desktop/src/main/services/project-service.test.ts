@@ -371,7 +371,7 @@ describe('ProjectService.delete', () => {
     const path = folder('keep-me');
     writeFileSync(join(path, 'main.ts'), 'console.log(1)');
     const project = await service.create({ path });
-    expect(service.delete({ id: project.id })).toEqual({ deletedProjectId: project.id, deletedSessionMetadata: 0 });
+    expect(service.delete({ id: project.id, confirm: true })).toEqual({ deletedProjectId: project.id, deletedSessionMetadata: 0 });
     expect(db.projects.get(project.id)).toBeUndefined();
     expect(existsSync(path)).toBe(true);
     expect(readFileSync(join(path, 'main.ts'), 'utf8')).toBe('console.log(1)');
@@ -384,13 +384,13 @@ describe('ProjectService.delete', () => {
     insertSession(project.id, 'recovery_required');
     insertSession(project.id, 'error');
 
-    const message = await expectCode(() => service.delete({ id: project.id }), 'PROJECT_HAS_SESSIONS');
+    const message = await expectCode(() => service.delete({ id: project.id, confirm: true }), 'PROJECT_HAS_SESSIONS');
     expect(message).toContain('3 saved sessions');
-    await expectCode(() => service.delete({ id: project.id, confirmDeleteSessionMetadata: false }), 'PROJECT_HAS_SESSIONS');
+    await expectCode(() => service.delete({ id: project.id, confirm: true, confirmDeleteSessionMetadata: false }), 'PROJECT_HAS_SESSIONS');
     expect(db.projects.get(project.id)).toBeDefined();
     expect(db.sessions.listByProject(project.id)).toHaveLength(3);
 
-    expect(service.delete({ id: project.id, confirmDeleteSessionMetadata: true })).toEqual({
+    expect(service.delete({ id: project.id, confirm: true, confirmDeleteSessionMetadata: true })).toEqual({
       deletedProjectId: project.id,
       deletedSessionMetadata: 3,
     });
@@ -405,12 +405,12 @@ describe('ProjectService.delete', () => {
     insertSession(project.id, 'detached');
     insertSession(project.id, 'process_exited');
     const message = await expectCode(
-      () => service.delete({ id: project.id, confirmDeleteSessionMetadata: true }),
+      () => service.delete({ id: project.id, confirm: true, confirmDeleteSessionMetadata: true }),
       'PROJECT_HAS_LIVE_SESSIONS',
     );
     expect(message).toContain('2 active sessions');
     expect(message).toMatch(/Stop them/);
-    await expectCode(() => service.delete({ id: project.id }), 'PROJECT_HAS_LIVE_SESSIONS');
+    await expectCode(() => service.delete({ id: project.id, confirm: true }), 'PROJECT_HAS_LIVE_SESSIONS');
     expect(db.sessions.listByProject(project.id)).toHaveLength(3);
     expect(db.projects.get(project.id)).toBeDefined();
   });
@@ -421,7 +421,7 @@ describe('ProjectService.delete', () => {
     const del = vi.spyOn(db.projects, 'delete').mockImplementation(() => {
       throw new Error('disk I/O error');
     });
-    await expectCode(() => service.delete({ id: project.id, confirmDeleteSessionMetadata: true }), 'INTERNAL_ERROR');
+    await expectCode(() => service.delete({ id: project.id, confirm: true, confirmDeleteSessionMetadata: true }), 'INTERNAL_ERROR');
     del.mockRestore();
     expect(db.sessions.listByProject(project.id)).toHaveLength(1);
     expect(db.projects.get(project.id)).toBeDefined();
@@ -431,13 +431,13 @@ describe('ProjectService.delete', () => {
     const workspace = new WorkspaceService({ database: provider });
     const project = await service.create({ path: folder('selected') });
     workspace.selectProject(project.id);
-    service.delete({ id: project.id });
+    service.delete({ id: project.id, confirm: true });
     expect(workspace.get()).toEqual({ selectedProjectId: null, activeSessionId: null, layout: null });
     expect(db.workspaceState.get().selectedProjectId).toBeNull();
   });
 
   it('unknown id -> PROJECT_NOT_FOUND', async () => {
-    await expectCode(() => service.delete({ id: crypto.randomUUID() }), 'PROJECT_NOT_FOUND');
+    await expectCode(() => service.delete({ id: crypto.randomUUID(), confirm: true }), 'PROJECT_NOT_FOUND');
   });
 });
 
@@ -494,7 +494,7 @@ describe('database unavailable', () => {
       () => projects.create({ path: projectsRoot }),
       () => projects.update({ id, name: 'x' }),
       () => projects.relocate({ id, path: projectsRoot }),
-      () => projects.delete({ id }),
+      () => projects.delete({ id, confirm: true }),
       () => workspace.get(),
       () => workspace.selectProject(null),
       () => workspace.selectSession(null),

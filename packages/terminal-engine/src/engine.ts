@@ -112,11 +112,11 @@ class TmuxTerminalEngine implements TerminalEngine {
       throw error;
     }
     const newline = stdout.indexOf('\n');
-    if (newline < 0) throw new Error(`Unexpected display-message output: ${JSON.stringify(stdout)}`);
+    if (newline < 0) throw new Error('Unexpected display-message output');
     const fields = stdout.slice(0, newline).split(FIELD_SEP);
     let paneCurrentPath = stdout.slice(newline + 1);
     if (paneCurrentPath.endsWith('\n')) paneCurrentPath = paneCurrentPath.slice(0, -1);
-    if (fields.length < 9) throw new Error(`Unexpected display-message output: ${JSON.stringify(stdout)}`);
+    if (fields.length < 9) throw new Error('Unexpected display-message output');
     const num = (i: number): number => Number(fields[i]);
     return {
       name,
@@ -326,7 +326,7 @@ async function assertExistingDirectory(cwd: string): Promise<void> {
   } catch {
     isDirectory = false;
   }
-  if (!isDirectory) throw new Error(`cwd is not an existing directory: ${cwd}`);
+  if (!isDirectory) throw new Error('cwd is not an existing directory');
 }
 
 export function createTerminalEngine(options: TerminalEngineOptions = {}): TerminalEngine {

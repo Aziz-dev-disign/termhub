@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/assets/termhub-logo.png" alt="TermHub" width="480"></p>
+
 # TermHub
 
 TermHub est une application desktop macOS destinée aux développeurs qui utilisent plusieurs outils en ligne de commande : Claude Code, OpenAI Codex CLI et les terminaux classiques.
@@ -50,6 +52,7 @@ Détails des tests et de leur isolation : [`tests/README.md`](tests/README.md).
 | `TERMHUB_AGENT_DISABLE_FALLBACK` | Tests uniquement : `1` désactive la recherche de Codex dans l'application ChatGPT (`/Applications/ChatGPT.app/.../codex-cli/bin`). |
 | `TERMHUB_AGENT_EXTRA_PATH` | Tests uniquement : dossiers (absolus, séparés par `:`) ajoutés en tête du PATH de détection des agents, pour injecter un agent factice. |
 | `TERMHUB_GIT_PATH` | Tests uniquement : chemin absolu de l'exécutable `git` à utiliser pour le statut Git (lecture seule), p. ex. un wrapper lent. Un chemin relatif ou non exécutable donne l'état « Git indisponible ». |
+| `TERMHUB_TMUX_PATH` | Tests uniquement (ignoré dans une build packagée) : chemin absolu de l'exécutable `tmux`. Un chemin absent, relatif ou non exécutable donne « tmux introuvable » (`TMUX_NOT_FOUND`) ; utilisé par le test e2e « tmux indisponible ». |
 | `TERMHUB_TMUX_SOCKET` | Remplace le socket tmux dédié (`termhub` par défaut). Format `[A-Za-z0-9_-]{1,64}`. Utilisé par les tests pour ne jamais toucher les vraies sessions. |
 
 L'option Electron `--user-data-dir=<dossier>` permet d'isoler les données de l'application (base SQLite, verrou d'instance unique).
@@ -134,3 +137,11 @@ Détail des règles : [`docs/SECURITY.md`](docs/SECURITY.md).
 - [`docs/PHASE0_REPORT.md`](docs/PHASE0_REPORT.md), [`docs/PHASE1_REPORT.md`](docs/PHASE1_REPORT.md), [`docs/PHASE2_REPORT.md`](docs/PHASE2_REPORT.md) : décisions, résultats et limites par phase.
 - [`docs/SECURITY.md`](docs/SECURITY.md) : règles de sécurité.
 - [`tests/README.md`](tests/README.md) : stratégie de tests.
+
+## Identité visuelle
+
+- Source : `assets/branding/termhub-branding-source.png` (icône de fenêtre et logo).
+- Fichiers générés, et commités, par `python3 scripts/branding/generate-icons.py` (outil de développement ; il demande Pillow et `iconutil` de macOS) :
+  - `apps/desktop/build/icon.icns` et `icon.png` (1024 × 1024, avec la marge transparente du gabarit Apple) : l'icône de l'application. En développement, elle est appliquée au Dock ; l'`.icns` servira au packaging en Phase 10 ;
+  - `apps/desktop/src/renderer/src/assets/termhub-mark.png` : le pictogramme de la barre latérale ;
+  - `docs/assets/termhub-logo.png` et `termhub-icon.png` : le logo et l'icône pour la documentation.

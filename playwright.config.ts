@@ -8,8 +8,10 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests/e2e',
   outputDir: 'test-results',
-  // tmux + Electron are real processes: run strictly sequentially.
-  workers: 1,
+  // Phase 9: 3 spec files in parallel (each test owns its tmux socket,
+  // userData and temp dirs; validated by 3 full green passes, ~5 min instead
+  // of ~11). Tests inside one file stay sequential. Override with --workers=1.
+  workers: 3,
   fullyParallel: false,
   // Never hide flakiness behind retries.
   retries: 0,

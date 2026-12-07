@@ -4,6 +4,9 @@
  * into the bundle). Types can be imported from anywhere with `import type`.
  */
 
+/** Product name shown to the user (menus, About panel, window title). */
+export const APP_DISPLAY_NAME = 'TermHub';
+
 export const TMUX_SESSION_PREFIX = 'termhub_';
 export const TMUX_SOCKET_NAME = 'termhub';
 
@@ -127,3 +130,25 @@ export function paneTargetKey(target: PaneTarget): string | null {
 export const MAX_GIT_FILES = 500;
 /** Renderer refresh period for the visible Git status (also refreshed on focus / selection / explicit Refresh). */
 export const GIT_REFRESH_INTERVAL_MS = 10_000;
+
+// ---------------------------------------------------------------------------
+// Phase 9 — hardening
+// ---------------------------------------------------------------------------
+
+/**
+ * Max tmux control clients one renderer (window) may hold at once. Only the
+ * VISIBLE tab's panes are attached (hidden tabs are detached), so the UI needs
+ * at most MAX_PANES_PER_TAB (4) clients, plus a few transient ones while
+ * switching tabs or re-attaching. 32 leaves a wide margin while bounding the
+ * processes / file descriptors a buggy or compromised renderer can spawn.
+ */
+export const MAX_TERMINAL_CLIENTS_PER_RENDERER = 32;
+
+/**
+ * Structural bounds checked on every IPC payload BEFORE Zod parses it
+ * (Zod recursion on a hostile, deeply nested payload can overflow the stack).
+ * The deepest legitimate payload (a workspace layout) is < 16 levels deep and
+ * has a few hundred values.
+ */
+export const MAX_IPC_PAYLOAD_DEPTH = 64;
+export const MAX_IPC_PAYLOAD_NODES = 20_000;

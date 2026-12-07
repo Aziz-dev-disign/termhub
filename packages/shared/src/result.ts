@@ -40,6 +40,9 @@ export type IpcErrorCode =
   | 'RECORD_UNREADABLE_CONFLICT'
   /** records.deleteUnreadable refused: the row is readable (or gone). */
   | 'RECORD_NOT_UNREADABLE'
+  // Phase 9 — hardening
+  /** terminal.attach refused: this window already holds MAX_TERMINAL_CLIENTS_PER_RENDERER clients. */
+  | 'TOO_MANY_CLIENTS'
   | 'INTERNAL_ERROR';
 
 export interface IpcError {

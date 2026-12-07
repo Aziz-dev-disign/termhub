@@ -1,4 +1,5 @@
 import { app, BrowserWindow, Menu, type BaseWindow } from 'electron';
+import { APP_DISPLAY_NAME } from '@termhub/shared/constants';
 import { EventChannel, type MenuCommand, type MenuCommandEvent } from '@termhub/shared';
 import type { Logger } from '../logger';
 import type { AppContext } from '../services/app-context';
@@ -10,8 +11,11 @@ import { buildAppMenuTemplate } from './app-menu-template';
  * never acts on them itself (closing a pane is a renderer detach).
  */
 export function installAppMenu(ctx: Pick<AppContext, 'config' | 'senderValidator'>, logger: Logger): void {
+  // Display name only: `app.name` stays the package name, because it decides
+  // the userData directory (the database location must not move).
+  app.setAboutPanelOptions({ applicationName: APP_DISPLAY_NAME, applicationVersion: app.getVersion() });
   const template = buildAppMenuTemplate({
-    appName: app.name,
+    appName: APP_DISPLAY_NAME,
     isDev: ctx.config.devServerUrl !== null,
     sendCommand: (command, window) => sendMenuCommand(ctx, logger, command, window),
   });

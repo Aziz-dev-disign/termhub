@@ -1,11 +1,45 @@
 import { join } from 'node:path';
-import { BrowserWindow } from 'electron';
+import { app, BrowserWindow, dialog, type MessageBoxOptions } from 'electron';
+import { CrashWindowPolicy, RendererRecovery, type RecoveryChoice } from './lifecycle/renderer-recovery';
 import { createLogger } from './logger';
 import { APP_INDEX_URL } from './security/app-protocol';
 import { hardenWebContents } from './security/hardening';
 import type { AppContext } from './services/app-context';
 
 const log = createLogger('window');
+
+// Set once the app starts quitting (the quit sequence always completes):
+// a renderer that dies during shutdown is never reloaded.
+let appQuitting = false;
+let quitWatchInstalled = false;
+function watchQuit(): void {
+  if (quitWatchInstalled) return;
+  quitWatchInstalled = true;
+  app.on('before-quit', () => {
+    appQuitting = true;
+  });
+}
+
+/**
+ * Native choice after repeated renderer crashes. `dialog` is looked up at call
+ * time (e2e tests stub `dialog.showMessageBox` from the main context).
+ */
+async function promptRecovery(win: BrowserWindow): Promise<RecoveryChoice> {
+  const options: MessageBoxOptions = {
+    type: 'warning',
+    buttons: ['Reload', 'Quit'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+    message: 'TermHub’s window stopped unexpectedly several times.',
+    detail:
+      'Your terminal sessions are still running in tmux. Reload the window to reattach them, or quit TermHub (sessions keep running).',
+  };
+  const result = win.isDestroyed()
+    ? await dialog.showMessageBox(options)
+    : await dialog.showMessageBox(win, options);
+  return result.response === 1 ? 'quit' : 'reload';
+}
 
 export function createMainWindow(ctx: Pick<AppContext, 'config' | 'senderValidator' | 'terminal'>): BrowserWindow {
   const { senderValidator, terminal } = ctx;
@@ -46,9 +80,21 @@ export function createMainWindow(ctx: Pick<AppContext, 'config' | 'senderValidat
   contents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) release('navigation');
   });
+
+  // Phase 9: bounded automatic reload after a renderer crash (see renderer-recovery.ts).
+  watchQuit();
+  const recovery = new RendererRecovery({
+    policy: new CrashWindowPolicy(),
+    isWindowAlive: () => !win.isDestroyed() && !contents.isDestroyed(),
+    isQuitting: () => appQuitting,
+    releaseClients: () => terminal.releaseOwner(ownerId),
+    reload: () => contents.reload(),
+    quit: () => app.quit(),
+    promptUser: () => promptRecovery(win),
+    logger: log,
+  });
   contents.on('render-process-gone', (_event, details) => {
-    log.warn('renderer process gone', { reason: details.reason });
-    release('render-process-gone');
+    void recovery.handleGone(details.reason);
   });
   contents.once('destroyed', () => release('destroyed'));
 

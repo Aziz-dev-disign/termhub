@@ -186,6 +186,8 @@ export const useProjectsStore = create<ProjectsState>()((set, get) => ({
     const result = await call((api) =>
       api.projects.delete({
         id: projectId,
+        // Only reached from DeleteProjectDialog, after the user confirmed (Main enforces it).
+        confirm: true,
         ...(confirmDeleteSessionMetadata ? { confirmDeleteSessionMetadata: true } : {}),
       }),
     );

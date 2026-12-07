@@ -837,7 +837,10 @@ export function toStartupConfig(startup: SessionStartup): JsonValue {
 export function parseStartupConfig(value: JsonValue | null): SessionStartup | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
   if (value['version'] !== STARTUP_CONFIG_VERSION) return null;
-  const parsed = SessionStartupSchema.safeParse({ mode: value['mode'], command: value['command'] });
+  // Only the startup fields (version excluded); `command` only when stored, as
+  // the schema is strict (a `command: undefined` key would be refused).
+  const candidate = 'command' in value ? { mode: value['mode'], command: value['command'] } : { mode: value['mode'] };
+  const parsed = SessionStartupSchema.safeParse(candidate);
   if (!parsed.success) return null;
   // Re-check the stored command is unchanged by trimming (no silent rewrite).
   if (parsed.data.mode === 'command' && parsed.data.command !== value['command']) return null;

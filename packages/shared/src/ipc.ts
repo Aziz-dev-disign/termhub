@@ -20,7 +20,10 @@ import {
 export {
   GIT_REFRESH_INTERVAL_MS,
   MAX_GIT_FILES,
+  MAX_IPC_PAYLOAD_DEPTH,
+  MAX_IPC_PAYLOAD_NODES,
   MAX_PANES_PER_TAB,
+  MAX_TERMINAL_CLIENTS_PER_RENDERER,
   MAX_WORKSPACE_TABS,
   MENU_COMMANDS,
   SPLIT_RATIO_MAX,
@@ -142,10 +145,17 @@ export const TmuxSessionNameSchema = z
 
 export const ClientIdSchema = z.uuid();
 
-export const TerminalSizeSchema = z.object({
-  cols: z.number().int().min(2).max(1000),
-  rows: z.number().int().min(1).max(500),
-});
+/**
+ * Phase 9: every request object schema is STRICT (unknown keys are rejected
+ * with VALIDATION_ERROR instead of being silently stripped), so renderer bugs
+ * and unexpected fields surface. Note: `.extend()` results are re-`.strict()`ed.
+ */
+export const TerminalSizeSchema = z
+  .object({
+    cols: z.number().int().min(2).max(1000),
+    rows: z.number().int().min(1).max(500),
+  })
+  .strict();
 
 /** Max bytes of a single write payload (keystrokes / paste chunk). */
 export const MAX_WRITE_LENGTH = 1024 * 1024;
@@ -156,33 +166,39 @@ export const MAX_WRITE_LENGTH = 1024 * 1024;
 
 export const AttachRequestSchema = TerminalSizeSchema.extend({
   sessionName: TmuxSessionNameSchema,
-});
+}).strict();
 
-export const DetachRequestSchema = z.object({ clientId: ClientIdSchema });
+export const DetachRequestSchema = z.object({ clientId: ClientIdSchema }).strict();
 
-export const WriteRequestSchema = z.object({
-  clientId: ClientIdSchema,
-  data: z.string().max(MAX_WRITE_LENGTH),
-});
+export const WriteRequestSchema = z
+  .object({
+    clientId: ClientIdSchema,
+    data: z.string().max(MAX_WRITE_LENGTH),
+  })
+  .strict();
 
-export const ResizeRequestSchema = TerminalSizeSchema.extend({ clientId: ClientIdSchema });
+export const ResizeRequestSchema = TerminalSizeSchema.extend({ clientId: ClientIdSchema }).strict();
 
 /** Phase 3 — flow control ack (bytes = UTF-16 length of processed `terminal:data` payloads). */
-export const AckRequestSchema = z.object({
-  clientId: ClientIdSchema,
-  bytes: z.number().int().min(1).max(64 * 1024 * 1024),
-});
+export const AckRequestSchema = z
+  .object({
+    clientId: ClientIdSchema,
+    bytes: z.number().int().min(1).max(64 * 1024 * 1024),
+  })
+  .strict();
 
-export const SessionInfoRequestSchema = z.object({ sessionName: TmuxSessionNameSchema });
+export const SessionInfoRequestSchema = z.object({ sessionName: TmuxSessionNameSchema }).strict();
 
 /**
  * Explicit, destructive stop of a managed tmux session (kills its processes).
  * `confirm: true` is mandatory: the renderer must have shown a confirmation.
  */
-export const KillSessionRequestSchema = z.object({
-  sessionName: TmuxSessionNameSchema,
-  confirm: z.literal(true),
-});
+export const KillSessionRequestSchema = z
+  .object({
+    sessionName: TmuxSessionNameSchema,
+    confirm: z.literal(true),
+  })
+  .strict();
 
 // ---------------------------------------------------------------------------
 // Phase 2 — projects
@@ -197,13 +213,15 @@ export const ProjectIconSchema = z.enum(PROJECT_ICONS);
 /** Absolute path as typed/picked; Main canonicalizes and validates it on disk. */
 export const ProjectPathSchema = z.string().startsWith('/').max(4096);
 
-export const CreateProjectRequestSchema = z.object({
-  path: ProjectPathSchema,
-  /** Defaults to the folder name. */
-  name: ProjectNameSchema.optional(),
-  color: ProjectColorSchema.optional(),
-  icon: ProjectIconSchema.optional(),
-});
+export const CreateProjectRequestSchema = z
+  .object({
+    path: ProjectPathSchema,
+    /** Defaults to the folder name. */
+    name: ProjectNameSchema.optional(),
+    color: ProjectColorSchema.optional(),
+    icon: ProjectIconSchema.optional(),
+  })
+  .strict();
 
 export const UpdateProjectRequestSchema = z
   .object({
@@ -213,26 +231,36 @@ export const UpdateProjectRequestSchema = z
     icon: ProjectIconSchema.nullable().optional(),
     isFavorite: z.boolean().optional(),
   })
+  .strict()
   .refine((r) => r.name !== undefined || r.color !== undefined || r.icon !== undefined || r.isFavorite !== undefined, {
     message: 'Nothing to update',
   });
 
-export const RelocateProjectRequestSchema = z.object({ id: ProjectIdSchema, path: ProjectPathSchema });
+export const RelocateProjectRequestSchema = z.object({ id: ProjectIdSchema, path: ProjectPathSchema }).strict();
 
-export const DeleteProjectRequestSchema = z.object({
-  id: ProjectIdSchema,
-  /**
-   * Required when the project still has session metadata. Deletion is ALWAYS
-   * refused while live sessions (running/detached) exist, even with confirm.
-   * Never deletes the folder on disk and never kills tmux.
-   */
-  confirmDeleteSessionMetadata: z.boolean().optional(),
-});
+/**
+ * Removes a project's METADATA (destructive, explicit). Phase 9: `confirm: true`
+ * (literal) is mandatory, like every other destructive channel: the renderer
+ * must have shown a confirmation. Never deletes the folder on disk and never
+ * kills tmux.
+ */
+export const DeleteProjectRequestSchema = z
+  .object({
+    id: ProjectIdSchema,
+    confirm: z.literal(true),
+    /**
+     * Second, stronger confirmation, required when the project still has
+     * session metadata. Deletion is ALWAYS refused while live sessions
+     * (running/detached) exist, even with confirm.
+     */
+    confirmDeleteSessionMetadata: z.boolean().optional(),
+  })
+  .strict();
 
-export const ProjectIdRequestSchema = z.object({ projectId: ProjectIdSchema });
+export const ProjectIdRequestSchema = z.object({ projectId: ProjectIdSchema }).strict();
 /** Phase 4: optional folder the native picker opens in (e.g. the project folder). */
-export const PickDirectoryRequestSchema = z.object({ defaultPath: ProjectPathSchema.optional() }).optional();
-export const SelectProjectRequestSchema = z.object({ projectId: ProjectIdSchema.nullable() });
+export const PickDirectoryRequestSchema = z.object({ defaultPath: ProjectPathSchema.optional() }).strict().optional();
+export const SelectProjectRequestSchema = z.object({ projectId: ProjectIdSchema.nullable() }).strict();
 
 export type CreateProjectRequest = z.infer<typeof CreateProjectRequestSchema>;
 export type UpdateProjectRequest = z.infer<typeof UpdateProjectRequestSchema>;
@@ -277,9 +305,9 @@ export const StartupCommandSchema = z
 
 export const SessionStartupSchema = z.discriminatedUnion('mode', [
   /** Login shell only. */
-  z.object({ mode: z.literal('shell') }),
+  z.object({ mode: z.literal('shell') }).strict(),
   /** Login shell, then the command is typed once. */
-  z.object({ mode: z.literal('command'), command: StartupCommandSchema }),
+  z.object({ mode: z.literal('command'), command: StartupCommandSchema }).strict(),
 ]);
 
 export const AgentTypeSchema = z.enum(['claude-code', 'codex', 'shell']);
@@ -309,10 +337,10 @@ export const ExternalSessionIdSchema = z
  * when the agent exits the user is back in the shell.
  */
 export const AgentLaunchSchema = z.discriminatedUnion('mode', [
-  z.object({ mode: z.literal('new') }),
-  z.object({ mode: z.literal('continue-last') }),
-  z.object({ mode: z.literal('resume'), externalSessionId: ExternalSessionIdSchema }),
-  z.object({ mode: z.literal('picker') }),
+  z.object({ mode: z.literal('new') }).strict(),
+  z.object({ mode: z.literal('continue-last') }).strict(),
+  z.object({ mode: z.literal('resume'), externalSessionId: ExternalSessionIdSchema }).strict(),
+  z.object({ mode: z.literal('picker') }).strict(),
 ]);
 
 export const CreateTermHubSessionRequestSchema = TerminalSizeSchema.extend({
@@ -326,7 +354,9 @@ export const CreateTermHubSessionRequestSchema = TerminalSizeSchema.extend({
   startup: SessionStartupSchema,
   /** Required for agent sessions, forbidden for shell sessions. */
   agentLaunch: AgentLaunchSchema.optional(),
-}).superRefine((req, ctx) => {
+})
+  .strict()
+  .superRefine((req, ctx) => {
   if (req.agentType === 'shell') {
     if (req.agentLaunch) ctx.addIssue({ code: 'custom', path: ['agentLaunch'], message: 'Not allowed for a shell session' });
   } else {
@@ -337,10 +367,10 @@ export const CreateTermHubSessionRequestSchema = TerminalSizeSchema.extend({
   }
 });
 
-export const RenameSessionRequestSchema = z.object({ id: SessionIdSchema, name: SessionNameSchema });
+export const RenameSessionRequestSchema = z.object({ id: SessionIdSchema, name: SessionNameSchema }).strict();
 
 /** Destructive: kills the session's tmux session and its processes. Metadata is kept. */
-export const StopSessionRequestSchema = z.object({ id: SessionIdSchema, confirm: z.literal(true) });
+export const StopSessionRequestSchema = z.object({ id: SessionIdSchema, confirm: z.literal(true) }).strict();
 
 /**
  * Explicit relaunch of a non-live session (process_exited / recovery_required
@@ -360,31 +390,33 @@ export const RestartSessionRequestSchema = TerminalSizeSchema.extend({
    * - none: login shell only, the agent is not started.
    */
   agentAction: z.enum(['resume', 'continue-last', 'picker', 'new', 'none']).optional(),
-});
+}).strict();
 
 // ---------------------------------------------------------------------------
 // Phase 5 — agents
 // ---------------------------------------------------------------------------
 
 /** `agents:list`; `refresh: true` re-runs detection instead of using the cache. */
-export const ListAgentsRequestSchema = z.object({ refresh: z.boolean().optional() }).optional();
+export const ListAgentsRequestSchema = z.object({ refresh: z.boolean().optional() }).strict().optional();
 /** Opens the agent's OFFICIAL install documentation (URL fixed in Main, never from the renderer). */
-export const OpenAgentDocsRequestSchema = z.object({ agentType: AgentTypeSchema });
+export const OpenAgentDocsRequestSchema = z.object({ agentType: AgentTypeSchema }).strict();
 
 /**
  * Deletes the session METADATA only. Refused with SESSION_IS_LIVE while the
  * tmux session exists (stop it first): never silent, never kills anything.
  */
-export const DeleteSessionRequestSchema = z.object({ id: SessionIdSchema, confirm: z.literal(true) });
+export const DeleteSessionRequestSchema = z.object({ id: SessionIdSchema, confirm: z.literal(true) }).strict();
 
 /** Links an unlinked managed tmux session (no record) to a project. Never restarts it. */
-export const AdoptSessionRequestSchema = z.object({
-  sessionName: TmuxSessionNameSchema,
-  projectId: ProjectIdSchema,
-  name: SessionNameSchema,
-});
+export const AdoptSessionRequestSchema = z
+  .object({
+    sessionName: TmuxSessionNameSchema,
+    projectId: ProjectIdSchema,
+    name: SessionNameSchema,
+  })
+  .strict();
 
-export const SelectSessionRequestSchema = z.object({ sessionId: SessionIdSchema.nullable() });
+export const SelectSessionRequestSchema = z.object({ sessionId: SessionIdSchema.nullable() }).strict();
 
 export type SessionStartup = z.infer<typeof SessionStartupSchema>;
 export type CreateTermHubSessionRequest = z.infer<typeof CreateTermHubSessionRequestSchema>;
@@ -410,29 +442,33 @@ export const LayoutIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, 'Invalid
  * - empty:    nothing chosen yet / its session was deleted.
  */
 export const PaneTargetSchema: z.ZodType<PaneTarget> = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('session'), sessionId: SessionIdSchema }),
-  z.object({ kind: z.literal('unlinked'), tmuxName: TmuxSessionNameSchema }),
-  z.object({ kind: z.literal('empty') }),
+  z.object({ kind: z.literal('session'), sessionId: SessionIdSchema }).strict(),
+  z.object({ kind: z.literal('unlinked'), tmuxName: TmuxSessionNameSchema }).strict(),
+  z.object({ kind: z.literal('empty') }).strict(),
 ]);
 
 export const LayoutNodeSchema: z.ZodType<LayoutNode> = z.lazy(() =>
   z.discriminatedUnion('type', [
-    z.object({ type: z.literal('pane'), paneId: LayoutIdSchema, target: PaneTargetSchema }),
-    z.object({
-      type: z.literal('split'),
-      direction: z.enum(['row', 'column']),
-      ratio: z.number().finite().min(SPLIT_RATIO_MIN).max(SPLIT_RATIO_MAX),
-      first: LayoutNodeSchema,
-      second: LayoutNodeSchema,
-    }),
+    z.object({ type: z.literal('pane'), paneId: LayoutIdSchema, target: PaneTargetSchema }).strict(),
+    z
+      .object({
+        type: z.literal('split'),
+        direction: z.enum(['row', 'column']),
+        ratio: z.number().finite().min(SPLIT_RATIO_MIN).max(SPLIT_RATIO_MAX),
+        first: LayoutNodeSchema,
+        second: LayoutNodeSchema,
+      })
+      .strict(),
   ]),
 );
 
-export const WorkspaceTabSchema = z.object({
-  id: LayoutIdSchema,
-  root: LayoutNodeSchema,
-  activePaneId: LayoutIdSchema,
-});
+export const WorkspaceTabSchema = z
+  .object({
+    id: LayoutIdSchema,
+    root: LayoutNodeSchema,
+    activePaneId: LayoutIdSchema,
+  })
+  .strict();
 export type WorkspaceTab = z.infer<typeof WorkspaceTabSchema>;
 
 
@@ -451,6 +487,7 @@ export const WorkspaceLayoutSchema = z
     tabs: z.array(WorkspaceTabSchema).max(MAX_WORKSPACE_TABS),
     activeTabId: LayoutIdSchema.nullable(),
   })
+  .strict()
   .superRefine((layout, ctx) => {
     const ids = new Set<string>();
     const targets = new Set<string>();
@@ -477,7 +514,7 @@ export const WorkspaceLayoutSchema = z
   });
 export type WorkspaceLayout = z.infer<typeof WorkspaceLayoutSchema>;
 
-export const SaveWorkspaceLayoutRequestSchema = z.object({ layout: WorkspaceLayoutSchema });
+export const SaveWorkspaceLayoutRequestSchema = z.object({ layout: WorkspaceLayoutSchema }).strict();
 export type SaveWorkspaceLayoutRequest = z.infer<typeof SaveWorkspaceLayoutRequestSchema>;
 
 // ---------------------------------------------------------------------------

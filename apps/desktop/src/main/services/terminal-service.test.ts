@@ -184,3 +184,67 @@ describe('TerminalService exit / kill / info', () => {
     await expect(service.getSessionInfo('termhub_a')).resolves.toEqual(details);
   });
 });
+
+describe('TerminalService per-renderer client cap (Phase 9, L8)', () => {
+  it('uses MAX_TERMINAL_CLIENTS_PER_RENDERER by default and refuses the next attach with TOO_MANY_CLIENTS', async () => {
+    const { MAX_TERMINAL_CLIENTS_PER_RENDERER, MAX_PANES_PER_TAB } = await import('@termhub/shared');
+    const { toIpcFailure } = await import('../ipc/error-mapping');
+    expect(MAX_TERMINAL_CLIENTS_PER_RENDERER).toBeGreaterThanOrEqual(4 * MAX_PANES_PER_TAB);
+    const { service, engine } = setup();
+    const owner = makeOwner(1);
+    for (let i = 0; i < MAX_TERMINAL_CLIENTS_PER_RENDERER; i += 1) {
+      await service.attach(owner, attachReq(`termhub_s${i}`));
+    }
+    expect(service.clientCount(1)).toBe(MAX_TERMINAL_CLIENTS_PER_RENDERER);
+    const refused = await service.attach(owner, attachReq('termhub_extra')).catch((err: unknown) => err);
+    expect(toIpcFailure(refused)).toMatchObject({ ok: false, error: { code: 'TOO_MANY_CLIENTS' } });
+    // Refused before spawning anything.
+    expect(engine.attach).toHaveBeenCalledTimes(MAX_TERMINAL_CLIENTS_PER_RENDERER);
+  });
+
+  it('counts attaches in flight, is per renderer, and frees a slot on detach', async () => {
+    const clients: FakeClient[] = [];
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const engine = {
+      attach: vi.fn(async (name: string) => {
+        await gate;
+        const c = new FakeClient(name);
+        clients.push(c);
+        return c;
+      }),
+      detachAll: vi.fn(async () => undefined),
+    };
+    const service = new TerminalService({
+      createEngine: () => engine as unknown as TerminalEngine,
+      maxClientsPerOwner: 2,
+    });
+    const owner = makeOwner(1);
+    const first = service.attach(owner, attachReq('termhub_a'));
+    const second = service.attach(owner, attachReq('termhub_b'));
+    // Two attaches still spawning: a third one is refused immediately.
+    await expect(service.attach(owner, attachReq('termhub_c'))).rejects.toMatchObject({ name: 'TooManyClientsError' });
+    release?.();
+    const [a] = await Promise.all([first, second]);
+    // Another renderer has its own budget.
+    await expect(service.attach(makeOwner(2), attachReq('termhub_d'))).resolves.toMatchObject({ sessionName: 'termhub_d' });
+    await expect(service.attach(owner, attachReq('termhub_e'))).rejects.toMatchObject({ name: 'TooManyClientsError' });
+    await service.detach(owner, a.clientId);
+    await expect(service.attach(owner, attachReq('termhub_e'))).resolves.toMatchObject({ sessionName: 'termhub_e' });
+  });
+
+  it('a failed attach does not consume a slot', async () => {
+    const engine = {
+      attach: vi.fn(async () => {
+        throw new SessionNotFoundError('gone');
+      }),
+      detachAll: vi.fn(async () => undefined),
+    };
+    const service = new TerminalService({ createEngine: () => engine as unknown as TerminalEngine, maxClientsPerOwner: 1 });
+    const owner = makeOwner(1);
+    for (let i = 0; i < 3; i += 1) {
+      await expect(service.attach(owner, attachReq())).rejects.toBeInstanceOf(SessionNotFoundError);
+    }
+    expect(engine.attach).toHaveBeenCalledTimes(3);
+  });
+});

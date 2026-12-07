@@ -1,5 +1,5 @@
 import { chmodSync, existsSync, lstatSync, renameSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { DatabaseStatus, RecoverDatabaseResult } from '@termhub/shared';
 import type { OpenDatabaseOptions, TermHubDatabase } from '@termhub/database';
 import { describeError, type Logger } from '../logger';
@@ -61,7 +61,7 @@ export class DatabaseService {
     const { filePath, migrationsFolder, logger } = this.options;
 
     if (!existsSync(join(migrationsFolder, 'meta', '_journal.json'))) {
-      logger.error('database migrations folder is missing', { migrationsFolder });
+      logger.error('database migrations folder is missing', { migrationsFolder: basename(migrationsFolder) });
       return this.setError(DATABASE_MESSAGES.migrationsMissing);
     }
 
@@ -69,7 +69,7 @@ export class DatabaseService {
     try {
       db = this.options.openDatabase({ filePath, migrationsFolder });
     } catch (err) {
-      logger.error('database open failed', { path: filePath, error: describeError(err) });
+      logger.error('database open failed', { file: basename(filePath), error: describeError(err) });
       const recoverable = isContentFailure(err) && isRegularFile(filePath);
       return this.setError(recoverable ? DATABASE_MESSAGES.unreadable : messageForOpenError(err), recoverable);
     }
@@ -86,14 +86,14 @@ export class DatabaseService {
         latestMigration: info.latestMigration,
       };
       logger.info('database ready', {
-        path: info.path,
+        file: basename(info.path),
         sqliteVersion: info.sqliteVersion,
         appliedMigrations: info.appliedMigrations,
         latestMigration: info.latestMigration,
       });
       return this.currentStatus;
     } catch (err) {
-      logger.error('database post-open checks failed', { path: filePath, error: describeError(err) });
+      logger.error('database post-open checks failed', { file: basename(filePath), error: describeError(err) });
       safeClose(db, logger);
       return this.setError(DATABASE_MESSAGES.unexpected);
     }
@@ -135,7 +135,7 @@ export class DatabaseService {
     const status = this.currentStatus;
     if (this.db || status.status !== 'error' || !status.recoverable) throw new DatabaseNotRecoverableError();
     if (!isRegularFile(filePath)) {
-      logger.warn('database recovery refused: the file is gone or not a regular file', { path: filePath });
+      logger.warn('database recovery refused: the file is gone or not a regular file', { file: basename(filePath) });
       throw new DatabaseNotRecoverableError();
     }
 
@@ -154,15 +154,15 @@ export class DatabaseService {
         throw new Error('a database file reappeared while it was being set aside');
       }
     } catch (err) {
-      logger.error('database recovery failed: files restored', { path: filePath, error: describeError(err) });
+      logger.error('database recovery failed: files restored', { file: basename(filePath), error: describeError(err) });
       this.rollback(done);
       throw new DatabaseNotRecoverableError(
         'The database file could not be set aside (nothing was changed). Check the permissions of the TermHub data folder.',
       );
     }
     logger.warn('unreadable database set aside (explicit user request)', {
-      path: filePath,
-      backupPath,
+      file: basename(filePath),
+      backup: basename(backupPath),
       files: done.length,
     });
 
@@ -186,9 +186,9 @@ export class DatabaseService {
     for (const { from, to } of [...done].reverse()) {
       try {
         if (!pathExists(from)) renameSync(to, from);
-        else this.options.logger.error('database recovery rollback skipped: target exists', { from, to });
+        else this.options.logger.error('database recovery rollback skipped: target exists', { from: basename(from), to: basename(to) });
       } catch (err) {
-        this.options.logger.error('database recovery rollback failed', { from, to, error: describeError(err) });
+        this.options.logger.error('database recovery rollback failed', { from: basename(from), to: basename(to), error: describeError(err) });
       }
     }
   }

@@ -722,7 +722,7 @@ test('delete: refused while live, allowed after stop, gone after relaunch; proje
 
   // Project delete blocked while a session is live (even with confirmation).
   expectErrorCode(
-    await projectsApi.delete(page, { id: project.id, confirmDeleteSessionMetadata: true }),
+    await projectsApi.delete(page, { id: project.id, confirm: true, confirmDeleteSessionMetadata: true }),
     'PROJECT_HAS_LIVE_SESSIONS',
     'project delete with live session',
   );
@@ -745,7 +745,7 @@ test('delete: refused while live, allowed after stop, gone after relaunch; proje
   await expect(sessionItemById(page, s.id)).toHaveCount(0);
   expect((await listing(page)).sessions.some((x) => x.id === s.id)).toBe(false);
   // The project now has no session metadata: deletable without confirmation.
-  unwrap(await projectsApi.delete(page, { id: project.id }), 'projects.delete');
+  unwrap(await projectsApi.delete(page, { id: project.id, confirm: true }), 'projects.delete');
   await expect(projectItem(page, project.id)).toHaveCount(0);
   await quit();
   expect(dbSessions(userDataDir).some((r) => r.id === s.id)).toBe(false);

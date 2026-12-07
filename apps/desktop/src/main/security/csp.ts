@@ -10,6 +10,10 @@ export const PRODUCTION_CSP = [
   "object-src 'none'",
   "base-uri 'none'",
   "frame-ancestors 'none'",
+  // Phase 9: no form submission, no frames; workers only from the app itself.
+  "form-action 'none'",
+  "frame-src 'none'",
+  "worker-src 'self'",
 ].join('; ');
 
 /**
@@ -29,6 +33,9 @@ export function buildDevCsp(devServer: URL): string {
     "object-src 'none'",
     "base-uri 'none'",
     "frame-ancestors 'none'",
+    "form-action 'none'",
+    "frame-src 'none'",
+    "worker-src 'self'",
   ].join('; ');
 }
 
