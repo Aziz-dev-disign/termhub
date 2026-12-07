@@ -555,7 +555,7 @@ Les informations Git affichées correspondent à l'état réel du dépôt.
 
 ### Résultat Phase 7 (2026-12-07)
 
-Statut : **en validation** — voir [`docs/PHASE7_REPORT.md`](docs/PHASE7_REPORT.md).
+Statut : **terminé** (validé par l'utilisateur) — voir [`docs/PHASE7_REPORT.md`](docs/PHASE7_REPORT.md).
 Lecture seule stricte : jamais de fetch (synchronisation calculée depuis les refs locales), `--no-optional-locks` et `core.fsmonitor=false` sur chaque commande ; le renderer demande un projet ou une session, jamais un chemin.
 
 ---
@@ -598,6 +598,11 @@ Cas à traiter :
 - Ne pas relancer aveuglément une commande personnalisée.
 - Distinguer les sessions récupérables des sessions interrompues.
 - Permettre une reprise manuelle si nécessaire.
+
+### Résultat Phase 8 (2026-12-06)
+
+Statut : **en validation** — voir [`docs/PHASE8_REPORT.md`](docs/PHASE8_REPORT.md).
+Panneau de reprise après redémarrage du Mac (rien n'est relancé sans clic, relance groupée en shell seul confirmée), lecture ligne par ligne robuste aux corruptions partielles (rien n'est supprimé), récupération confirmée d'une base illisible (fichier mis de côté, jamais supprimé), « Locate… » met à jour les dossiers de travail des sessions.
 
 ### Critères d'acceptation
 
@@ -711,8 +716,8 @@ Maintenir ce tableau à jour :
 | 4 | Session Manager | Terminé |
 | 5 | Agent Manager | Terminé |
 | 6 | Workspace et interface | Terminé |
-| 7 | Git Integration | En validation |
-| 8 | Restauration | À faire |
+| 7 | Git Integration | Terminé |
+| 8 | Restauration | En validation |
 | 9 | Sécurité et tests | À faire |
 | 10 | Packaging macOS | À faire |
 

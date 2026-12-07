@@ -41,6 +41,7 @@ const InvokeChannel = {
   AgentsOpenDocs: 'agents:open-docs',
   WorkspaceSaveLayout: 'workspace:save-layout',
   GitStatus: 'git:status',
+  SystemRecoverDatabase: 'system:recover-database',
 } as const satisfies typeof InvokeChannelMap;
 
 const SendChannel = {
@@ -73,6 +74,7 @@ function subscribe<T>(channel: EventChannelName, listener: (payload: T) => void)
 const api: TermHubApi = {
   system: {
     getInfo: () => ipcRenderer.invoke(InvokeChannel.SystemGetInfo),
+    recoverDatabase: (req) => ipcRenderer.invoke(InvokeChannel.SystemRecoverDatabase, req),
   },
   edit: {
     paste: () => ipcRenderer.invoke(InvokeChannel.EditPaste),

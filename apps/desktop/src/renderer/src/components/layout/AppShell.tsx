@@ -1,9 +1,14 @@
+import { useEffect } from 'react';
+
 import { ProjectDialogs } from '@renderer/components/projects/ProjectDialogs';
 import { ProjectView } from '@renderer/components/projects/ProjectView';
+import { DatabaseNotice } from '@renderer/components/recovery/DatabaseNotice';
+import { RecoveryPanel } from '@renderer/components/recovery/RecoveryPanel';
 import { CommandPalette } from '@renderer/components/search/CommandPalette';
 import { SessionDialogs } from '@renderer/components/sessions/SessionDialogs';
 import { SettingsPanel } from '@renderer/components/settings/SettingsPanel';
 import { WorkspaceView } from '@renderer/components/workspace/WorkspaceView';
+import { useRecoveryStore } from '@renderer/stores/recovery-store';
 import { useUiStore } from '@renderer/stores/ui-store';
 
 import { ErrorBanner } from './ErrorBanner';
@@ -13,6 +18,8 @@ import { StatusBar } from './StatusBar';
 /** Window layout: sidebar | main view, with the status bar underneath. */
 export function AppShell() {
   const view = useUiStore((s) => s.view);
+  // Phase 8: opens the interrupted-sessions panel once per launch if needed.
+  useEffect(() => useRecoveryStore.getState().init(), []);
   return (
     <div className="flex h-full flex-col">
       <div className="flex min-h-0 flex-1">
@@ -23,6 +30,8 @@ export function AppShell() {
           {view === 'project' ? <ProjectView /> : null}
           {view === 'settings' ? <SettingsPanel /> : null}
           <ErrorBanner />
+          <RecoveryPanel />
+          <DatabaseNotice />
         </main>
       </div>
       <StatusBar />

@@ -173,7 +173,8 @@ test('renderer is sandboxed: no Node, minimal window.termhub API', async () => {
   // Phase 2 added the `projects` and `workspace` namespaces, Phase 4 `sessions`, Phase 5 `agents`,
   // Phase 6 `edit` (paste through Main) and `menu` (native menu commands), Phase 7 `git` (read-only status).
   expect(probe.apiKeys).toEqual(['agents', 'edit', 'git', 'menu', 'projects', 'sessions', 'system', 'terminal', 'workspace']);
-  expect(probe.systemKeys).toEqual(['getInfo']);
+  // Phase 8 added system.recoverDatabase (explicit, confirmed, Zod-validated in Main).
+  expect(probe.systemKeys).toEqual(['getInfo', 'recoverDatabase']);
   expect(probe.terminalKeys).toEqual(
     [
       // Phase 3 added ack (flow control), getSessionInfo and killSession.

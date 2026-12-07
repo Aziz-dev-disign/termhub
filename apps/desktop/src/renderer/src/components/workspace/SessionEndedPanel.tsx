@@ -1,6 +1,7 @@
 import type { TerminalExitedEvent, TermHubSession } from '@termhub/shared';
 import { AlertTriangle, CircleSlash, History, RotateCcw, Trash2 } from 'lucide-react';
 
+import { StartupUnreadableNotice } from '@renderer/components/sessions/dialogs/RestartSessionDialog';
 import { Button } from '@renderer/components/ui/button';
 import { isAgentSession } from '@renderer/lib/agents';
 import { AGENT_LABEL } from '@renderer/lib/session-status';
@@ -85,6 +86,7 @@ export function SessionEndedPanel({
                 ? '; you choose whether the startup command runs again.'
                 : '.'}
           </p>
+          {session.startupUnreadable ? <StartupUnreadableNotice className="mt-2 text-left" /> : null}
           {agent ? (
             <p data-testid="session-ended-agent-hint" className="mt-1">
               The {agent} conversation itself may still be resumable from {agent}&apos;s own history: Restart… lets you

@@ -1,10 +1,13 @@
-import type { ComponentProps, ReactNode } from 'react';
+import { useMemo, type ComponentProps, type ReactNode } from 'react';
+import { History } from 'lucide-react';
 
 import { GitStatusSegment } from '@renderer/components/git/GitStatusSegment';
 import { StatusIndicator, type IndicatorState } from '@renderer/components/ui/status-indicator';
 import { cn } from '@renderer/lib/utils';
 import { useEngineStatus, useDatabaseState, useSystemStore } from '@renderer/stores/system-store';
+import { interruptedSessions } from '@renderer/lib/recovery';
 import { isLiveSession } from '@renderer/lib/session-status';
+import { useRecoveryStore } from '@renderer/stores/recovery-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useUiStore } from '@renderer/stores/ui-store';
 
@@ -17,6 +20,7 @@ export function StatusBar() {
     >
       <EngineItem />
       <SessionsCountItem />
+      <InterruptedItem />
       <GitStatusSegment />
       <DatabaseItem />
       <div className="flex-1" />
@@ -108,6 +112,29 @@ function SessionsCountItem() {
       <span className="font-mono text-foreground/90 tabular-nums">{count}</span>
       {count === 1 ? 'session' : 'sessions'}
       {live > 0 ? <span className="text-subtle-foreground">· {live} live</span> : null}
+    </Item>
+  );
+}
+
+/** Phase 8: "N interrupted" badge; reopens the recovery panel. */
+function InterruptedItem() {
+  const sessions = useSessionsStore((s) => s.sessions);
+  const databaseAvailable = useSessionsStore((s) => s.databaseAvailable);
+  const openPanel = useRecoveryStore((s) => s.openPanel);
+  const count = useMemo(() => interruptedSessions(sessions).length, [sessions]);
+  if (!databaseAvailable || count === 0) return null;
+  return (
+    <Item
+      interactive
+      data-testid="recovery-badge"
+      data-count={count}
+      title={`${count} ${count === 1 ? 'session was' : 'sessions were'} interrupted when the tmux server ended. Click to review.`}
+      onClick={openPanel}
+      className="text-warning"
+    >
+      <History className="size-3" />
+      <span className="font-mono tabular-nums">{count}</span>
+      interrupted
     </Item>
   );
 }

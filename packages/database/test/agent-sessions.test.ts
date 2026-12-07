@@ -45,6 +45,7 @@ describe('agentSessions.upsert / getBySession', () => {
       sessionId: 's1',
       provider: 'claude-code',
       externalSessionId: UUID,
+      externalSessionIdMalformed: false,
       metadata: { launch: 'new' },
     });
     expect(record.id).not.toBe('s1');

@@ -23,6 +23,7 @@ import {
   resolveAgentEnvironment,
   type AgentRegistry,
 } from '@termhub/agents';
+import Database from 'better-sqlite3';
 import { openDatabase, type TermHubDatabase } from '@termhub/database';
 import type { AgentLaunch, CreateTermHubSessionRequest, IpcErrorCode, SessionsChangedEvent } from '@termhub/shared';
 import { buildTmuxConfig, createTerminalEngine, resolveTmuxPath, type TerminalEngine } from '@termhub/terminal-engine';
@@ -547,5 +548,135 @@ describe('agent sessions (REAL @termhub/agents registry, fake executables)', () 
     await expectCode(service.create(agentReq('codex', { mode: 'new' })), 'AGENT_UNAVAILABLE');
     expect(await tmuxNames()).toEqual([]);
     expect(db.sessions.list()).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 8 — restoration edge cases (agent uninstalled, invalid stored ids,
+// partially corrupted rows). Raw SQL simulates corruption behind TermHub.
+// ---------------------------------------------------------------------------
+
+describe('Phase 8 — restoration edge cases', () => {
+  function rawDb(): Database.Database {
+    const raw = new Database(join(dir, 'data', 'termhub.db'));
+    raw.pragma('busy_timeout = 5000');
+    return raw;
+  }
+
+  function setRawExternalId(sessionId: string, value: unknown): void {
+    const raw = rawDb();
+    try {
+      raw.prepare('UPDATE agent_sessions SET external_session_id = ? WHERE session_id = ?').run(value, sessionId);
+    } finally {
+      raw.close();
+    }
+  }
+
+  it('agent uninstalled after a reboot: restart with an agent action -> AGENT_UNAVAILABLE, nothing created; none works', async () => {
+    const registry = scriptedRegistry();
+    const service = makeService(registry);
+    const session = await service.create(agentReq('claude-code', { mode: 'new' }));
+    await expectLaunches(1);
+    await rawTmux(['kill-server']); // simulated reboot
+    expect((await service.list()).sessions[0]?.status).toBe('recovery_required');
+
+    registry.current = [fakeInfo('claude-code', { status: 'missing', path: null, version: null }), registry.current[1]!];
+    const before = db.sessions.getById(session.id);
+    for (const agentAction of ['resume', 'continue-last', 'picker', 'new'] as const) {
+      await expectCode(service.restart({ id: session.id, runStartupCommand: false, agentAction, ...SIZE }), 'AGENT_UNAVAILABLE');
+    }
+    expect(db.sessions.getById(session.id)).toEqual(before);
+    expect(await tmuxNames()).toEqual([]);
+
+    const plain = await service.restart({ id: session.id, runStartupCommand: false, agentAction: 'none', ...SIZE });
+    expect(plain.status).toBe('detached');
+    expect(await tmuxNames()).toEqual([plain.tmuxSessionName]);
+    await expectLaunches(1);
+  });
+
+  it.each([
+    ['path-like', '../x'],
+    ['300 characters', 'a'.repeat(300)],
+    ['too long for the IPC rule (200)', 'b'.repeat(200)],
+    ['surrounding spaces', ' thread-1 '],
+    ['shell metacharacters', 'x; touch /tmp/pwned'],
+  ])('invalid stored external id (%s): reported as null, resume refused, nothing created', async (_label, bad) => {
+    const service = makeService(scriptedRegistry());
+    const session = await service.create(agentReq('codex', { mode: 'resume', externalSessionId: 'thread-1' }));
+    await expectLaunches(1);
+    await service.stop(session.id);
+    setRawExternalId(session.id, bad);
+
+    const listing = await service.list();
+    expect(listing.sessions.find((s) => s.id === session.id)?.externalSessionId).toBeNull();
+    const before = db.sessions.getById(session.id);
+    const message = await expectCode(
+      service.restart({ id: session.id, runStartupCommand: false, agentAction: 'resume', ...SIZE }),
+      'AGENT_RESUME_UNSUPPORTED',
+    );
+    expect(message).toMatch(/invalid/);
+    expect(message).not.toContain(bad.trim());
+    expect(db.sessions.getById(session.id)).toEqual(before);
+    expect(await tmuxNames()).toEqual([]);
+
+    // continue-last never passes the invalid id to the CLI.
+    await service.restart({ id: session.id, runStartupCommand: false, agentAction: 'continue-last', ...SIZE });
+    expect((await expectLaunches(2))[1]?.args).toEqual(['resume', '--last']);
+    expect(allLogs()).not.toContain(bad.trim());
+  });
+
+  it('unreadable startup_config: startupUnreadable, restart runs a plain shell (command never typed)', async () => {
+    const commandMarker = join(dir, 'startup.log');
+    const service = makeService(scriptedRegistry());
+    const session = await service.create({
+      projectId,
+      agentType: 'shell',
+      startup: { mode: 'command', command: `echo ran >> '${commandMarker}'` },
+      ...SIZE,
+    });
+    await waitFor(() => existsSync(commandMarker), 'startup command');
+    await service.stop(session.id);
+    const raw = rawDb();
+    try {
+      raw.prepare('UPDATE sessions SET startup_config = ? WHERE id = ?').run('{"version":1,"mode":"command","command":"SECRET-XYZ', session.id);
+    } finally {
+      raw.close();
+    }
+
+    const listed = (await service.list()).sessions.find((s) => s.id === session.id);
+    expect(listed).toMatchObject({ startup: { mode: 'shell' }, startupUnreadable: true });
+    const restarted = await service.restart({ id: session.id, runStartupCommand: true, ...SIZE });
+    expect(restarted).toMatchObject({ status: 'detached', startupUnreadable: true });
+    await new Promise((r) => setTimeout(r, 500));
+    expect(readFileSync(commandMarker, 'utf8')).toBe('ran\n');
+    expect(allLogs()).not.toContain('SECRET-XYZ');
+  });
+
+  it('unreadable session row: counted, hidden, its live tmux session listed as unlinked; adopt refused; row kept', async () => {
+    const service = makeService(scriptedRegistry());
+    const good = await service.create({ projectId, agentType: 'shell', startup: { mode: 'shell' }, ...SIZE });
+    const bad = await service.create({ projectId, agentType: 'shell', startup: { mode: 'shell' }, ...SIZE });
+    const raw = rawDb();
+    try {
+      raw.pragma('ignore_check_constraints = ON');
+      raw.prepare("UPDATE sessions SET status = 'zombie' WHERE id = ?").run(bad.id);
+    } finally {
+      raw.close();
+    }
+
+    const listing = await service.list();
+    expect(listing.unreadableRecords).toBe(1);
+    expect(listing.sessions.map((s) => s.id)).toEqual([good.id]);
+    expect(listing.unlinked.map((s) => s.name)).toEqual([bad.tmuxSessionName]);
+    await expectCode(service.adopt({ sessionName: bad.tmuxSessionName, projectId, name: 'x' }), 'SESSION_ALREADY_LINKED');
+    // Never killed, never deleted.
+    expect((await tmuxNames()).sort()).toEqual([good.tmuxSessionName, bad.tmuxSessionName].sort());
+    const check = rawDb();
+    try {
+      expect(check.prepare('SELECT status FROM sessions WHERE id = ?').pluck().get(bad.id)).toBe('zombie');
+    } finally {
+      check.close();
+    }
+    expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).toContain('"count":1');
   });
 });

@@ -32,7 +32,8 @@ export type SessionDialogState =
   | { kind: 'new'; projectId: string | null }
   | { kind: 'rename'; sessionId: string }
   | { kind: 'stop'; sessionId: string }
-  | { kind: 'restart'; sessionId: string }
+  /** `agentAction`: preselected choice (Phase 8 "Resume conversation"); the user still confirms. */
+  | { kind: 'restart'; sessionId: string; agentAction?: RestartAgentAction }
   | { kind: 'delete'; sessionId: string }
   | { kind: 'adopt'; sessionName: string }
   | { kind: 'stop-unlinked'; sessionName: string };
@@ -43,6 +44,8 @@ interface SessionsState {
   /** false when tmux was unavailable for the last listing (statuses are the last known ones). */
   reconciled: boolean;
   databaseAvailable: boolean;
+  /** Phase 8: session rows Main could not read (hidden from `sessions`, never deleted). */
+  unreadableRecords: number;
   loading: boolean;
   /** True once a listing has been received at least once. */
   loaded: boolean;
@@ -144,6 +147,7 @@ export const useSessionsStore = create<SessionsState>()((set, get) => {
       unlinked: [...listing.unlinked].sort((a, b) => a.createdAt - b.createdAt),
       reconciled: listing.reconciled,
       databaseAvailable: listing.databaseAvailable,
+      unreadableRecords: listing.unreadableRecords,
       loaded: true,
       error: null,
       // Only drop a selection once the database answered: an unavailable
@@ -157,6 +161,7 @@ export const useSessionsStore = create<SessionsState>()((set, get) => {
     unlinked: [],
     reconciled: true,
     databaseAvailable: true,
+    unreadableRecords: 0,
     loading: false,
     loaded: false,
     error: null,

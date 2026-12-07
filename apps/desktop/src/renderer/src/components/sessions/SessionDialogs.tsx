@@ -39,7 +39,14 @@ export function SessionDialogs() {
     case 'rename':
       return <RenameSessionDialog key={session.id} session={session} onClose={closeDialog} />;
     case 'restart':
-      return <RestartSessionDialog key={session.id} session={session} onClose={closeDialog} />;
+      return (
+        <RestartSessionDialog
+          key={session.id}
+          session={session}
+          initialAgentAction={dialog.agentAction}
+          onClose={closeDialog}
+        />
+      );
     case 'delete':
       return <DeleteSessionDialog key={session.id} session={session} onClose={closeDialog} />;
     case 'stop':

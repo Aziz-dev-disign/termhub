@@ -1,6 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { assertJsonValue } from './json';
+import {
+  isNonEmptyString,
+  isNullableTimestamp,
+  isOneOf,
+  isTimestamp,
+  mapRows,
+  rawColumns,
+  readJsonText,
+  type RawRow,
+} from './raw-rows';
 import type { DbAccessor } from './repositories';
 import * as schema from './schema';
 import {
@@ -11,6 +21,7 @@ import {
   type SessionCounts,
   type SessionEventRecord,
   type SessionEventType,
+  type SessionListReport,
   type SessionPatch,
   type SessionRecord,
   type SessionStatusValue,
@@ -171,7 +182,48 @@ function withSessionConstraints<T>(ctx: SessionWriteContext, write: () => T): T 
 // Mapping
 // ---------------------------------------------------------------------------
 
-function toSessionRecord(row: schema.SessionRow): SessionRecord {
+/** Raw selection of every sessions column (see raw-rows.ts). */
+const SESSION_COLUMNS = rawColumns({
+  id: 'id',
+  projectId: 'project_id',
+  name: 'name',
+  agentType: 'agent_type',
+  workingDirectory: 'working_directory',
+  tmuxSessionName: 'tmux_session_name',
+  status: 'status',
+  startupConfig: 'startup_config',
+  createdAt: 'created_at',
+  updatedAt: 'updated_at',
+  lastActiveAt: 'last_active_at',
+});
+type RawSessionRow = RawRow<keyof typeof SESSION_COLUMNS>;
+
+const SESSION_EVENT_COLUMNS = rawColumns({
+  id: 'id',
+  sessionId: 'session_id',
+  eventType: 'event_type',
+  payload: 'payload',
+  createdAt: 'created_at',
+});
+type RawSessionEventRow = RawRow<keyof typeof SESSION_EVENT_COLUMNS>;
+
+/** null when the row cannot be mapped (skipped by reads; never rewritten). */
+function toSessionRecord(row: RawSessionRow): SessionRecord | null {
+  if (
+    !isNonEmptyString(row.id) ||
+    !isNonEmptyString(row.projectId) ||
+    !isNonEmptyString(row.name) ||
+    !isOneOf(row.agentType, schema.AGENT_TYPES) ||
+    !isNonEmptyString(row.workingDirectory) ||
+    !isNonEmptyString(row.tmuxSessionName) ||
+    !isOneOf(row.status, schema.SESSION_STATUSES) ||
+    !isTimestamp(row.createdAt) ||
+    !isTimestamp(row.updatedAt) ||
+    !isNullableTimestamp(row.lastActiveAt)
+  ) {
+    return null;
+  }
+  const startup = readJsonText(row.startupConfig);
   return {
     id: row.id,
     projectId: row.projectId,
@@ -180,22 +232,32 @@ function toSessionRecord(row: schema.SessionRow): SessionRecord {
     workingDirectory: row.workingDirectory,
     tmuxSessionName: row.tmuxSessionName,
     status: row.status,
-    startupConfig: row.startupConfig ?? null,
+    startupConfig: startup.ok ? startup.value : null,
+    startupConfigUnreadable: !startup.ok,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     lastActiveAt: row.lastActiveAt,
   };
 }
 
-function toSessionEventRecord(row: schema.SessionEventRow): SessionEventRecord {
-  return {
-    id: row.id,
-    sessionId: row.sessionId,
-    // Rows are only written through appendEvent (validated). Anything else is surfaced as-is.
-    eventType: row.eventType as SessionEventType,
-    payload: row.payload ?? null,
-    createdAt: row.createdAt,
-  };
+function toSessionEventRecord(row: RawSessionEventRow): SessionEventRecord | null {
+  const payload = readJsonText(row.payload);
+  if (
+    !isNonEmptyString(row.id) ||
+    !isNonEmptyString(row.sessionId) ||
+    !isOneOf(row.eventType, SESSION_EVENT_TYPES) ||
+    !isTimestamp(row.createdAt) ||
+    !payload.ok
+  ) {
+    return null;
+  }
+  return { id: row.id, sessionId: row.sessionId, eventType: row.eventType, payload: payload.value, createdAt: row.createdAt };
+}
+
+/** A row we just wrote must be readable; otherwise fail loudly (no content in the message). */
+function requireMapped<T>(record: T | null, what: string): T {
+  if (record === null) throw new Error(`The ${what} row written could not be read back`);
+  return record;
 }
 
 // ---------------------------------------------------------------------------
@@ -204,33 +266,44 @@ function toSessionEventRecord(row: schema.SessionEventRow): SessionEventRecord {
 
 export function createSessionsRepository(getDb: DbAccessor): SessionsRepository {
   const { sessions, sessionEvents } = schema;
-  return {
-    list() {
-      return getDb()
-        .select()
+  const listReport = (): SessionListReport =>
+    mapRows(
+      getDb()
+        .select(SESSION_COLUMNS)
         .from(sessions)
         .orderBy(asc(sessions.projectId), asc(sessions.createdAt), asc(sessions.id))
-        .all()
-        .map(toSessionRecord);
+        .all(),
+      toSessionRecord,
+    );
+  return {
+    list() {
+      return listReport().records;
+    },
+    listWithReport() {
+      return listReport();
     },
     listByProject(projectId) {
       assertNonEmptyString(projectId, 'Project id');
-      return getDb()
-        .select()
+      const rows = getDb()
+        .select(SESSION_COLUMNS)
         .from(sessions)
         .where(eq(sessions.projectId, projectId))
         .orderBy(asc(sessions.createdAt), asc(sessions.id))
-        .all()
-        .map(toSessionRecord);
+        .all();
+      return mapRows(rows, toSessionRecord).records;
     },
     getById(id) {
       assertNonEmptyString(id, 'Session id');
-      const row = getDb().select().from(sessions).where(eq(sessions.id, id)).get();
+      const row = getDb().select(SESSION_COLUMNS).from(sessions).where(eq(sessions.id, id)).get();
       return row ? toSessionRecord(row) : null;
     },
     getByTmuxName(tmuxSessionName) {
       assertNonEmptyString(tmuxSessionName, 'tmux session name');
-      const row = getDb().select().from(sessions).where(eq(sessions.tmuxSessionName, tmuxSessionName)).get();
+      const row = getDb()
+        .select(SESSION_COLUMNS)
+        .from(sessions)
+        .where(eq(sessions.tmuxSessionName, tmuxSessionName))
+        .get();
       return row ? toSessionRecord(row) : null;
     },
     create(input) {
@@ -256,10 +329,10 @@ export function createSessionsRepository(getDb: DbAccessor): SessionsRepository 
               updatedAt: now,
               lastActiveAt: input.lastActiveAt ?? null,
             })
-            .returning()
+            .returning(SESSION_COLUMNS)
             .get(),
       );
-      return toSessionRecord(row);
+      return requireMapped(toSessionRecord(row), 'session');
     },
     update(id, patch) {
       assertNonEmptyString(id, 'Session id');
@@ -273,10 +346,13 @@ export function createSessionsRepository(getDb: DbAccessor): SessionsRepository 
       if (patch.startupConfig !== undefined) set.startupConfig = patch.startupConfig;
       if (patch.lastActiveAt !== undefined) set.lastActiveAt = patch.lastActiveAt;
       const db = getDb();
+      // An unreadable row is invisible: never rewritten (as if it did not exist).
+      const existing = db.select(SESSION_COLUMNS).from(sessions).where(eq(sessions.id, id)).get();
+      if (!existing || toSessionRecord(existing) === null) return null;
       const row = withSessionConstraints({ sessionId: id, tmuxSessionName: patch.tmuxSessionName }, () =>
-        db.update(sessions).set(set).where(eq(sessions.id, id)).returning().get(),
+        db.update(sessions).set(set).where(eq(sessions.id, id)).returning(SESSION_COLUMNS).get(),
       );
-      return row ? toSessionRecord(row) : null;
+      return row ? requireMapped(toSessionRecord(row), 'session') : null;
     },
     delete(id) {
       assertNonEmptyString(id, 'Session id');
@@ -314,9 +390,9 @@ export function createSessionsRepository(getDb: DbAccessor): SessionsRepository 
         const row = db
           .insert(sessionEvents)
           .values({ id: randomUUID(), sessionId, eventType, payload, createdAt: Date.now() })
-          .returning()
+          .returning(SESSION_EVENT_COLUMNS)
           .get();
-        return toSessionEventRecord(row);
+        return requireMapped(toSessionEventRecord(row), 'session event');
       } catch (error) {
         if (sqliteErrorCode(error) === SQLITE_CONSTRAINT_FOREIGNKEY) {
           throw new Error(`Cannot record event: session "${sessionId}" does not exist`, { cause: error });
@@ -328,14 +404,14 @@ export function createSessionsRepository(getDb: DbAccessor): SessionsRepository 
       assertNonEmptyString(sessionId, 'Session id');
       const max = resolveLimit(limit);
       // rowid breaks ties between events of the same millisecond (insertion order).
-      return getDb()
-        .select()
+      const rows = getDb()
+        .select(SESSION_EVENT_COLUMNS)
         .from(sessionEvents)
         .where(eq(sessionEvents.sessionId, sessionId))
         .orderBy(desc(sessionEvents.createdAt), desc(sql`rowid`))
         .limit(max)
-        .all()
-        .map(toSessionEventRecord);
+        .all();
+      return mapRows(rows, toSessionEventRecord).records;
     },
   };
 }

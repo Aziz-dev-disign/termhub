@@ -141,7 +141,13 @@ export class ProjectService {
     if (current.path !== path) {
       const other = db.projects.findByPath(path);
       if (other && other.id !== current.id) throw new ProjectPathExistsError(other.name);
-      const updated = this.withPathConflictMapping(() => db.projects.update(current.id, { path }));
+      const updated = this.withPathConflictMapping(() =>
+        db.transaction(() => {
+          const result = db.projects.update(current.id, { path });
+          if (result) rebaseSessionDirectories(db, current.id, current.path, path);
+          return result;
+        }),
+      );
       if (!updated) throw new ProjectNotFoundError();
       record = updated;
     }
@@ -220,4 +226,21 @@ export function toProject(
     sessionCount: counts?.total ?? 0,
     liveSessionCount: counts?.live ?? 0,
   };
+}
+
+/**
+ * Phase 8: after "Locate…", the project's sessions whose recorded working
+ * directory was the old folder (or inside it) point at the same place under
+ * the new folder, so they can be restarted. Only the metadata changes: no
+ * tmux session is touched, nothing is started. Sessions working outside the
+ * project folder are left as they are.
+ */
+function rebaseSessionDirectories(db: TermHubDatabase, projectId: string, oldPath: string, newPath: string): void {
+  const prefix = oldPath.endsWith('/') ? oldPath : `${oldPath}/`;
+  for (const session of db.sessions.listByProject(projectId)) {
+    const dir = session.workingDirectory;
+    if (dir !== oldPath && !dir.startsWith(prefix)) continue;
+    const rebased = dir === oldPath ? newPath : `${newPath.replace(/\/$/, '')}/${dir.slice(prefix.length)}`;
+    db.sessions.update(session.id, { workingDirectory: rebased });
+  }
 }

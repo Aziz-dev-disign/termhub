@@ -11,6 +11,7 @@ import * as schema from './schema';
 import {
   DatabaseMigrationError,
   DatabaseOpenError,
+  type DatabaseFailureKind,
   type DatabaseInfo,
   type OpenDatabaseOptions,
   type TermHubDatabase,
@@ -23,6 +24,44 @@ const MIGRATIONS_TABLE = '__drizzle_migrations';
 interface JournalEntry {
   tag: string;
   when: number;
+}
+
+/**
+ * SQLite result codes meaning "the file's content is not a usable database"
+ * (a new file would fix it). Every other code (CANTOPEN, PERM, READONLY,
+ * IOERR, FULL, BUSY, LOCKED, NOMEM, ...) is an environment failure.
+ */
+const CONTENT_ERROR_CODES = new Set(['SQLITE_NOTADB', 'SQLITE_CORRUPT', 'SQLITE_CORRUPT_INDEX', 'SQLITE_CORRUPT_SEQUENCE', 'SQLITE_CORRUPT_VTAB']);
+/**
+ * During migrations, an SQL error on the existing schema/data (e.g. a
+ * conflicting table, a constraint failing on existing rows) is also content.
+ */
+const MIGRATION_CONTENT_ERROR_CODES = new Set([
+  ...CONTENT_ERROR_CODES,
+  'SQLITE_ERROR',
+  'SQLITE_CONSTRAINT',
+  'SQLITE_CONSTRAINT_CHECK',
+  'SQLITE_CONSTRAINT_FOREIGNKEY',
+  'SQLITE_CONSTRAINT_NOTNULL',
+  'SQLITE_CONSTRAINT_PRIMARYKEY',
+  'SQLITE_CONSTRAINT_UNIQUE',
+  'SQLITE_MISMATCH',
+]);
+
+/** Walks the cause chain looking for a better-sqlite3 error code. */
+function sqliteErrorCode(error: unknown): string | undefined {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && typeof current === 'object' && current !== null; depth++) {
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === 'string' && code.startsWith('SQLITE_')) return code;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+function failureKind(error: unknown, contentCodes: ReadonlySet<string>): DatabaseFailureKind {
+  const code = sqliteErrorCode(error);
+  return code !== undefined && contentCodes.has(code) ? 'content' : 'environment';
 }
 
 function errorMessage(error: unknown): string {
@@ -71,7 +110,10 @@ function prepareFile(filePath: string): void {
 export function openDatabase(options: OpenDatabaseOptions): TermHubDatabase {
   const { filePath, migrationsFolder } = options;
   const inMemory = filePath === MEMORY_PATH;
-  if (!inMemory) prepareFile(filePath);
+  if (!inMemory) {
+    prepareFile(filePath);
+    probeReadOnly(filePath);
+  }
 
   let sqlite: Database.Database;
   try {
@@ -84,14 +126,16 @@ export function openDatabase(options: OpenDatabaseOptions): TermHubDatabase {
     // Integrity check first: it is read-only and fails on non-SQLite files (SQLITE_NOTADB).
     let integrity: unknown;
     try {
-      integrity = sqlite.pragma('quick_check', { simple: true });
+      integrity = sqlite.pragma('quick_check');
     } catch (error) {
       throw new DatabaseOpenError(`"${filePath}" is not a readable SQLite database: ${errorMessage(error)}`, {
         cause: error,
+        kind: failureKind(error, CONTENT_ERROR_CODES),
       });
     }
-    if (integrity !== 'ok') {
-      throw new DatabaseOpenError(`Integrity check failed for "${filePath}": ${String(integrity)}`);
+    if (!integrityAcceptable(integrity)) {
+      // The check itself ran: the content is damaged. (Its report is not echoed: it may quote data.)
+      throw new DatabaseOpenError(`Integrity check failed for "${filePath}"`, { kind: 'content' });
     }
 
     try {
@@ -105,6 +149,7 @@ export function openDatabase(options: OpenDatabaseOptions): TermHubDatabase {
     } catch (error) {
       throw new DatabaseOpenError(`Cannot configure database "${filePath}": ${errorMessage(error)}`, {
         cause: error,
+        kind: failureKind(error, CONTENT_ERROR_CODES),
       });
     }
 
@@ -112,12 +157,29 @@ export function openDatabase(options: OpenDatabaseOptions): TermHubDatabase {
     let journal: JournalEntry[];
     try {
       journal = readJournal(migrationsFolder);
+    } catch (error) {
+      // Bundled migrations missing/unreadable: a new database file would not help.
+      throw new DatabaseMigrationError(`Database migrations are unreadable (${migrationsFolder}): ${errorMessage(error)}`, {
+        cause: error,
+        kind: 'environment',
+      });
+    }
+    try {
       // Drizzle runs all pending migrations inside a single BEGIN/COMMIT and
       // rolls back on failure, so the schema stays at the previous version.
       migrate(db, { migrationsFolder });
     } catch (error) {
+      // Only an SQLite error on the existing content is `content`: a missing
+      // migration file (fs error, no SQLite code) is `environment`, and so is
+      // a bundled migration that also fails on an empty database (a new file
+      // would not fix it).
+      const kind =
+        failureKind(error, MIGRATION_CONTENT_ERROR_CODES) === 'content' && migrationsApplyOnEmpty(migrationsFolder)
+          ? 'content'
+          : 'environment';
       throw new DatabaseMigrationError(`Database migration failed (${migrationsFolder}): ${errorMessage(error)}`, {
         cause: error,
+        kind,
       });
     }
 
@@ -125,6 +187,78 @@ export function openDatabase(options: OpenDatabaseOptions): TermHubDatabase {
   } catch (error) {
     sqlite.close();
     throw error;
+  }
+}
+
+/**
+ * Phase 8: integrity check of an existing file on a READ-ONLY connection
+ * first. A read-write connection that fails on a corrupted file deletes its
+ * -wal/-shm when it closes (verified with SQLite 3.x); a read-only one never
+ * writes, so the damaged file AND its side files stay byte-identical for the
+ * user's backup. Only a `content` verdict is acted upon here; any other
+ * problem is left to the normal read-write path (same errors as before).
+ */
+function probeReadOnly(filePath: string): void {
+  let size: number;
+  try {
+    size = fs.statSync(filePath).size;
+  } catch {
+    return;
+  }
+  if (size === 0) return;
+  let probe: Database.Database | null = null;
+  let integrity: unknown;
+  try {
+    probe = new Database(filePath, { readonly: true, fileMustExist: true });
+    integrity = probe.pragma('quick_check');
+  } catch (error) {
+    if (failureKind(error, CONTENT_ERROR_CODES) === 'content') {
+      throw new DatabaseOpenError(`"${filePath}" is not a readable SQLite database: ${errorMessage(error)}`, {
+        cause: error,
+        kind: 'content',
+      });
+    }
+    return;
+  } finally {
+    probe?.close();
+  }
+  if (!integrityAcceptable(integrity)) {
+    throw new DatabaseOpenError(`Integrity check failed for "${filePath}"`, { kind: 'content' });
+  }
+}
+
+/**
+ * Row-level constraint reports of `PRAGMA quick_check` ("CHECK constraint
+ * failed in <table>", "NULL value in <table>.<column>"): the FILE is sound,
+ * some rows hold values the schema forbids. Those rows are hidden and counted
+ * by the per-row validation of the repositories (Phase 8), so they must not
+ * make the whole database "unreadable". Any other report (page/index/b-tree
+ * damage…) is real content corruption.
+ */
+const ROW_LEVEL_REPORT = /^(CHECK constraint failed in \S+|NULL value in \S+)$/;
+
+/** True when quick_check found nothing, or only row-level constraint violations. */
+export function integrityAcceptable(result: unknown): boolean {
+  if (!Array.isArray(result) || result.length === 0) return false;
+  const messages = result.map((row: unknown) =>
+    row !== null && typeof row === 'object' ? Object.values(row as Record<string, unknown>)[0] : row,
+  );
+  if (messages.length === 1 && messages[0] === 'ok') return true;
+  return messages.every((m) => typeof m === 'string' && ROW_LEVEL_REPORT.test(m));
+}
+
+/** true when the migrations apply cleanly to an empty in-memory database. */
+function migrationsApplyOnEmpty(migrationsFolder: string): boolean {
+  let probe: Database.Database | null = null;
+  try {
+    probe = new Database(MEMORY_PATH);
+    probe.pragma('foreign_keys = ON');
+    migrate(drizzle(probe, { schema }), { migrationsFolder });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    probe?.close();
   }
 }
 

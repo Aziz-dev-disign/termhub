@@ -40,6 +40,7 @@ describe('sessions: listByProject', () => {
       tmuxSessionName: 'termhub-late',
       status: 'detached',
       startupConfig: { shell: '/bin/zsh' },
+      startupConfigUnreadable: false,
       createdAt: 3_000,
       updatedAt: expect.any(Number) as number,
       lastActiveAt: null,

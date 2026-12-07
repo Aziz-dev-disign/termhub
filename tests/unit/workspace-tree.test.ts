@@ -48,6 +48,7 @@ const session = (id: string, tmux: string, status: TermHubSession['status'] = 'd
   tmuxSessionName: tmux,
   status,
   startup: { mode: 'shell' },
+  startupUnreadable: false,
   externalSessionId: null,
   createdAt: 1,
   updatedAt: 1,

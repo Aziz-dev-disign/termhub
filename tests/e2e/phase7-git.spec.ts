@@ -107,7 +107,9 @@ async function addProject(launched: LaunchedApp, dir: string): Promise<Project> 
 
 async function selectProject(page: Page, p: Project): Promise<void> {
   const item = projectItem(page, p.id);
-  if ((await item.getAttribute('data-selected')) !== 'true') await item.click();
+  // Phase 8: after a relaunch the restored Workspace stays shown even though the
+  // project is selected: click to open the project view in that case too.
+  if ((await item.getAttribute('data-selected')) !== 'true' || !(await gitPanel(page).isVisible())) await item.click();
   await expect(item).toHaveAttribute('data-selected', 'true');
   await expect(gitPanel(page)).toBeVisible();
 }

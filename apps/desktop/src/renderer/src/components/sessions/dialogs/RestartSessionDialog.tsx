@@ -36,11 +36,22 @@ import { DialogError, SessionSummary } from './form';
  * session the user chooses what happens with the agent; the default is the
  * shell only (an agent is never started without an explicit choice).
  */
-export function RestartSessionDialog({ session, onClose }: { session: TermHubSession; onClose: () => void }) {
+export function RestartSessionDialog({
+  session,
+  initialAgentAction,
+  onClose,
+}: {
+  session: TermHubSession;
+  /** Preselected agent choice (e.g. the recovery panel's "Resume conversation"); falls back to none if unavailable. */
+  initialAgentAction?: RestartAgentAction;
+  onClose: () => void;
+}) {
   const restart = useSessionsStore((s) => s.restart);
   const [runCommand, setRunCommand] = useState(false);
   const agentSession = isAgentSession(session.agentType);
-  const [agentAction, setAgentAction] = useState<RestartAgentAction>('none');
+  const [agentAction, setAgentAction] = useState<RestartAgentAction>(
+    agentSession ? (initialAgentAction ?? 'none') : 'none',
+  );
   const [error, setError] = useState<AppError | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const checkboxId = useId();
@@ -86,6 +97,8 @@ export function RestartSessionDialog({ session, onClose }: { session: TermHubSes
           </span>
         </p>
 
+        {session.startupUnreadable ? <StartupUnreadableNotice /> : null}
+
         {agentSession ? (
           <AgentActionChoice session={session} value={agentAction} onChange={setAgentAction} />
         ) : null}
@@ -127,6 +140,25 @@ export function RestartSessionDialog({ session, onClose }: { session: TermHubSes
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The stored startup configuration was unreadable: the restart runs a plain shell, never a guessed command. */
+export function StartupUnreadableNotice({ className }: { className?: string }) {
+  return (
+    <p
+      data-testid="startup-unreadable-notice"
+      className={cn(
+        'flex gap-2 rounded-md border border-warning/35 bg-warning/8 px-3 py-2 text-xs text-foreground/85',
+        className,
+      )}
+    >
+      <AlertTriangle className="mt-px size-3.5 shrink-0 text-warning" />
+      <span>
+        The saved startup settings of this session could not be read. A restart runs a plain login shell; no startup
+        command is run.
+      </span>
+    </p>
   );
 }
 

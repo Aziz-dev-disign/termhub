@@ -99,6 +99,8 @@ export const InvokeChannel = {
   EditPaste: 'edit:paste',
   // Phase 7 — Git (read-only)
   GitStatus: 'git:status',
+  // Phase 8 — restoration
+  SystemRecoverDatabase: 'system:recover-database',
 } as const;
 
 /** Renderer -> Main, fire-and-forget (ipcRenderer.send / ipcMain.on). */
@@ -476,6 +478,24 @@ export type WorkspaceLayout = z.infer<typeof WorkspaceLayoutSchema>;
 export const SaveWorkspaceLayoutRequestSchema = z.object({ layout: WorkspaceLayoutSchema });
 export type SaveWorkspaceLayoutRequest = z.infer<typeof SaveWorkspaceLayoutRequestSchema>;
 
+// ---------------------------------------------------------------------------
+// Phase 8 — database recovery (explicit, confirmed, never deletes)
+// ---------------------------------------------------------------------------
+
+/**
+ * Sets the unreadable database file aside (renamed with its -wal/-shm to
+ * `<name>.corrupt-<timestamp>`, NEVER deleted) and creates a new empty one.
+ * Refused unless the current status is `error` with `recoverable: true`.
+ * tmux sessions are untouched (they reappear as unlinked and can be adopted).
+ */
+export const RecoverDatabaseRequestSchema = z.object({ confirm: z.literal(true) }).strict();
+export type RecoverDatabaseRequest = z.infer<typeof RecoverDatabaseRequestSchema>;
+export interface RecoverDatabaseResult {
+  /** Absolute path of the set-aside file. */
+  backupPath: string;
+  database: DatabaseStatus;
+}
+
 export interface MenuCommandEvent {
   command: MenuCommand;
 }
@@ -602,6 +622,14 @@ export type DatabaseStatus =
       path: string;
       /** User-safe message (no stack, no SQL). */
       message: string;
+      /**
+       * Phase 8: true when the file exists but is not a readable/valid SQLite
+       * database (open, integrity check or migration failed on its content):
+       * `system.recoverDatabase` may then set it aside and start a new one.
+       * false for causes a new file would not fix (permissions, missing
+       * migrations, disk) — nothing is offered.
+       */
+      recoverable: boolean;
     };
 
 export interface SystemInfo {
@@ -687,6 +715,12 @@ export interface TermHubSession {
   status: SessionStatus;
   startup: SessionStartup;
   /**
+   * Phase 8: the stored startup configuration could not be read (corrupted
+   * value). `startup` is then `{ mode: 'shell' }`: a restart runs a plain
+   * shell, never a guessed command. The UI says so.
+   */
+  startupUnreadable: boolean;
+  /**
    * Phase 5: agent conversation id recorded by TermHub (Claude: the uuid
    * assigned with `--session-id` or given for resume; Codex: only an id given
    * by the user). null when unknown — never guessed.
@@ -713,6 +747,12 @@ export interface SessionsListing {
   reconciled: boolean;
   /** false when the database is unavailable: `sessions` is empty, every tmux session is unlinked, adopt is impossible. */
   databaseAvailable: boolean;
+  /**
+   * Phase 8: session rows that could not be read (partially corrupted
+   * database) and are therefore NOT in `sessions`. They are never deleted
+   * automatically; their tmux sessions, if alive, appear in `unlinked`.
+   */
+  unreadableRecords: number;
 }
 
 export type PickDirectoryResult = { canceled: true } | { canceled: false; path: string };
@@ -808,6 +848,8 @@ export type Unsubscribe = () => void;
 export interface TermHubApi {
   system: {
     getInfo(): Promise<IpcResult<SystemInfo>>;
+    /** Phase 8: destructive-safe recovery of an unreadable database; requires prior user confirmation. */
+    recoverDatabase(req: RecoverDatabaseRequest): Promise<IpcResult<RecoverDatabaseResult>>;
   };
   projects: {
     list(): Promise<IpcResult<Project[]>>;
