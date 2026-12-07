@@ -673,18 +673,26 @@ Produire une application installable.
 
 ### Tâches
 
-- [ ] Configurer le packaging Electron.
-- [ ] Vérifier les dépendances natives.
-- [ ] Reconstruire les modules natifs (better-sqlite3) pour la version Electron ciblée. *(node-pty supprimé en Phase 4, décision utilisateur)*
-- [ ] Générer le bundle macOS.
-- [ ] Générer le DMG.
-- [ ] Tester l'installation.
-- [ ] Tester le lancement depuis Applications.
-- [ ] Tester les permissions.
-- [ ] Tester la persistance après fermeture.
-- [ ] Préparer la signature et la notarisation Apple.
+- [x] Configurer le packaging Electron.
+- [x] Vérifier les dépendances natives.
+- [x] Reconstruire les modules natifs (better-sqlite3) pour la version Electron ciblée. *(node-pty supprimé en Phase 4, décision utilisateur)*
+- [x] Générer le bundle macOS.
+- [x] Générer le DMG.
+- [x] Tester l'installation.
+- [x] Tester le lancement depuis Applications.
+- [x] Tester les permissions.
+- [x] Tester la persistance après fermeture.
+- [x] Préparer la signature et la notarisation Apple.
 
 La signature et la notarisation nécessitent les certificats et comptes développeur appropriés.
+
+**Résultat :** DMG arm64 `TermHub-0.1.0-arm64.dmg` (signature ad hoc, sans
+hardened runtime — exception documentée dans `docs/SECURITY.md` §18b), fuses
+vérifiés, écran « tmux manquant » avec « Check again », import unique des
+données de développement, socket `termhub-dev` pour le développement.
+Developer ID et notarisation activables par variables d'environnement
+(`docs/INSTALL.md` §9). Statut : **en validation** — voir
+[`docs/PHASE10_REPORT.md`](docs/PHASE10_REPORT.md).
 
 ### Critères d'acceptation
 
@@ -724,7 +732,7 @@ Maintenir ce tableau à jour :
 | 7 | Git Integration | Terminé |
 | 8 | Restauration | Terminé |
 | 9 | Sécurité et tests | Terminé |
-| 10 | Packaging macOS | À faire |
+| 10 | Packaging macOS | En validation |
 
 Statuts autorisés :
 - À faire.

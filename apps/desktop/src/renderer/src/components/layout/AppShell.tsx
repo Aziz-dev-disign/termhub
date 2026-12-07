@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 
+import { ImportDevDataDialog } from '@renderer/components/onboarding/ImportDevDataDialog';
+import { TmuxFoundNotice, TmuxMissingScreen } from '@renderer/components/onboarding/TmuxMissingScreen';
 import { ProjectDialogs } from '@renderer/components/projects/ProjectDialogs';
 import { ProjectView } from '@renderer/components/projects/ProjectView';
 import { DatabaseNotice } from '@renderer/components/recovery/DatabaseNotice';
@@ -9,6 +11,7 @@ import { CommandPalette } from '@renderer/components/search/CommandPalette';
 import { SessionDialogs } from '@renderer/components/sessions/SessionDialogs';
 import { SettingsPanel } from '@renderer/components/settings/SettingsPanel';
 import { WorkspaceView } from '@renderer/components/workspace/WorkspaceView';
+import { useOnboardingStore } from '@renderer/stores/onboarding-store';
 import { useRecoveryStore } from '@renderer/stores/recovery-store';
 import { useUiStore } from '@renderer/stores/ui-store';
 import { useUnreadableRecordsStore } from '@renderer/stores/unreadable-records-store';
@@ -24,6 +27,8 @@ export function AppShell() {
   useEffect(() => useRecoveryStore.getState().init(), []);
   // Phase 8 (review fix): unreadable sessions AND projects, listed on startup and on sessions:changed.
   useEffect(() => useUnreadableRecordsStore.getState().init(), []);
+  // Phase 10: one-time offer to import the development build's data.
+  useEffect(() => useOnboardingStore.getState().init(), []);
   return (
     <div className="flex h-full flex-col">
       <div className="flex min-h-0 flex-1">
@@ -33,6 +38,9 @@ export function AppShell() {
           <WorkspaceView visible={view === 'workspace'} />
           {view === 'project' ? <ProjectView /> : null}
           {view === 'settings' ? <SettingsPanel /> : null}
+          {/* Phase 10: covers the workspace / project view while tmux is missing (Settings stays reachable). */}
+          <TmuxMissingScreen />
+          <TmuxFoundNotice />
           <ErrorBanner />
           <RecoveryPanel />
           <DatabaseNotice />
@@ -44,6 +52,7 @@ export function AppShell() {
       <CommandPalette />
       {/* Last: opens on top of the adopt / project dialogs that report an unreadable conflict. */}
       <UnreadableRecordsDialog />
+      <ImportDevDataDialog />
     </div>
   );
 }

@@ -67,6 +67,11 @@ interface WorkspaceState extends LayoutState {
   /** Loads the saved layout, keeps panes in line with the listing, saves changes. */
   init: () => Unsubscribe;
   /**
+   * Phase 10: reads the saved layout again (after the dev data import
+   * replaced the database). Current tabs, if any, win over the saved ones.
+   */
+  reloadSaved: () => Promise<void>;
+  /**
    * Shows `target`. Already in a pane: activates that tab + pane (no
    * duplicate). Else 'active-pane' (default, creates the first tab if none),
    * 'new-tab', or 'split-*' (refused at MAX_PANES_PER_TAB).
@@ -306,6 +311,8 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
     ready: false,
     createTargetPaneId: null,
     focusRequest: 0,
+
+    reloadSaved: () => restore(),
 
     init: () => {
       let disposed = false;

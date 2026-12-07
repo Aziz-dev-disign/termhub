@@ -1,9 +1,17 @@
 import { chmod, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { app, BrowserWindow, dialog, shell } from 'electron';
-import { createAgentRegistry, quoteCommandLine } from '@termhub/agents';
+import {
+  createAgentRegistry,
+  createClaudeCodeAdapter,
+  createCodexAdapter,
+  defaultCodexFallbackDirs,
+  quoteCommandLine,
+  resolveAgentEnvironment,
+} from '@termhub/agents';
 import { openDatabase } from '@termhub/database';
-import { createGitClient, GIT_PATH_ENV } from '@termhub/git';
+import { createGitClient } from '@termhub/git';
 import { EventChannel, type SessionsChangedEvent } from '@termhub/shared';
 import {
   buildTmuxConfig,
@@ -24,17 +32,21 @@ import { AgentService } from '../services/agent-service';
 import type { AppContext } from '../services/app-context';
 import { DatabaseRecovery } from '../services/database-recovery';
 import { DATABASE_FILE_NAME, DatabaseService } from '../services/database-service';
+import { DevDataImportService } from '../services/dev-data-import';
 import { GitService } from '../services/git-service';
 import { ProjectService } from '../services/project-service';
 import { SessionService } from '../services/session-service';
 import { SystemInfoService } from '../services/system-info-service';
 import { TerminalService } from '../services/terminal-service';
 import { TMUX_CONFIG_FILE_NAME, writeTmuxConfigFile } from '../services/tmux-config-file';
+import { TmuxRecheck } from '../services/tmux-recheck';
 import { UnreadableRecordsService } from '../services/unreadable-records-service';
 import { WorkspaceService } from '../services/workspace-service';
+import { agentBaseEnv, readTestHooks, type TestHooks } from '../test-hooks';
 import { createMainWindow } from '../window';
 import { applyDevDockIcon } from './dock-icon';
 import { installProcessErrorHandlers } from './process-errors';
+import { removeStaleImportFiles } from './stale-import-files';
 import { DETACH_TIMEOUT_MS, installQuitHandlers } from './shutdown';
 import { ShutdownCoordinator } from './shutdown-coordinator';
 
@@ -48,16 +60,18 @@ const DATABASE_CLOSE_TIMEOUT_MS = 1000;
  *
  *   0. process-level error handlers
  *   1. single-instance lock
- *   2. configuration (invalid => error dialog + exit, nothing started)
+ *   2. configuration (invalid => error dialog + exit, nothing started);
+ *      tmux socket `termhub` when packaged, `termhub-dev` otherwise
  *   3. security before `ready`: privileged `app://` scheme
  *   4. quit handlers (shutdown coordinator, steps registered later)
  *   --- app ready ---
  *   5. security after `ready`: CSP headers, permission lockdown, global
  *      webContents guard, app:// handler, userData directory mode (0700)
  *   6. database: open + migrate (failure => degraded status, app continues)
- *   7. services: terminal, system info, projects, workspace, agents (registry,
- *      detection lazy and cached: nothing is started), git (read-only, lazy)
- *      -> AppContext
+ *   7. test hooks read once (all ignored when packaged, L5); services:
+ *      terminal, system info, projects, workspace, agents (registry,
+ *      detection lazy and cached: nothing is started), git (read-only, lazy),
+ *      tmux re-check and dev-data import (Phase 10) -> AppContext
  *   8. IPC handlers, native application menu (set once; renderer-owned
  *      shortcuts are never menu accelerators)
  *   9. terminal engine warm-up (async, non-fatal): write <userData>/tmux.conf,
@@ -74,6 +88,15 @@ export function startApp(): void {
 
   if (!app.requestSingleInstanceLock()) {
     app.quit();
+    return;
+  }
+
+  // Phase 10: no fuse covers Chromium's remote debugging switches. A packaged
+  // TermHub refuses to run with them (it would expose the renderer, and
+  // through it the terminals, to any local client of that port).
+  if (app.isPackaged && (app.commandLine.hasSwitch('remote-debugging-port') || app.commandLine.hasSwitch('remote-debugging-pipe'))) {
+    createLogger('security').error('remote debugging is not allowed in the installed app');
+    app.exit(1);
     return;
   }
 
@@ -95,6 +118,8 @@ export function startApp(): void {
     .then(() => {
       if (coordinator.started) return; // Quit requested before ready.
       installRuntimeSecurity(config);
+      // Before the database opens: work files of an import killed half-way.
+      removeStaleImportFiles(app.getPath('userData'), DATABASE_FILE_NAME, createLogger('lifecycle'));
       context = createAppContext(config, coordinator);
       registerIpcHandlers(context);
       installAppMenu(context, createLogger('menu'));
@@ -155,18 +180,31 @@ export async function restrictUserDataDirectory(dir: string): Promise<void> {
   }
 }
 
+/**
+ * Phase 10: the development build's database, offered once for import by the
+ * installed app. Packaged: the dev build's userData (`@termhub/desktop`, the
+ * package name). Unpackaged: only the TERMHUB_IMPORT_SOURCE test hook.
+ */
+function resolveImportSource(hooks: TestHooks): string | null {
+  if (app.isPackaged) return join(app.getPath('appData'), '@termhub', 'desktop', DATABASE_FILE_NAME);
+  return hooks.importSource ?? null;
+}
+
 function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): AppContext {
+  // L5: test hooks read once, all ignored when packaged.
+  const hooks = readTestHooks(app.isPackaged);
+  // Copied next to the main bundle at build time (see electron.vite.config.ts).
+  const migrationsFolder = join(__dirname, 'migrations');
   const database = new DatabaseService({
     filePath: join(app.getPath('userData'), DATABASE_FILE_NAME),
-    // Copied next to the main bundle at build time (see electron.vite.config.ts).
-    migrationsFolder: join(__dirname, 'migrations'),
+    migrationsFolder,
     openDatabase,
     logger: createLogger('database'),
   });
   database.open();
 
   const terminal = new TerminalService({
-    createEngine: () => createConfiguredEngine(config),
+    createEngine: () => createConfiguredEngine(config, hooks),
   });
 
   // Registration order == shutdown order.
@@ -182,7 +220,15 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
 
   // One registry for the app: detection is cached until an explicit refresh.
   // Never installs nor authenticates an agent.
-  const agentRegistry = createAgentRegistry();
+  // Test hooks are passed explicitly (L5): no TERMHUB_* variable reaches the
+  // detection environment of a packaged build.
+  const agentRegistry = createAgentRegistry({
+    adapters: [
+      createClaudeCodeAdapter(),
+      createCodexAdapter({ fallbackDirs: hooks.agentDisableFallback ? [] : defaultCodexFallbackDirs(homedir(), {}) }),
+    ],
+    resolveEnvironment: () => resolveAgentEnvironment({ baseEnv: agentBaseEnv(app.isPackaged) }),
+  });
   const agents = new AgentService({
     registry: agentRegistry,
     quoteCommandLine,
@@ -218,13 +264,23 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     recovery: new DatabaseRecovery({ database, sessions, logger: createLogger('database') }),
     records: new UnreadableRecordsService({ database, sessions, logger: createLogger('database') }),
     agents,
+    // Phase 10: "Check again" on the tmux onboarding screen (no relaunch).
+    tmuxRecheck: new TmuxRecheck({ terminal, systemInfo, sessions, logger: createLogger('terminal') }),
+    // Phase 10: one-time import of the development build's data (empty database only).
+    devImport: new DevDataImportService({
+      sourcePath: resolveImportSource(hooks),
+      database,
+      migrationsFolder,
+      sessions,
+      logger: createLogger('import'),
+    }),
     git: new GitService({
       database,
       // READ-ONLY. Git is located on the login-shell PATH resolved (and cached)
       // by the agent registry; TERMHUB_GIT_PATH is a test-only override.
       client: createGitClient({
         resolveEnvironment: () => agentRegistry.environment(),
-        explicitPath: readGitPathOverride(),
+        explicitPath: hooks.gitPath,
       }),
       logger: createLogger('git'),
       // Follow `cd` in a live session (tmux pane_current_path; read-only query).
@@ -237,27 +293,6 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
   };
 }
 
-/** Test-only hook: absolute path of the tmux executable. */
-export const TMUX_PATH_ENV = 'TERMHUB_TMUX_PATH';
-
-/**
- * TERMHUB_TMUX_PATH (tests only, ignored in packaged builds): absolute path of
- * the tmux executable, e.g. a non-existent path to exercise "tmux unavailable".
- * Not absolute / not an executable file -> TmuxNotFoundError (TMUX_NOT_FOUND).
- * Unset or empty -> undefined (normal lookup).
- */
-async function readTmuxPathOverride(): Promise<string | undefined> {
-  if (app.isPackaged) return undefined;
-  const value = process.env[TMUX_PATH_ENV];
-  if (value === undefined || value === '') return undefined;
-  return resolveExplicitTmuxPath(value);
-}
-
-/** TERMHUB_GIT_PATH (tests only). Empty = not set; validated by locateGit (absolute executable file). */
-function readGitPathOverride(): string | undefined {
-  const value = process.env[GIT_PATH_ENV];
-  return value === undefined || value === '' ? undefined : value;
-}
 
 /** `sessions:changed` to every window (all are created by us and trusted). */
 function broadcastSessionsChanged(event: SessionsChangedEvent): void {
@@ -317,12 +352,14 @@ const engineLog = createLogger('terminal-engine');
  * - any other ensureServer failure -> logged, the engine is still used
  *   (every tmux invocation passes `-f <config>` anyway).
  */
-async function createConfiguredEngine(config: AppConfig): Promise<TerminalEngine> {
+async function createConfiguredEngine(config: AppConfig, hooks: TestHooks): Promise<TerminalEngine> {
   const configFile = join(app.getPath('userData'), TMUX_CONFIG_FILE_NAME);
   const { changed } = await writeTmuxConfigFile(configFile, buildTmuxConfig());
   engineLog.info(changed ? 'tmux config written' : 'tmux config up to date', { configFile: basename(configFile) });
 
-  const tmuxPath = await readTmuxPathOverride();
+  // TERMHUB_TMUX_PATH (tests only, never set when packaged): not absolute / not
+  // an executable file -> TmuxNotFoundError (TMUX_NOT_FOUND).
+  const tmuxPath = hooks.tmuxPath === undefined ? undefined : await resolveExplicitTmuxPath(hooks.tmuxPath);
   const engine = createTerminalEngine({
     socketName: config.socketName,
     sessionPrefix: config.sessionPrefix,

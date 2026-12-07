@@ -19,9 +19,9 @@ import {
 
 const MEMORY_PATH = ':memory:';
 /** Drizzle's default bookkeeping table (hash + created_at = journal `when`). */
-const MIGRATIONS_TABLE = '__drizzle_migrations';
+export const MIGRATIONS_TABLE = '__drizzle_migrations';
 
-interface JournalEntry {
+export interface JournalEntry {
   tag: string;
   when: number;
 }
@@ -68,7 +68,8 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function readJournal(migrationsFolder: string): JournalEntry[] {
+/** Reads the bundled Drizzle journal (also used by the Phase 10 import snapshot). */
+export function readJournal(migrationsFolder: string): JournalEntry[] {
   const raw: unknown = JSON.parse(fs.readFileSync(path.join(migrationsFolder, 'meta', '_journal.json'), 'utf8'));
   const entries = (raw as { entries?: unknown }).entries;
   if (!Array.isArray(entries)) throw new Error('meta/_journal.json has no "entries" array');
@@ -309,6 +310,13 @@ function createHandle(sqlite: Database.Database, db: Db, filePath: string, journ
     transaction<T>(fn: () => T): T {
       getDb();
       return sqlite.transaction(fn)();
+    },
+    rowCounts() {
+      getDb();
+      return {
+        projects: sqlite.prepare('SELECT count(*) FROM "projects"').pluck().get() as number,
+        sessions: sqlite.prepare('SELECT count(*) FROM "sessions"').pluck().get() as number,
+      };
     },
     close(): void {
       if (closed) return;

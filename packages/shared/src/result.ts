@@ -32,6 +32,8 @@ export type IpcErrorCode =
   // Phase 8 — restoration
   /** recoverDatabase refused: the database is readable, or its failure is not fixed by a new file. */
   | 'DATABASE_NOT_RECOVERABLE'
+  /** Phase 10: importDevData refused (no source, own database not empty, or database unavailable). */
+  | 'IMPORT_NOT_AVAILABLE'
   /**
    * Adopt / create project / relocate refused: an UNREADABLE row already holds
    * this tmux session name or folder path. It can be removed explicitly via

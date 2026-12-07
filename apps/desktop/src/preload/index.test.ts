@@ -62,6 +62,21 @@ describe('preload Phase 8 API', () => {
   });
 });
 
+describe('preload Phase 10 API', () => {
+  it('system.recheckTmux / getImportCandidate invoke their channel without payload', async () => {
+    await api.system.recheckTmux();
+    expect(invoke).toHaveBeenLastCalledWith('system:recheck-tmux');
+    await api.system.getImportCandidate();
+    expect(invoke).toHaveBeenLastCalledWith('system:get-import-candidate');
+  });
+
+  it('system.importDevData invokes system:import-dev-data with the request only', async () => {
+    const req = { confirm: true as const };
+    await api.system.importDevData(req);
+    expect(invoke).toHaveBeenLastCalledWith('system:import-dev-data', req);
+  });
+});
+
 describe('preload Phase 8 review fix API', () => {
   it('records.listUnreadable invokes records:list-unreadable without payload', async () => {
     await api.records.listUnreadable();

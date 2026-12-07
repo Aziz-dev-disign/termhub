@@ -596,3 +596,47 @@ signing and notarization; entitlements limited to
 every `TERMHUB_*` test hook ignored when `app.isPackaged` (L5), and the
 crash-dump check (L9b) on the packaged app. App icon:
 `apps/desktop/build/icon.icns`.
+
+### 18b. Phase 10 status (verified on the packaged app)
+
+- **Fuses**: all eight values above, set by electron-builder's `electronFuses`
+  before signing; verified with `npx @electron/fuses read` and in practice
+  (`ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS=--require`, `--inspect` all
+  ineffective; a tampered `app.asar` aborts with an integrity failure).
+  `npm run dist:verify` (`scripts/packaging/verify-app.mjs`) re-checks them.
+- **Remote debugging**: no fuse covers `--remote-debugging-port` /
+  `--remote-debugging-pipe`; the packaged app exits at startup when either
+  switch is present (`lifecycle/startup.ts`).
+- **L5 done**: `main/test-hooks.ts` reads every `TERMHUB_*` hook once at
+  startup and returns none when packaged; agent detection drops `TERMHUB_*`
+  from its env when packaged. `TERMHUB_TMUX_SOCKET` stays honoured (it only
+  isolates; validated).
+- **L7 done**: `webPreferences.devTools: !app.isPackaged`; the devtools and
+  reload menu items exist only with a dev server URL.
+- **L9b verified**: after a renderer crash of the packaged app, no
+  `Crashpad` directory and no `.dmp` file under userData.
+- **Signing — accepted exception (no Apple Developer account yet)**: the
+  shared build is **ad-hoc** signed and therefore built **without hardened
+  runtime**. Evidence: hardened runtime + ad-hoc signature fails at launch
+  (`dyld: Library not loaded: @rpath/Electron Framework.framework … mapping
+  process and mapped file (non-platform) have different Team IDs`); the only
+  workaround, `disable-library-validation`, stays forbidden. Fuses, ASAR
+  integrity, sandbox, CSP and IPC validation are unaffected. Setting
+  `CSC_NAME`/`CSC_LINK` switches to Developer ID **with** hardened runtime
+  (`allow-jit` only) and `forceCodeSigning`; `APPLE_KEYCHAIN_PROFILE` adds
+  notarization (refused without an identity). No secret in the repo.
+- **Open decision for Developer ID builds**: hardened runtime blocks Apple
+  Events sent from TermHub shells (`osascript`) unless
+  `com.apple.security.automation.apple-events` is added; decide when signing
+  goes live.
+- **Data separation**: the packaged app uses `~/Library/Application
+  Support/TermHub` and tmux socket `termhub`; development builds use
+  `@termhub/desktop` and socket `termhub-dev`. The one-time dev-data import
+  only byte-copies the source (db, `-wal`, `-journal`; stable inode/size/mtime
+  checked), never opens it in place, sets the previous own database aside
+  (`.pre-import-<ts>`, never deleted) and rolls back on any failure. Work files
+  of an interrupted import are removed at the next startup.
+- **Dependencies**: `npm audit --omit=dev` → 0. electron-builder 26 adds
+  build-time-only advisories (glob, minimatch, @electron/asar,
+  electron-winstaller chain); none ships in the app (the staged app only
+  contains `better-sqlite3`, `zod` and their production dependencies).

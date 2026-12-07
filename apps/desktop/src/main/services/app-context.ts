@@ -4,11 +4,13 @@ import type { SenderValidator } from '../security/sender';
 import type { AgentService } from './agent-service';
 import type { DatabaseRecovery } from './database-recovery';
 import type { DatabaseService } from './database-service';
+import type { DevDataImportService } from './dev-data-import';
 import type { GitService } from './git-service';
 import type { ProjectService } from './project-service';
 import type { SessionService } from './session-service';
 import type { SystemInfoService } from './system-info-service';
 import type { TerminalService } from './terminal-service';
+import type { TmuxRecheck } from './tmux-recheck';
 import type { UnreadableRecordsService } from './unreadable-records-service';
 import type { WorkspaceService } from './workspace-service';
 
@@ -34,6 +36,10 @@ export interface AppContext {
   readonly records: UnreadableRecordsService;
   /** Phase 5: agent registry (cached detection) and agent command planning. */
   readonly agents: AgentService;
+  /** Phase 10: `system:recheck-tmux` (serialized; engine start + reconciliation when tmux appears). */
+  readonly tmuxRecheck: TmuxRecheck;
+  /** Phase 10: one-time import of the development build's data into an empty database. */
+  readonly devImport: DevDataImportService;
   /** Phase 7: READ-ONLY Git status (dedup + short cache). */
   readonly git: GitService;
 }

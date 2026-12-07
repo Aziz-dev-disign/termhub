@@ -10,6 +10,7 @@ import {
   ClientNotFoundError,
   DatabaseNotRecoverableError,
   DatabaseUnavailableError,
+  ImportNotAvailableError,
   InvalidRequestError,
   ProjectHasLiveSessionsError,
   ProjectHasSessionsError,
@@ -78,6 +79,8 @@ const MAPPINGS: ReadonlyArray<readonly [ErrorClass, string, IpcErrorCode, string
   [UnreadableProjectInUseError, 'UnreadableProjectInUseError', 'PROJECT_HAS_SESSIONS'],
   // Phase 9 — per-renderer terminal client cap.
   [TooManyClientsError, 'TooManyClientsError', 'TOO_MANY_CLIENTS'],
+  // Phase 10 — import of the development build's data.
+  [ImportNotAvailableError, 'ImportNotAvailableError', 'IMPORT_NOT_AVAILABLE'],
 ];
 
 /**

@@ -42,6 +42,9 @@ const InvokeChannel = {
   WorkspaceSaveLayout: 'workspace:save-layout',
   GitStatus: 'git:status',
   SystemRecoverDatabase: 'system:recover-database',
+  SystemRecheckTmux: 'system:recheck-tmux',
+  SystemGetImportCandidate: 'system:get-import-candidate',
+  SystemImportDevData: 'system:import-dev-data',
   RecordsListUnreadable: 'records:list-unreadable',
   RecordsDeleteUnreadable: 'records:delete-unreadable',
 } as const satisfies typeof InvokeChannelMap;
@@ -77,6 +80,9 @@ const api: TermHubApi = {
   system: {
     getInfo: () => ipcRenderer.invoke(InvokeChannel.SystemGetInfo),
     recoverDatabase: (req) => ipcRenderer.invoke(InvokeChannel.SystemRecoverDatabase, req),
+    recheckTmux: () => ipcRenderer.invoke(InvokeChannel.SystemRecheckTmux),
+    getImportCandidate: () => ipcRenderer.invoke(InvokeChannel.SystemGetImportCandidate),
+    importDevData: (req) => ipcRenderer.invoke(InvokeChannel.SystemImportDevData, req),
   },
   records: {
     listUnreadable: () => ipcRenderer.invoke(InvokeChannel.RecordsListUnreadable),

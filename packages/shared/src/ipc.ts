@@ -106,6 +106,10 @@ export const InvokeChannel = {
   SystemRecoverDatabase: 'system:recover-database',
   RecordsListUnreadable: 'records:list-unreadable',
   RecordsDeleteUnreadable: 'records:delete-unreadable',
+  // Phase 10 — packaged app onboarding
+  SystemRecheckTmux: 'system:recheck-tmux',
+  SystemGetImportCandidate: 'system:get-import-candidate',
+  SystemImportDevData: 'system:import-dev-data',
 } as const;
 
 /** Renderer -> Main, fire-and-forget (ipcRenderer.send / ipcMain.on). */
@@ -536,6 +540,33 @@ export interface RecoverDatabaseResult {
 }
 
 // ---------------------------------------------------------------------------
+// Phase 10 — packaged app onboarding (tmux prerequisite, import of dev data)
+// ---------------------------------------------------------------------------
+
+/**
+ * Data of a development build that the installed app can import once.
+ * The source location is decided by Main only (never sent by the renderer).
+ * Offered only when this app's own database is ready and EMPTY (no project,
+ * no session) and a readable source database exists.
+ */
+export type ImportCandidate =
+  | { available: false }
+  | { available: true; projects: number; sessions: number };
+
+/**
+ * Copies the development database into this app's (empty) database: a
+ * consistent snapshot (SQLite backup), the source is NEVER modified nor
+ * moved. Then reconciliation runs: tmux sessions recorded there re-attach.
+ * Refused with IMPORT_NOT_AVAILABLE when the candidate is not available.
+ */
+export const ImportDevDataRequestSchema = z.object({ confirm: z.literal(true) }).strict();
+export type ImportDevDataRequest = z.infer<typeof ImportDevDataRequestSchema>;
+export interface ImportDevDataResult {
+  imported: { projects: number; sessions: number };
+  database: DatabaseStatus;
+}
+
+// ---------------------------------------------------------------------------
 // Phase 8 (review fix) — unreadable records: listed, explicitly deletable
 // ---------------------------------------------------------------------------
 
@@ -934,6 +965,14 @@ export interface TermHubApi {
     getInfo(): Promise<IpcResult<SystemInfo>>;
     /** Phase 8: destructive-safe recovery of an unreadable database; requires prior user confirmation. */
     recoverDatabase(req: RecoverDatabaseRequest): Promise<IpcResult<RecoverDatabaseResult>>;
+    /**
+     * Phase 10: re-resolves the tmux executable (e.g. after the user ran
+     * `brew install tmux`), starts the engine and reconciles if found.
+     * Returns the updated SystemInfo (tmux.available tells the outcome).
+     */
+    recheckTmux(): Promise<IpcResult<SystemInfo>>;
+    getImportCandidate(): Promise<IpcResult<ImportCandidate>>;
+    importDevData(req: ImportDevDataRequest): Promise<IpcResult<ImportDevDataResult>>;
   };
   /** Phase 8 (review fix): unreadable rows that still hold a unique key. */
   records: {

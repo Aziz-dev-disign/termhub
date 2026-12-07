@@ -27,3 +27,14 @@ describe('DeleteUnreadableRecordRequestSchema (Phase 8 review fix)', () => {
     }
   });
 });
+
+import { ImportDevDataRequestSchema } from '../../packages/shared/src';
+
+describe('ImportDevDataRequestSchema (Phase 10)', () => {
+  it('requires confirm: true only; never a path', () => {
+    expect(ImportDevDataRequestSchema.safeParse({ confirm: true }).success).toBe(true);
+    for (const bad of [{}, { confirm: false }, { confirm: true, path: '/tmp/x.db' }, null]) {
+      expect(ImportDevDataRequestSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+});

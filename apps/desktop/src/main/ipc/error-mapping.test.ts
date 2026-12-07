@@ -3,6 +3,7 @@ import { SessionNotFoundError, SessionNotManagedError, TmuxNotFoundError } from 
 import {
   ClientNotFoundError,
   DatabaseUnavailableError,
+  ImportNotAvailableError,
   InvalidRequestError,
   ProjectHasLiveSessionsError,
   ProjectHasSessionsError,
@@ -29,6 +30,7 @@ describe('toIpcFailure', () => {
     [new ClientNotFoundError('id'), 'CLIENT_NOT_FOUND'],
     [new InvalidRequestError('cwd must be an existing directory'), 'VALIDATION_ERROR'],
     [new DatabaseUnavailableError(), 'DATABASE_UNAVAILABLE'],
+    [new ImportNotAvailableError(), 'IMPORT_NOT_AVAILABLE'],
     [new ProjectNotFoundError(), 'PROJECT_NOT_FOUND'],
     [new ProjectPathInvalidError('root'), 'PROJECT_PATH_INVALID'],
     [new ProjectPathExistsError('Hoola'), 'PROJECT_PATH_EXISTS'],
