@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DatabaseMigrationError, DatabaseOpenError, openDatabase } from '../src';
 import { MIGRATIONS_FOLDER, count, makeTmpDir, openRaw, openTestDb } from './helpers';
 
@@ -349,5 +349,35 @@ describe('openDatabase: a failed open keeps the side files (Phase 8)', () => {
     fs.writeFileSync(`${file}-wal`, 'wal bytes');
     expect(() => openDatabase({ filePath: file, migrationsFolder: MIGRATIONS_FOLDER })).toThrow(DatabaseOpenError);
     expect(fs.readFileSync(`${file}-wal`, 'utf8')).toBe('wal bytes');
+  });
+});
+
+describe('openDatabase: quick_check runs once per open (Phase 8 review fix)', () => {
+  function countQuickChecks(open: () => void): number {
+    const spy = vi.spyOn(Database.prototype, 'pragma');
+    try {
+      open();
+      return spy.mock.calls.filter(([source]) => source === 'quick_check').length;
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  it('existing file: only the read-only probe runs it', () => {
+    const file = path.join(makeTmpDir(), 'termhub.db');
+    openDatabase({ filePath: file, migrationsFolder: MIGRATIONS_FOLDER }).close();
+    let reopened: ReturnType<typeof openDatabase> | undefined;
+    expect(countQuickChecks(() => (reopened = openDatabase({ filePath: file, migrationsFolder: MIGRATIONS_FOLDER })))).toBe(1);
+    reopened?.close();
+  });
+
+  it('new (empty) file and in-memory: the read-write connection runs it (probe skipped)', () => {
+    const file = path.join(makeTmpDir(), 'termhub.db');
+    let created: ReturnType<typeof openDatabase> | undefined;
+    expect(countQuickChecks(() => (created = openDatabase({ filePath: file, migrationsFolder: MIGRATIONS_FOLDER })))).toBe(1);
+    created?.close();
+    let memory: ReturnType<typeof openDatabase> | undefined;
+    expect(countQuickChecks(() => (memory = openDatabase({ filePath: ':memory:', migrationsFolder: MIGRATIONS_FOLDER })))).toBe(1);
+    memory?.close();
   });
 });

@@ -26,6 +26,7 @@ import {
   ProjectHasSessionsError,
   ProjectNotFoundError,
   ProjectPathExistsError,
+  RecordUnreadableConflictError,
 } from './errors';
 import { canonicalizeProjectPath, checkProjectAvailability } from './project-paths';
 
@@ -47,6 +48,12 @@ export interface ProjectServiceDeps {
   /** Availability probe (injectable for tests). */
   checkAvailability?: (path: string) => Promise<ProjectAvailability>;
   generateId?: () => string;
+  /**
+   * Phase 8 (review fix): called after a committed change of session metadata
+   * made here (relocate rebasing working directories), to broadcast
+   * `sessions:changed`. Must not throw (guarded anyway).
+   */
+  onSessionsChanged?: (sessionIds: string[]) => void;
 }
 
 /** Returns the open database or throws DatabaseUnavailableError. */
@@ -97,10 +104,9 @@ export class ProjectService {
     this.db(); // fail fast before touching the file system
     const path = await this.canonicalizePath(req.path);
     const db = this.db();
-    const existing = db.projects.findByPath(path);
-    if (existing) throw new ProjectPathExistsError(existing.name);
+    assertPathFree(db, path);
 
-    const record = this.withPathConflictMapping(() =>
+    const record = this.withPathConflictMapping(db, path, () =>
       db.projects.create({
         id: this.generateId(),
         name: req.name ?? defaultProjectName(path),
@@ -139,17 +145,18 @@ export class ProjectService {
 
     let record = current;
     if (current.path !== path) {
-      const other = db.projects.findByPath(path);
-      if (other && other.id !== current.id) throw new ProjectPathExistsError(other.name);
-      const updated = this.withPathConflictMapping(() =>
+      assertPathFree(db, path);
+      const outcome = this.withPathConflictMapping(db, path, () =>
         db.transaction(() => {
           const result = db.projects.update(current.id, { path });
-          if (result) rebaseSessionDirectories(db, current.id, current.path, path);
-          return result;
+          const rebased = result ? rebaseSessionDirectories(db, current.id, current.path, path) : [];
+          return { result, rebased };
         }),
       );
-      if (!updated) throw new ProjectNotFoundError();
-      record = updated;
+      if (!outcome.result) throw new ProjectNotFoundError();
+      record = outcome.result;
+      // Committed: the renderers re-list sessions (their working directories changed).
+      if (outcome.rebased.length > 0) this.notifySessionsChanged(outcome.rebased);
     }
     const counts = db.sessions.countsByProject().get(record.id);
     return toProject(record, 'available', counts);
@@ -179,17 +186,41 @@ export class ProjectService {
     return requireDatabase(this.deps.database);
   }
 
-  /** Maps a UNIQUE(path) race (insert/update after findByPath) to PROJECT_PATH_EXISTS. */
-  private withPathConflictMapping<T>(fn: () => T): T {
+  private notifySessionsChanged(sessionIds: string[]): void {
+    try {
+      this.deps.onSessionsChanged?.(sessionIds);
+    } catch {
+      // Best effort: the change is committed; renderers re-list on their next refresh.
+    }
+  }
+
+  /**
+   * Maps a UNIQUE(path) race (insert/update after the pre-check) to
+   * PROJECT_PATH_EXISTS, or RECORD_UNREADABLE_CONFLICT when the holder is an
+   * unreadable row.
+   */
+  private withPathConflictMapping<T>(db: TermHubDatabase, path: string, fn: () => T): T {
     try {
       return fn();
     } catch (err) {
       if (err instanceof ProjectPathConflictError || (err instanceof Error && err.name === 'ProjectPathConflictError')) {
+        if (db.projects.pathHolder(path) === 'unreadable') throw new RecordUnreadableConflictError('folder');
         throw new ProjectPathExistsError();
       }
       throw err;
     }
   }
+}
+
+/**
+ * The folder must not be registered yet: PROJECT_PATH_EXISTS for a readable
+ * project (named), RECORD_UNREADABLE_CONFLICT for an unreadable row (never
+ * echoed).
+ */
+function assertPathFree(db: TermHubDatabase, path: string): void {
+  const existing = db.projects.findByPath(path);
+  if (existing) throw new ProjectPathExistsError(existing.name);
+  if (db.projects.pathHolder(path) === 'unreadable') throw new RecordUnreadableConflictError('folder');
 }
 
 /** Folder name, truncated to the maximum project name length. */
@@ -233,14 +264,21 @@ export function toProject(
  * directory was the old folder (or inside it) point at the same place under
  * the new folder, so they can be restarted. Only the metadata changes: no
  * tmux session is touched, nothing is started. Sessions working outside the
- * project folder are left as they are.
+ * project folder are left as they are. Returns the ids of the sessions changed.
  */
-function rebaseSessionDirectories(db: TermHubDatabase, projectId: string, oldPath: string, newPath: string): void {
+function rebaseSessionDirectories(
+  db: TermHubDatabase,
+  projectId: string,
+  oldPath: string,
+  newPath: string,
+): string[] {
   const prefix = oldPath.endsWith('/') ? oldPath : `${oldPath}/`;
+  const changed: string[] = [];
   for (const session of db.sessions.listByProject(projectId)) {
     const dir = session.workingDirectory;
     if (dir !== oldPath && !dir.startsWith(prefix)) continue;
     const rebased = dir === oldPath ? newPath : `${newPath.replace(/\/$/, '')}/${dir.slice(prefix.length)}`;
-    db.sessions.update(session.id, { workingDirectory: rebased });
+    if (db.sessions.update(session.id, { workingDirectory: rebased })) changed.push(session.id);
   }
+  return changed;
 }

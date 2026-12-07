@@ -16,9 +16,12 @@ import {
   ProjectNotFoundError,
   ProjectPathExistsError,
   ProjectPathInvalidError,
+  RecordNotUnreadableError,
+  RecordUnreadableConflictError,
   SessionAlreadyLinkedError,
   SessionIsLiveError,
   SessionRecordNotFoundError,
+  UnreadableProjectInUseError,
   WorkingDirectoryInvalidError,
 } from '../services/errors';
 
@@ -68,6 +71,10 @@ const MAPPINGS: ReadonlyArray<readonly [ErrorClass, string, IpcErrorCode, string
   [AgentResumeUnsupportedError, 'AgentResumeUnsupportedError', 'AGENT_RESUME_UNSUPPORTED'],
   // Phase 8 — restoration.
   [DatabaseNotRecoverableError, 'DatabaseNotRecoverableError', 'DATABASE_NOT_RECOVERABLE'],
+  // Phase 8 (review fix) — unreadable records.
+  [RecordUnreadableConflictError, 'RecordUnreadableConflictError', 'RECORD_UNREADABLE_CONFLICT'],
+  [RecordNotUnreadableError, 'RecordNotUnreadableError', 'RECORD_NOT_UNREADABLE'],
+  [UnreadableProjectInUseError, 'UnreadableProjectInUseError', 'PROJECT_HAS_SESSIONS'],
 ];
 
 /**

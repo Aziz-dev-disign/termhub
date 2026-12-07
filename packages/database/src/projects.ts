@@ -1,21 +1,26 @@
-import { asc, desc, eq, sql } from 'drizzle-orm';
+import { asc, count, desc, eq, sql } from 'drizzle-orm';
 import {
+  identifyingString,
   isNonEmptyString,
   isNullableString,
   isSafeInteger,
   isTimestamp,
   mapRows,
   rawColumns,
+  requireMapped,
   type RawRow,
 } from './raw-rows';
 import type { DbAccessor } from './repositories';
 import * as schema from './schema';
 import {
   ProjectPathConflictError,
+  type DeleteUnreadableProjectOutcome,
+  type KeyHolder,
   type NewProjectInput,
   type ProjectPatch,
   type ProjectRecord,
   type ProjectsRepository,
+  type UnreadableProjectRow,
 } from './types';
 
 const NEW_PROJECT_KEYS = new Set<string>(['id', 'name', 'path', 'color', 'icon', 'isFavorite']);
@@ -143,13 +148,11 @@ function toProjectRecord(row: RawProjectRow): ProjectRecord | null {
   };
 }
 
-function requireMapped(record: ProjectRecord | null): ProjectRecord {
-  if (record === null) throw new Error('The project row written could not be read back');
-  return record;
-}
-
 export function createProjectsRepository(getDb: DbAccessor): ProjectsRepository {
-  const { projects } = schema;
+  const { projects, sessions } = schema;
+  /** Session rows (readable or not) referencing the project. */
+  const referencingSessions = (db: Pick<ReturnType<DbAccessor>, 'select'>, id: string): number =>
+    db.select({ n: count() }).from(sessions).where(eq(sessions.projectId, id)).get()?.n ?? 0;
   return {
     list() {
       const rows = getDb()
@@ -172,26 +175,31 @@ export function createProjectsRepository(getDb: DbAccessor): ProjectsRepository 
     create(input) {
       assertNewProjectInput(input);
       const now = Date.now();
-      const db = getDb();
-      // sort_order is computed inside the INSERT itself: atomic, no read-then-write race.
-      const row = withPathConflict(input.path, () =>
-        db
-          .insert(projects)
-          .values({
-            id: input.id,
-            name: input.name,
-            path: input.path,
-            color: input.color ?? null,
-            icon: input.icon ?? null,
-            isFavorite: input.isFavorite ?? false,
-            sortOrder: sql`(SELECT coalesce(max(${projects.sortOrder}), -1) + 1 FROM ${projects})`,
-            createdAt: now,
-            updatedAt: now,
-          })
-          .returning(PROJECT_COLUMNS)
-          .get(),
-      );
-      return requireMapped(toProjectRecord(row));
+      // Insert + read-back are atomic: a row that cannot be read back is rolled
+      // back (never left persisted but invisible).
+      return getDb().transaction((tx) => {
+        // sort_order is computed inside the INSERT itself (no read-then-write
+        // race), from valid integer values only: a corrupted value (1.5, text…)
+        // must not poison every later insert.
+        const row = withPathConflict(input.path, () =>
+          tx
+            .insert(projects)
+            .values({
+              id: input.id,
+              name: input.name,
+              path: input.path,
+              color: input.color ?? null,
+              icon: input.icon ?? null,
+              isFavorite: input.isFavorite ?? false,
+              sortOrder: sql`(SELECT coalesce(max(CASE WHEN typeof(${projects.sortOrder}) = 'integer' THEN ${projects.sortOrder} END), -1) + 1 FROM ${projects})`,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .returning(PROJECT_COLUMNS)
+            .get(),
+        );
+        return requireMapped(toProjectRecord(row), 'project');
+      });
     },
     update(id, patch) {
       assertNonEmptyString(id, 'Project id');
@@ -211,13 +219,40 @@ export function createProjectsRepository(getDb: DbAccessor): ProjectsRepository 
       const row = withPathConflict(patch.path ?? '', () =>
         db.update(projects).set(set).where(eq(projects.id, id)).returning(PROJECT_COLUMNS).get(),
       );
-      return row ? requireMapped(toProjectRecord(row)) : undefined;
+      return row ? requireMapped(toProjectRecord(row), 'project') : undefined;
     },
     delete(id) {
       assertNonEmptyString(id, 'Project id');
       // Not caught on purpose: with sessions still referencing the project, SQLite raises
       // SQLITE_CONSTRAINT_FOREIGNKEY (ON DELETE RESTRICT) and nothing is deleted.
       return getDb().delete(projects).where(eq(projects.id, id)).run().changes > 0;
+    },
+    pathHolder(path) {
+      assertNonEmptyString(path, 'Project path');
+      const row = getDb().select(PROJECT_COLUMNS).from(projects).where(eq(projects.path, path)).get();
+      if (!row) return 'none' satisfies KeyHolder;
+      return toProjectRecord(row) === null ? 'unreadable' : 'readable';
+    },
+    listUnreadable() {
+      const db = getDb();
+      const rows = db.select(PROJECT_COLUMNS).from(projects).orderBy(asc(projects.id)).all();
+      const result: UnreadableProjectRow[] = [];
+      for (const row of rows) {
+        if (toProjectRecord(row) !== null || !isNonEmptyString(row.id)) continue;
+        result.push({ id: row.id, path: identifyingString(row.path), referencingSessions: referencingSessions(db, row.id) });
+      }
+      return result;
+    },
+    deleteUnreadable(id) {
+      assertNonEmptyString(id, 'Project id');
+      return getDb().transaction((tx): DeleteUnreadableProjectOutcome => {
+        const row = tx.select(PROJECT_COLUMNS).from(projects).where(eq(projects.id, id)).get();
+        if (!row || toProjectRecord(row) !== null) return { status: 'not-unreadable' };
+        const referencing = referencingSessions(tx, id);
+        if (referencing > 0) return { status: 'referenced', referencingSessions: referencing };
+        const deleted = tx.delete(projects).where(eq(projects.id, id)).run().changes > 0;
+        return deleted ? { status: 'deleted' } : { status: 'not-unreadable' };
+      });
     },
   };
 }

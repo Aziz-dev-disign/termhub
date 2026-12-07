@@ -9,3 +9,21 @@ describe('RecoverDatabaseRequestSchema (Phase 8 contract)', () => {
     }
   });
 });
+
+import { DeleteUnreadableRecordRequestSchema } from '../../packages/shared/src';
+
+describe('DeleteUnreadableRecordRequestSchema (Phase 8 review fix)', () => {
+  it('requires table, id and confirm: true; strict', () => {
+    expect(DeleteUnreadableRecordRequestSchema.safeParse({ table: 'sessions', id: 'x', confirm: true }).success).toBe(true);
+    expect(DeleteUnreadableRecordRequestSchema.safeParse({ table: 'projects', id: 'p', confirm: true }).success).toBe(true);
+    for (const bad of [
+      { table: 'sessions', id: 'x' },
+      { table: 'sessions', id: 'x', confirm: false },
+      { table: 'preferences', id: 'x', confirm: true },
+      { table: 'sessions', id: '', confirm: true },
+      { table: 'sessions', id: 'x', confirm: true, extra: 1 },
+    ]) {
+      expect(DeleteUnreadableRecordRequestSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+});

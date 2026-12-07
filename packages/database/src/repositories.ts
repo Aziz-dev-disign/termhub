@@ -1,7 +1,7 @@
 import { asc, eq, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { assertJsonValue } from './json';
-import { isTimestamp, mapRows, rawColumns, readJsonText, type RawRow } from './raw-rows';
+import { isTimestamp, mapRows, rawColumns, readJsonText, requireMapped, type RawRow } from './raw-rows';
 import * as schema from './schema';
 import type {
   JsonValue,
@@ -73,9 +73,7 @@ export function createPreferencesRepository(getDb: DbAccessor): PreferencesRepos
         .onConflictDoUpdate({ target: preferences.key, set: { value: jsonParam(value), updatedAt } })
         .returning(PREFERENCE_COLUMNS)
         .get();
-      const entry = toPreferenceEntry(row);
-      if (!entry) throw new Error('The preference row written could not be read back');
-      return entry;
+      return requireMapped(toPreferenceEntry(row), 'preference');
     },
     delete(key) {
       assertPreferenceKey(key);

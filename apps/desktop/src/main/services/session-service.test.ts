@@ -9,6 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type SessionRecord, type TermHubDatabase } from '@termhub/database';
 import type { CreateTermHubSessionRequest, IpcErrorCode, SessionsChangedEvent } from '@termhub/shared';
@@ -24,6 +25,7 @@ import type { Logger } from '../logger';
 import { ProjectService } from './project-service';
 import { SessionService } from './session-service';
 import { TerminalService, type ClientOwner } from './terminal-service';
+import { UnreadableRecordsService } from './unreadable-records-service';
 import { WorkspaceService } from './workspace-service';
 
 const MIGRATIONS = resolve(__dirname, '../../../../../packages/database/drizzle');
@@ -385,6 +387,108 @@ describe('unlinked sessions and adopt', () => {
     expect(record(session.id).status).toBe('process_exited');
     expect(eventTypes(session.id)).toEqual(['created', 'stopped']);
     expect(await tmuxNames()).toEqual([]);
+  });
+});
+
+describe('unreadable records (Phase 8 review fix)', () => {
+  /** Raw corruption through a second connection (CHECK constraints bypassed). */
+  function corrupt(sql: string, ...params: unknown[]): void {
+    const raw = new Database(join(dir, 'data', 'termhub.db'));
+    try {
+      raw.pragma('busy_timeout = 5000');
+      raw.pragma('ignore_check_constraints = ON');
+      raw.prepare(sql).run(...params);
+    } finally {
+      raw.close();
+    }
+  }
+
+  function records(): UnreadableRecordsService {
+    return new UnreadableRecordsService({ database: provider, sessions: service, logger });
+  }
+
+  it('adopt of a tmux name held by an unreadable row -> RECORD_UNREADABLE_CONFLICT; delete it -> adopt works, tmux untouched', async () => {
+    const session = await service.create(createReq({ name: 'Secret name' }));
+    const tmuxName = session.tmuxSessionName;
+    const pid = (await terminal.getSessionInfo(tmuxName)).panePid;
+    corrupt("UPDATE sessions SET status = 'zombie' WHERE id = ?", session.id);
+
+    // Hidden from the listing, its live tmux session appears unlinked.
+    const listing = await service.list();
+    expect(listing.sessions).toEqual([]);
+    expect(listing.unreadableRecords).toBe(1);
+    expect(listing.unlinked.map((u) => u.name)).toEqual([tmuxName]);
+
+    const message = await expectCode(
+      service.adopt({ sessionName: tmuxName, projectId, name: 'X' }),
+      'RECORD_UNREADABLE_CONFLICT',
+    );
+    expect(message).toBe('An unreadable record already uses this tmux session. Review unreadable records to remove it.');
+    expect(message).not.toContain('Secret');
+
+    expect(await records().list()).toEqual([
+      {
+        table: 'sessions',
+        id: session.id,
+        tmuxSessionName: tmuxName,
+        path: projectDir,
+        projectId,
+        referencingSessions: 0,
+      },
+    ]);
+
+    broadcast.mockClear();
+    await expect(records().delete({ table: 'sessions', id: session.id, confirm: true })).resolves.toEqual({ deleted: true });
+    expect(broadcast).toHaveBeenCalledWith({ sessionIds: [session.id] });
+    expect(await records().list()).toEqual([]);
+    // tmux was never touched: same pane process.
+    expect((await terminal.getSessionInfo(tmuxName)).panePid).toBe(pid);
+
+    const adopted = await service.adopt({ sessionName: tmuxName, projectId, name: 'Adopted' });
+    expect(adopted).toMatchObject({ tmuxSessionName: tmuxName, name: 'Adopted' });
+    expect((await terminal.getSessionInfo(tmuxName)).panePid).toBe(pid);
+    expect((await service.list()).unreadableRecords).toBe(0);
+  });
+
+  it('delete: readable or unknown -> RECORD_NOT_UNREADABLE (nothing deleted, no broadcast)', async () => {
+    const session = await service.create(createReq());
+    broadcast.mockClear();
+    await expectCode(records().delete({ table: 'sessions', id: session.id, confirm: true }), 'RECORD_NOT_UNREADABLE');
+    await expectCode(records().delete({ table: 'sessions', id: 'missing', confirm: true }), 'RECORD_NOT_UNREADABLE');
+    await expectCode(records().delete({ table: 'projects', id: projectId, confirm: true }), 'RECORD_NOT_UNREADABLE');
+    expect(db.sessions.getById(session.id)).not.toBeNull();
+    expect(db.projects.get(projectId)).toBeDefined();
+    expect(broadcast).not.toHaveBeenCalled();
+  });
+
+  it('unreadable project: listed with its referencing sessions; refused while referenced, then deleted', async () => {
+    const session = await service.create(createReq());
+    await service.stop(session.id);
+    corrupt('UPDATE projects SET is_favorite = 7 WHERE id = ?', projectId);
+
+    expect(await records().list()).toEqual([
+      { table: 'projects', id: projectId, tmuxSessionName: null, path: projectDir, projectId: null, referencingSessions: 1 },
+    ]);
+    const message = await expectCode(
+      records().delete({ table: 'projects', id: projectId, confirm: true }),
+      'PROJECT_HAS_SESSIONS',
+    );
+    expect(message).toContain('1 session record');
+
+    // The readable session is removed through the normal delete, then the project goes.
+    await service.delete(session.id);
+    broadcast.mockClear();
+    await expect(records().delete({ table: 'projects', id: projectId, confirm: true })).resolves.toEqual({ deleted: true });
+    expect(broadcast).toHaveBeenCalledWith({ sessionIds: [] });
+    expect(await records().list()).toEqual([]);
+    // The folder on disk is untouched.
+    expect(existsSync(projectDir)).toBe(true);
+  });
+
+  it('database unavailable -> DATABASE_UNAVAILABLE', async () => {
+    provider.database = null;
+    await expectCode(records().list(), 'DATABASE_UNAVAILABLE');
+    await expectCode(records().delete({ table: 'sessions', id: 'x', confirm: true }), 'DATABASE_UNAVAILABLE');
   });
 });
 

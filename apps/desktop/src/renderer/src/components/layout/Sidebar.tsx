@@ -5,9 +5,11 @@ import { ProjectList } from '@renderer/components/projects/ProjectList';
 import { ProjectSearch } from '@renderer/components/projects/ProjectSearch';
 import { SessionList } from '@renderer/components/sessions/SessionList';
 import { Kbd } from '@renderer/components/ui/kbd';
+import { unreadableTotal, warningText } from '@renderer/lib/unreadable-records';
 import { cn } from '@renderer/lib/utils';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useUiStore, type View } from '@renderer/stores/ui-store';
+import { useUnreadableRecordsStore } from '@renderer/stores/unreadable-records-store';
 
 import { Logo } from './Logo';
 
@@ -51,23 +53,37 @@ export function Sidebar() {
   );
 }
 
-/** Phase 8: session rows Main could not read (partially corrupted database). Non-blocking. */
+/**
+ * Phase 8: records Main could not read (partially corrupted database), sessions
+ * and projects. Non-blocking; "Review…" lists them and allows an explicit,
+ * confirmed deletion of their metadata.
+ */
 function UnreadableRecordsWarning() {
-  const count = useSessionsStore((s) => s.unreadableRecords);
+  const listingCount = useSessionsStore((s) => s.unreadableRecords);
+  const records = useUnreadableRecordsStore((s) => s.records);
+  const openReview = useUnreadableRecordsStore((s) => s.openDialog);
+  const count = unreadableTotal(records, listingCount);
   if (count <= 0) return null;
   return (
-    <p
+    <div
       role="status"
       data-testid="unreadable-records-warning"
       data-count={count}
       className="mx-2 mb-2 flex shrink-0 gap-2 rounded-md border border-warning/30 bg-warning/8 px-2.5 py-1.5 text-2xs text-foreground/85"
     >
       <AlertTriangle className="mt-px size-3 shrink-0 text-warning" />
-      <span>
-        {count} session {count === 1 ? 'record' : 'records'} could not be read and{' '}
-        {count === 1 ? 'is' : 'are'} hidden; {count === 1 ? 'it was' : 'they were'} not deleted.
-      </span>
-    </p>
+      <div className="grid min-w-0 gap-1">
+        <span>{warningText(records, count)}</span>
+        <button
+          type="button"
+          data-testid="unreadable-records-review-btn"
+          onClick={openReview}
+          className="app-no-drag w-fit rounded-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          Review…
+        </button>
+      </div>
+    </div>
   );
 }
 

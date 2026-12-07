@@ -61,3 +61,16 @@ describe('preload Phase 8 API', () => {
     expect(invoke).toHaveBeenLastCalledWith('system:recover-database', req);
   });
 });
+
+describe('preload Phase 8 review fix API', () => {
+  it('records.listUnreadable invokes records:list-unreadable without payload', async () => {
+    await api.records.listUnreadable();
+    expect(invoke).toHaveBeenLastCalledWith('records:list-unreadable');
+  });
+
+  it('records.deleteUnreadable invokes records:delete-unreadable with the request only', async () => {
+    const req = { table: 'sessions' as const, id: 's1', confirm: true as const };
+    await api.records.deleteUnreadable(req);
+    expect(invoke).toHaveBeenLastCalledWith('records:delete-unreadable', req);
+  });
+});

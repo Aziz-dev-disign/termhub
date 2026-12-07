@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import type { Project, UpdateProjectRequest } from '@termhub/shared';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 
+import { UnreadableConflictReviewButton } from '@renderer/components/recovery/UnreadableRecordsDialog';
 import { Button } from '@renderer/components/ui/button';
 import {
   Dialog,
@@ -14,6 +15,7 @@ import {
 } from '@renderer/components/ui/dialog';
 import { Input } from '@renderer/components/ui/input';
 import type { AppError } from '@renderer/lib/app-error';
+import { isUnreadableConflict } from '@renderer/lib/unreadable-records';
 import {
   DEFAULT_PROJECT_COLOR,
   DEFAULT_PROJECT_ICON,
@@ -184,6 +186,7 @@ export function ProjectDialog(props: ProjectDialogProps) {
               <span className="min-w-0 break-words select-text">{describeError(error)}</span>
             </div>
           ) : null}
+          {isUnreadableConflict(error) ? <UnreadableConflictReviewButton /> : null}
 
           <DialogFooter>
             <DialogClose asChild>

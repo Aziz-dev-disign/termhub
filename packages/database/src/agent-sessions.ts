@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import { assertJsonValue } from './json';
-import { isNonEmptyString, isOneOf, rawColumns, readJsonText, type RawRow } from './raw-rows';
+import { isNonEmptyString, isOneOf, rawColumns, readJsonText, requireMapped, type RawRow } from './raw-rows';
 import type { DbAccessor } from './repositories';
 import * as schema from './schema';
 import type {
@@ -102,11 +102,6 @@ function toRecord(row: RawAgentSessionRow): AgentSessionRecord | null {
   };
 }
 
-function requireMapped(record: AgentSessionRecord | null): AgentSessionRecord {
-  if (record === null) throw new Error('The agent session row written could not be read back');
-  return record;
-}
-
 /**
  * agent_sessions: at most ONE row per TermHub session. The table has no UNIQUE
  * index on session_id (initial schema), so the invariant is enforced here:
@@ -155,7 +150,7 @@ export function createAgentSessionsRepository(getDb: DbAccessor): AgentSessionsR
               .values({ id: randomUUID(), sessionId: input.sessionId, ...values })
               .returning(AGENT_SESSION_COLUMNS)
               .get();
-            return requireMapped(toRecord(row));
+            return requireMapped(toRecord(row), 'agent session');
           }
           tx.delete(agentSessions)
             .where(and(eq(agentSessions.sessionId, input.sessionId), ne(agentSessions.id, existing.id)))
@@ -166,7 +161,7 @@ export function createAgentSessionsRepository(getDb: DbAccessor): AgentSessionsR
             .where(eq(agentSessions.id, existing.id))
             .returning(AGENT_SESSION_COLUMNS)
             .get();
-          return requireMapped(toRecord(row));
+          return requireMapped(toRecord(row), 'agent session');
         });
       } catch (error) {
         if (sqliteErrorCode(error) === SQLITE_CONSTRAINT_FOREIGNKEY) {

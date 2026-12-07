@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import { Info, Loader2 } from 'lucide-react';
 
+import { UnreadableConflictReviewButton } from '@renderer/components/recovery/UnreadableRecordsDialog';
 import { Button } from '@renderer/components/ui/button';
 import {
   Dialog,
@@ -14,6 +15,7 @@ import {
 import { Input } from '@renderer/components/ui/input';
 import { NativeSelect } from '@renderer/components/ui/select';
 import type { AppError } from '@renderer/lib/app-error';
+import { isUnreadableConflict } from '@renderer/lib/unreadable-records';
 import { defaultSessionName, SESSION_NAME_MAX_LENGTH, validateSessionName } from '@renderer/lib/session-status';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
@@ -113,6 +115,7 @@ export function AdoptSessionDialog({ sessionName, onClose }: { sessionName: stri
           </p>
 
           {error ? <DialogError testId="adopt-session-error" error={error} /> : null}
+          {isUnreadableConflict(error) ? <UnreadableConflictReviewButton /> : null}
 
           <DialogFooter>
             <DialogClose asChild>

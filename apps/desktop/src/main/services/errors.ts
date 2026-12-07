@@ -144,3 +144,43 @@ export class DatabaseNotRecoverableError extends Error {
     super(message);
   }
 }
+
+// ---------------------------------------------------------------------------
+// Phase 8 (review fix) — unreadable records. Same rule: user-safe messages
+// only; the unreadable row itself is never echoed.
+// ---------------------------------------------------------------------------
+
+export type UnreadableConflictKey = 'tmux-session' | 'folder';
+
+const UNREADABLE_CONFLICT_MESSAGES: Record<UnreadableConflictKey, string> = {
+  'tmux-session': 'An unreadable record already uses this tmux session. Review unreadable records to remove it.',
+  folder: 'An unreadable record already uses this folder. Review unreadable records to remove it.',
+};
+
+/** Adopt / create project / relocate: the unique key is held by an UNREADABLE row. */
+export class RecordUnreadableConflictError extends Error {
+  override readonly name = 'RecordUnreadableConflictError';
+  constructor(readonly key: UnreadableConflictKey) {
+    super(UNREADABLE_CONFLICT_MESSAGES[key]);
+  }
+}
+
+/** records:delete-unreadable refused: the row is readable now, or gone. */
+export class RecordNotUnreadableError extends Error {
+  override readonly name = 'RecordNotUnreadableError';
+  constructor() {
+    super('This record is readable or no longer exists: it cannot be removed from the unreadable records.');
+  }
+}
+
+/** records:delete-unreadable refused: session rows still reference the unreadable project. */
+export class UnreadableProjectInUseError extends Error {
+  override readonly name = 'UnreadableProjectInUseError';
+  constructor(readonly sessionCount: number) {
+    super(
+      `This unreadable project is still used by ${plural(sessionCount, 'session record')}. Remove ${
+        sessionCount === 1 ? 'it' : 'them'
+      } first.`,
+    );
+  }
+}

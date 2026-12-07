@@ -39,8 +39,11 @@ import {
   createProjectViaUi,
   dbFileOf,
   expectErrorCode,
+  fillAndSubmitProjectDialog,
   listProjects,
+  openNewProjectDialog,
   projectMenu,
+  projectsApi,
   quitAndWait,
   stubPicker,
   unwrap,
@@ -718,11 +721,12 @@ test('partially corrupted database: app works, bad rows hidden and counted (not 
   expect(l.sessions.map((s) => s.id).sort()).toEqual([p1.id, p2.id].sort());
   await expect(sessionItemById(page, p3.id)).toHaveCount(0);
   await expect(sessionItemById(page, p4.id)).toHaveCount(0);
-  // The hidden row's live tmux session shows up as unlinked; adopting it is refused (still linked in the file).
+  // The hidden row's live tmux session shows up as unlinked; adopting it is refused
+  // with an explicit conflict (an unreadable record still holds the name).
   await expect(unlinkedItem(page, p3.tmuxSessionName)).toBeVisible();
   expectErrorCode(
     await sessionsApi.adopt(page, { sessionName: p3.tmuxSessionName, projectId: project.id, name: 'adopt p3' }),
-    'SESSION_ALREADY_LINKED',
+    'RECORD_UNREADABLE_CONFLICT',
     'adopt the tmux session of an unreadable row',
   );
   const p1Now = l.sessions.find((s) => s.id === p1.id);
@@ -771,6 +775,92 @@ test('partially corrupted database: app works, bad rows hidden and counted (not 
   expect(await tmux.hasSession(p3.tmuxSessionName)).toBe(true);
   expect(await tmux.hasSession(p4.tmuxSessionName)).toBe(true);
 });
+
+// ---------------------------------------------------------------------------
+// 6a. Unreadable records holding a key: clear conflict, explicit confirmed removal
+// ---------------------------------------------------------------------------
+
+test('unreadable records: adopt / add project give a clear conflict; review lists them; confirmed removal frees the tmux session and the folder (tmux untouched)', async () => {
+  test.setTimeout(180_000);
+  let { page } = await launch();
+  const project = await newProject('rr-main');
+  const s = await apiShell(page, project.id, 'R1 will be unreadable');
+  await waitForShell(tmux, s.tmuxSessionName);
+  const pid = await tmux.panePid(s.tmuxSessionName);
+  const otherDir = makeProjectDir('rr-other');
+  const other = await newProject('rr-other', otherDir);
+  await quit();
+  corruptDb(userDataDir, (db) => {
+    expect(db.prepare("UPDATE sessions SET name = '' WHERE id = ?").run(s.id).changes).toBe(1);
+    expect(db.prepare("UPDATE projects SET name = '' WHERE id = ?").run(other.id).changes).toBe(1);
+  });
+
+  ({ page } = await launch());
+  const warning = page.getByTestId('unreadable-records-warning');
+  await expect(warning).toHaveAttribute('data-count', '2', { timeout: 15_000 });
+  expect((await listProjects(page)).map((p) => p.id)).toEqual([project.id]);
+
+  // Clear conflicts instead of misleading errors.
+  expectErrorCode(
+    await sessionsApi.adopt(page, { sessionName: s.tmuxSessionName, projectId: project.id, name: 'adopt R1' }),
+    'RECORD_UNREADABLE_CONFLICT',
+    'adopt held by an unreadable session row',
+  );
+  await openNewProjectDialog(page, app().app, otherDir);
+  await fillAndSubmitProjectDialog(page, {});
+  await expect(page.getByTestId('project-dialog-error')).toContainText('unreadable record');
+  // The conflict offers the review, which opens on top of the project dialog.
+  await page.getByTestId('unreadable-conflict-review-btn').click();
+  const dialog = page.getByTestId('unreadable-records-dialog');
+  await expect(dialog).toBeVisible();
+  const items = dialog.getByTestId('unreadable-record-item');
+  await expect(items).toHaveCount(2);
+  const sessionItem = dialog.locator(`[data-testid="unreadable-record-item"][data-table="sessions"][data-record-id="${s.id}"]`);
+  const projectItemRow = dialog.locator(`[data-testid="unreadable-record-item"][data-table="projects"][data-record-id="${other.id}"]`);
+  await expect(sessionItem).toContainText(s.tmuxSessionName);
+  await expect(projectItemRow).toContainText(otherDir);
+
+  // Cancel the confirmation: nothing deleted.
+  await sessionItem.getByTestId('unreadable-record-delete-btn').click();
+  const confirm = page.getByTestId('unreadable-record-delete-dialog');
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirm).toBeHidden();
+  expect(countRows(userDataDir, 'sessions')).toBe(1);
+
+  // Confirm: the session metadata goes, its tmux session keeps running (same PID).
+  await sessionItem.getByTestId('unreadable-record-delete-btn').click();
+  await page.getByTestId('unreadable-record-delete-confirm').click();
+  await expect(sessionItem).toHaveCount(0);
+  expect(await tmux.hasSession(s.tmuxSessionName)).toBe(true);
+  expect(await tmux.panePid(s.tmuxSessionName)).toBe(pid);
+  await projectItemRow.getByTestId('unreadable-record-delete-btn').click();
+  await page.getByTestId('unreadable-record-delete-confirm').click();
+  await expect(projectItemRow).toHaveCount(0);
+  expect(existsDir(otherDir), 'the folder is never touched').toBe(true);
+  await expect(page.getByTestId('unreadable-records-warning')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  // Freed: the folder can be added and the tmux session adopted (same process).
+  const re = unwrap(await projectsApi.create(page, { path: otherDir }), 'add the freed folder');
+  expect(re.path).toBe(otherDir);
+  const adopted = unwrap(
+    await sessionsApi.adopt(page, { sessionName: s.tmuxSessionName, projectId: project.id, name: 'adopted R1' }),
+    'adopt after removal',
+  );
+  expect(adopted.tmuxSessionName).toBe(s.tmuxSessionName);
+  expect(await tmux.panePid(s.tmuxSessionName)).toBe(pid);
+  await quit();
+});
+
+function existsDir(dir: string): boolean {
+  try {
+    return statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // 6b. Invalid enum value (CHECK constraint bypassed) in one session row

@@ -1,9 +1,11 @@
 import type { Project } from '@termhub/shared';
 import { AlertTriangle, FolderPlus, Plus, RotateCw, X } from 'lucide-react';
 
+import { UnreadableConflictReviewButton } from '@renderer/components/recovery/UnreadableRecordsDialog';
 import { IconButton } from '@renderer/components/ui/icon-button';
 import { ScrollArea } from '@renderer/components/ui/scroll-area';
 import { matchesProjectQuery } from '@renderer/lib/project-appearance';
+import { isUnreadableConflict } from '@renderer/lib/unreadable-records';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useUiStore } from '@renderer/stores/ui-store';
@@ -195,7 +197,10 @@ function ActionError() {
       className="mx-0.5 mt-2 flex items-start gap-1.5 rounded-md border border-destructive/30 bg-destructive/8 py-1.5 pr-1 pl-2 text-xs"
     >
       <AlertTriangle className="mt-px size-3 shrink-0 text-destructive" />
-      <span className="min-w-0 flex-1 break-words text-foreground/85 select-text">{actionError.message}</span>
+      <span className="grid min-w-0 flex-1 gap-1.5">
+        <span className="break-words text-foreground/85 select-text">{actionError.message}</span>
+        {isUnreadableConflict(actionError) ? <UnreadableConflictReviewButton /> : null}
+      </span>
       <IconButton size="sm" label="Dismiss" onClick={clear}>
         <X />
       </IconButton>

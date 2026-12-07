@@ -110,9 +110,10 @@ function prepareFile(filePath: string): void {
 export function openDatabase(options: OpenDatabaseOptions): TermHubDatabase {
   const { filePath, migrationsFolder } = options;
   const inMemory = filePath === MEMORY_PATH;
+  let integrityVerified = false;
   if (!inMemory) {
     prepareFile(filePath);
-    probeReadOnly(filePath);
+    integrityVerified = probeReadOnly(filePath);
   }
 
   let sqlite: Database.Database;
@@ -123,19 +124,23 @@ export function openDatabase(options: OpenDatabaseOptions): TermHubDatabase {
   }
 
   try {
-    // Integrity check first: it is read-only and fails on non-SQLite files (SQLITE_NOTADB).
-    let integrity: unknown;
-    try {
-      integrity = sqlite.pragma('quick_check');
-    } catch (error) {
-      throw new DatabaseOpenError(`"${filePath}" is not a readable SQLite database: ${errorMessage(error)}`, {
-        cause: error,
-        kind: failureKind(error, CONTENT_ERROR_CODES),
-      });
-    }
-    if (!integrityAcceptable(integrity)) {
-      // The check itself ran: the content is damaged. (Its report is not echoed: it may quote data.)
-      throw new DatabaseOpenError(`Integrity check failed for "${filePath}"`, { kind: 'content' });
+    // Integrity check first: it is read-only and fails on non-SQLite files
+    // (SQLITE_NOTADB). Skipped only when the read-only probe has just run it
+    // successfully on this same file (one quick_check per normal startup).
+    if (!integrityVerified) {
+      let integrity: unknown;
+      try {
+        integrity = sqlite.pragma('quick_check');
+      } catch (error) {
+        throw new DatabaseOpenError(`"${filePath}" is not a readable SQLite database: ${errorMessage(error)}`, {
+          cause: error,
+          kind: failureKind(error, CONTENT_ERROR_CODES),
+        });
+      }
+      if (!integrityAcceptable(integrity)) {
+        // The check itself ran: the content is damaged. (Its report is not echoed: it may quote data.)
+        throw new DatabaseOpenError(`Integrity check failed for "${filePath}"`, { kind: 'content' });
+      }
     }
 
     try {
@@ -197,15 +202,19 @@ export function openDatabase(options: OpenDatabaseOptions): TermHubDatabase {
  * writes, so the damaged file AND its side files stay byte-identical for the
  * user's backup. Only a `content` verdict is acted upon here; any other
  * problem is left to the normal read-write path (same errors as before).
+ *
+ * Returns true when the check ran and passed (the read-write connection then
+ * does not repeat it); false when it was skipped (empty/new file, stat or
+ * non-content open failure), so that the read-write path runs it.
  */
-function probeReadOnly(filePath: string): void {
+function probeReadOnly(filePath: string): boolean {
   let size: number;
   try {
     size = fs.statSync(filePath).size;
   } catch {
-    return;
+    return false;
   }
-  if (size === 0) return;
+  if (size === 0) return false;
   let probe: Database.Database | null = null;
   let integrity: unknown;
   try {
@@ -218,13 +227,14 @@ function probeReadOnly(filePath: string): void {
         kind: 'content',
       });
     }
-    return;
+    return false;
   } finally {
     probe?.close();
   }
   if (!integrityAcceptable(integrity)) {
     throw new DatabaseOpenError(`Integrity check failed for "${filePath}"`, { kind: 'content' });
   }
+  return true;
 }
 
 /**

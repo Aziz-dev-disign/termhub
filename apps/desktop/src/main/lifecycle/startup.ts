@@ -28,6 +28,7 @@ import { SessionService } from '../services/session-service';
 import { SystemInfoService } from '../services/system-info-service';
 import { TerminalService } from '../services/terminal-service';
 import { TMUX_CONFIG_FILE_NAME, writeTmuxConfigFile } from '../services/tmux-config-file';
+import { UnreadableRecordsService } from '../services/unreadable-records-service';
 import { WorkspaceService } from '../services/workspace-service';
 import { createMainWindow } from '../window';
 import { installProcessErrorHandlers } from './process-errors';
@@ -180,11 +181,16 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     terminal,
     systemInfo,
     // Both return DATABASE_UNAVAILABLE while the store is not open.
-    projects: new ProjectService({ database }),
+    projects: new ProjectService({
+      database,
+      // Phase 8 (review fix): "Locate…" rebases session working directories.
+      onSessionsChanged: (sessionIds) => sessions.notifyChanged(sessionIds),
+    }),
     workspace: new WorkspaceService({ database, logger: createLogger('workspace') }),
     sessions,
     // Phase 8: explicit, confirmed recovery of an unreadable database (never touches tmux).
     recovery: new DatabaseRecovery({ database, sessions, logger: createLogger('database') }),
+    records: new UnreadableRecordsService({ database, sessions, logger: createLogger('database') }),
     agents,
     git: new GitService({
       database,
