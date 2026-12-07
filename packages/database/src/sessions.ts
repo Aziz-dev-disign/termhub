@@ -5,10 +5,12 @@ import {
   isNonEmptyString,
   isNullableTimestamp,
   isOneOf,
+  identifyingString,
   isTimestamp,
   mapRows,
   rawColumns,
   readJsonText,
+  requireMapped,
   type RawRow,
 } from './raw-rows';
 import type { DbAccessor } from './repositories';
@@ -17,6 +19,7 @@ import {
   SessionProjectNotFoundError,
   SessionTmuxNameConflictError,
   type JsonValue,
+  type KeyHolder,
   type NewSessionInput,
   type SessionCounts,
   type SessionEventRecord,
@@ -26,6 +29,7 @@ import {
   type SessionRecord,
   type SessionStatusValue,
   type SessionsRepository,
+  type UnreadableSessionRow,
 } from './types';
 
 /** Statuses for which the tmux process is presumed alive. */
@@ -254,12 +258,6 @@ function toSessionEventRecord(row: RawSessionEventRow): SessionEventRecord | nul
   return { id: row.id, sessionId: row.sessionId, eventType: row.eventType, payload: payload.value, createdAt: row.createdAt };
 }
 
-/** A row we just wrote must be readable; otherwise fail loudly (no content in the message). */
-function requireMapped<T>(record: T | null, what: string): T {
-  if (record === null) throw new Error(`The ${what} row written could not be read back`);
-  return record;
-}
-
 // ---------------------------------------------------------------------------
 // Repository
 // ---------------------------------------------------------------------------
@@ -412,6 +410,39 @@ export function createSessionsRepository(getDb: DbAccessor): SessionsRepository 
         .limit(max)
         .all();
       return mapRows(rows, toSessionEventRecord).records;
+    },
+    tmuxNameHolder(tmuxSessionName) {
+      assertNonEmptyString(tmuxSessionName, 'tmux session name');
+      const row = getDb()
+        .select(SESSION_COLUMNS)
+        .from(sessions)
+        .where(eq(sessions.tmuxSessionName, tmuxSessionName))
+        .get();
+      if (!row) return 'none' satisfies KeyHolder;
+      return toSessionRecord(row) === null ? 'unreadable' : 'readable';
+    },
+    listUnreadable() {
+      const rows = getDb().select(SESSION_COLUMNS).from(sessions).orderBy(asc(sessions.id)).all();
+      const result: UnreadableSessionRow[] = [];
+      for (const row of rows) {
+        if (toSessionRecord(row) !== null || !isNonEmptyString(row.id)) continue;
+        result.push({
+          id: row.id,
+          tmuxSessionName: identifyingString(row.tmuxSessionName),
+          workingDirectory: identifyingString(row.workingDirectory),
+          projectId: identifyingString(row.projectId),
+        });
+      }
+      return result;
+    },
+    deleteUnreadable(id) {
+      assertNonEmptyString(id, 'Session id');
+      return getDb().transaction((tx) => {
+        const row = tx.select(SESSION_COLUMNS).from(sessions).where(eq(sessions.id, id)).get();
+        if (!row || toSessionRecord(row) !== null) return false;
+        // Same cascades as delete().
+        return tx.delete(sessions).where(eq(sessions.id, id)).run().changes > 0;
+      });
     },
   };
 }

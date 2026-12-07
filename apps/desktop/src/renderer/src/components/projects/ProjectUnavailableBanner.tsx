@@ -2,8 +2,10 @@ import { useState } from 'react';
 import type { Project } from '@termhub/shared';
 import { AlertTriangle, FolderSearch, Loader2, Trash2 } from 'lucide-react';
 
+import { UnreadableConflictReviewButton } from '@renderer/components/recovery/UnreadableRecordsDialog';
 import { Button } from '@renderer/components/ui/button';
 import type { AppError } from '@renderer/lib/app-error';
+import { isUnreadableConflict } from '@renderer/lib/unreadable-records';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 
 function describeLocateError(error: AppError): string {
@@ -64,6 +66,7 @@ export function ProjectUnavailableBanner({ project }: { project: Project }) {
           {describeLocateError(error)}
         </p>
       ) : null}
+      {isUnreadableConflict(error) ? <UnreadableConflictReviewButton className="ml-6.5" /> : null}
       <div className="flex items-center gap-2 pl-6.5">
         <Button size="sm" data-testid="project-locate-btn" disabled={locating} onClick={() => void locate()}>
           {locating ? <Loader2 className="animate-spin" /> : <FolderSearch />}

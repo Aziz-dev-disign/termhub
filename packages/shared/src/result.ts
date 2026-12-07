@@ -32,6 +32,14 @@ export type IpcErrorCode =
   // Phase 8 — restoration
   /** recoverDatabase refused: the database is readable, or its failure is not fixed by a new file. */
   | 'DATABASE_NOT_RECOVERABLE'
+  /**
+   * Adopt / create project / relocate refused: an UNREADABLE row already holds
+   * this tmux session name or folder path. It can be removed explicitly via
+   * records.deleteUnreadable (the message says so).
+   */
+  | 'RECORD_UNREADABLE_CONFLICT'
+  /** records.deleteUnreadable refused: the row is readable (or gone). */
+  | 'RECORD_NOT_UNREADABLE'
   | 'INTERNAL_ERROR';
 
 export interface IpcError {

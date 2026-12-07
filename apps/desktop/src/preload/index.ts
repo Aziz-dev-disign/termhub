@@ -42,6 +42,8 @@ const InvokeChannel = {
   WorkspaceSaveLayout: 'workspace:save-layout',
   GitStatus: 'git:status',
   SystemRecoverDatabase: 'system:recover-database',
+  RecordsListUnreadable: 'records:list-unreadable',
+  RecordsDeleteUnreadable: 'records:delete-unreadable',
 } as const satisfies typeof InvokeChannelMap;
 
 const SendChannel = {
@@ -75,6 +77,10 @@ const api: TermHubApi = {
   system: {
     getInfo: () => ipcRenderer.invoke(InvokeChannel.SystemGetInfo),
     recoverDatabase: (req) => ipcRenderer.invoke(InvokeChannel.SystemRecoverDatabase, req),
+  },
+  records: {
+    listUnreadable: () => ipcRenderer.invoke(InvokeChannel.RecordsListUnreadable),
+    deleteUnreadable: (req) => ipcRenderer.invoke(InvokeChannel.RecordsDeleteUnreadable, req),
   },
   edit: {
     paste: () => ipcRenderer.invoke(InvokeChannel.EditPaste),

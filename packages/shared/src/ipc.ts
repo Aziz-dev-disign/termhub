@@ -101,6 +101,8 @@ export const InvokeChannel = {
   GitStatus: 'git:status',
   // Phase 8 — restoration
   SystemRecoverDatabase: 'system:recover-database',
+  RecordsListUnreadable: 'records:list-unreadable',
+  RecordsDeleteUnreadable: 'records:delete-unreadable',
 } as const;
 
 /** Renderer -> Main, fire-and-forget (ipcRenderer.send / ipcMain.on). */
@@ -496,6 +498,51 @@ export interface RecoverDatabaseResult {
   database: DatabaseStatus;
 }
 
+// ---------------------------------------------------------------------------
+// Phase 8 (review fix) — unreadable records: listed, explicitly deletable
+// ---------------------------------------------------------------------------
+
+export const UNREADABLE_RECORD_TABLES = ['sessions', 'projects'] as const;
+export type UnreadableRecordTable = (typeof UNREADABLE_RECORD_TABLES)[number];
+
+/**
+ * A row that cannot be read (hidden from every listing) but still occupies
+ * its unique key. Only identifying values are exposed, and only when they are
+ * plain non-empty strings (else null); never other column contents.
+ */
+export interface UnreadableRecord {
+  table: UnreadableRecordTable;
+  /** Primary key (text). */
+  id: string;
+  /** sessions: the tmux session name it holds (blocks adopting that tmux session). */
+  tmuxSessionName: string | null;
+  /** projects: the folder path it holds (blocks adding that folder); sessions: working directory. */
+  path: string | null;
+  /** sessions: owning project id, when readable. */
+  projectId: string | null;
+  /**
+   * projects only: number of session rows (readable or not) still referencing
+   * it. Deletion is refused while > 0 (delete those sessions first).
+   */
+  referencingSessions: number;
+}
+
+/**
+ * Deletes ONE unreadable row's metadata (explicit, confirmed). Refused with
+ * RECORD_NOT_UNREADABLE if the row is readable now (use the normal delete) or
+ * gone, and PROJECT_HAS_SESSIONS for a project still referenced. Never touches
+ * tmux (a live tmux session it named becomes adoptable) nor the filesystem.
+ * Session deletion cascades to its events / agent conversation rows.
+ */
+export const DeleteUnreadableRecordRequestSchema = z
+  .object({
+    table: z.enum(UNREADABLE_RECORD_TABLES),
+    id: z.string().min(1).max(256),
+    confirm: z.literal(true),
+  })
+  .strict();
+export type DeleteUnreadableRecordRequest = z.infer<typeof DeleteUnreadableRecordRequestSchema>;
+
 export interface MenuCommandEvent {
   command: MenuCommand;
 }
@@ -850,6 +897,11 @@ export interface TermHubApi {
     getInfo(): Promise<IpcResult<SystemInfo>>;
     /** Phase 8: destructive-safe recovery of an unreadable database; requires prior user confirmation. */
     recoverDatabase(req: RecoverDatabaseRequest): Promise<IpcResult<RecoverDatabaseResult>>;
+  };
+  /** Phase 8 (review fix): unreadable rows that still hold a unique key. */
+  records: {
+    listUnreadable(): Promise<IpcResult<UnreadableRecord[]>>;
+    deleteUnreadable(req: DeleteUnreadableRecordRequest): Promise<IpcResult<{ deleted: true }>>;
   };
   projects: {
     list(): Promise<IpcResult<Project[]>>;

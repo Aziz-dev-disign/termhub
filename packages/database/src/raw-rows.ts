@@ -63,6 +63,20 @@ export function isSafeInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value);
 }
 
+/**
+ * A row this repository just wrote must be readable; otherwise fail loudly.
+ * The message names the table only (never row contents).
+ */
+export function requireMapped<T>(record: T | null, what: string): T {
+  if (record === null) throw new Error(`The ${what} row written could not be read back`);
+  return record;
+}
+
+/** Identifying value of an unreadable row: a plain non-empty string, else null. */
+export function identifyingString(value: unknown): string | null {
+  return isNonEmptyString(value) ? value : null;
+}
+
 /** Maps rows, skipping (and counting) those `map` rejects with null. */
 export function mapRows<R, T>(rows: readonly R[], map: (row: R) => T | null): { records: T[]; unreadable: number } {
   const records: T[] = [];

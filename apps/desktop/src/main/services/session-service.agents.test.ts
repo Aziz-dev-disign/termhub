@@ -668,7 +668,8 @@ describe('Phase 8 — restoration edge cases', () => {
     expect(listing.unreadableRecords).toBe(1);
     expect(listing.sessions.map((s) => s.id)).toEqual([good.id]);
     expect(listing.unlinked.map((s) => s.name)).toEqual([bad.tmuxSessionName]);
-    await expectCode(service.adopt({ sessionName: bad.tmuxSessionName, projectId, name: 'x' }), 'SESSION_ALREADY_LINKED');
+    // Phase 8 review fix: the holder is unreadable -> dedicated code (row never echoed).
+    await expectCode(service.adopt({ sessionName: bad.tmuxSessionName, projectId, name: 'x' }), 'RECORD_UNREADABLE_CONFLICT');
     // Never killed, never deleted.
     expect((await tmuxNames()).sort()).toEqual([good.tmuxSessionName, bad.tmuxSessionName].sort());
     const check = rawDb();

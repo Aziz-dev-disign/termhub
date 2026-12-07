@@ -4,12 +4,14 @@ import { ProjectDialogs } from '@renderer/components/projects/ProjectDialogs';
 import { ProjectView } from '@renderer/components/projects/ProjectView';
 import { DatabaseNotice } from '@renderer/components/recovery/DatabaseNotice';
 import { RecoveryPanel } from '@renderer/components/recovery/RecoveryPanel';
+import { UnreadableRecordsDialog } from '@renderer/components/recovery/UnreadableRecordsDialog';
 import { CommandPalette } from '@renderer/components/search/CommandPalette';
 import { SessionDialogs } from '@renderer/components/sessions/SessionDialogs';
 import { SettingsPanel } from '@renderer/components/settings/SettingsPanel';
 import { WorkspaceView } from '@renderer/components/workspace/WorkspaceView';
 import { useRecoveryStore } from '@renderer/stores/recovery-store';
 import { useUiStore } from '@renderer/stores/ui-store';
+import { useUnreadableRecordsStore } from '@renderer/stores/unreadable-records-store';
 
 import { ErrorBanner } from './ErrorBanner';
 import { Sidebar } from './Sidebar';
@@ -20,6 +22,8 @@ export function AppShell() {
   const view = useUiStore((s) => s.view);
   // Phase 8: opens the interrupted-sessions panel once per launch if needed.
   useEffect(() => useRecoveryStore.getState().init(), []);
+  // Phase 8 (review fix): unreadable sessions AND projects, listed on startup and on sessions:changed.
+  useEffect(() => useUnreadableRecordsStore.getState().init(), []);
   return (
     <div className="flex h-full flex-col">
       <div className="flex min-h-0 flex-1">
@@ -38,6 +42,8 @@ export function AppShell() {
       <ProjectDialogs />
       <SessionDialogs />
       <CommandPalette />
+      {/* Last: opens on top of the adopt / project dialogs that report an unreadable conflict. */}
+      <UnreadableRecordsDialog />
     </div>
   );
 }

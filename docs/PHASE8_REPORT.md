@@ -120,3 +120,29 @@ Suites précédentes :
 - **Précision de tmux à la seconde** : si le serveur tmux redémarre dans la même seconde que la dernière activité d'une session, celle-ci est classée « processus terminé » au lieu d'« interrompue ». Ce cas ne peut pas se produire lors d'un vrai redémarrage du Mac.
 - **Session tmux non liée dont la ligne est illisible** : elle ne peut pas être adoptée (`SESSION_ALREADY_LINKED`), car sa ligne existe encore. Elle reste visible et vivante. Pour la libérer, il faudrait supprimer les métadonnées illisibles, ce qui demande une décision.
 - **Auto-ouverture du panneau** : elle exige un listing réconcilié. Si tmux est indisponible au lancement, le panneau ne s'ouvre pas tout seul ; le badge apparaît dès qu'un listing réconcilié arrive.
+
+## Correctifs après la revue cloud (branche `phase-8-review-fixes`)
+
+La revue cloud a relevé 2 problèmes réels et 4 points mineurs ; tous sont corrigés.
+
+1. **Lignes illisibles qui occupent encore une clé unique.** Une ligne illisible bloquait l'adoption de sa session tmux (`SESSION_ALREADY_LINKED`) ou l'ajout de son dossier (`PROJECT_PATH_EXISTS` pour un projet invisible). Décision de l'utilisateur : message clair et suppression confirmée.
+   - Adopt, l'ajout de projet et « Locate… » renvoient maintenant `RECORD_UNREADABLE_CONFLICT`, avec un message explicite et un bouton « Review unreadable records… ». Quand la ligne est lisible, les codes habituels restent.
+   - L'avertissement compte les sessions **et** les projets illisibles. Il ouvre une liste de ces lignes qui n'affiche que leurs identifiants (identifiant, nom tmux ou chemin), jamais le reste de leur contenu.
+   - Chaque ligne peut être supprimée avec confirmation (`records:delete-unreadable`). La suppression n'a lieu que si la ligne est encore illisible à ce moment, dans une transaction. Elle ne tue jamais tmux et ne touche jamais au dossier. Un projet illisible encore référencé par des sessions est refusé.
+2. **Rang d'affichage des projets.** Une ligne corrompue avec un rang de 1.5 bloquait toute création de projet et laissait une ligne fantôme. Le rang est maintenant calculé uniquement à partir des valeurs entières, et l'insertion et la relecture forment une seule transaction.
+3. **« Locate… »** envoie `sessions:changed` quand des dossiers de session ont été mis à jour, ce qui rafraîchit l'interface.
+4. **`quick_check`** ne tourne plus qu'une fois au démarrage : la vérification en lecture seule suffit.
+5. La configuration de démarrage n'est plus validée qu'une fois par session.
+6. `requireMapped` n'existe plus qu'en un exemplaire, dans `raw-rows.ts`.
+
+Tests ajoutés :
+- dépôts : détenteur de clé, liste, suppression conditionnelle avec cascade, rang de 1.5 suivi de deux créations, échec de relecture annulé ;
+- services, avec du vrai tmux : adoption refusée puis acceptée après suppression, avec le même PID ;
+- IPC : validation Zod et vérification de l'émetteur ; `quick_check` exécuté une seule fois ;
+- e2e, scénario 6a : conflits clairs, annulation sans effet, suppression confirmée, session tmux intacte, dossier intact, puis ajout du dossier et adoption avec le même PID.
+
+Résultats après les correctifs :
+- `npm run typecheck` : 0 erreur ; `npm test` : **802/802** ; `npm run build` : OK ;
+- e2e complète : 3 passes à 92/95, sans aucune mise en veille du Mac (10,9 min, 11,1 min, 10,9 min). Les 3 échecs, identiques à chaque passe, venaient des tests qui vérifient la liste exacte des API exposées : elle inclut maintenant `records`, et ces listes ont été mises à jour. Passe de confirmation : **95/95** (10,9 min). Aucun socket tmux restant.
+
+**Limite :** une ligne dont l'identifiant lui-même n'est pas un texte ne peut pas être adressée par cet identifiant. Elle reste comptée, mais ne peut pas être supprimée depuis l'interface.

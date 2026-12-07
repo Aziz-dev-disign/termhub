@@ -4,6 +4,7 @@ import { createIpcRegistrar, type IpcRegistrar } from './ipc-helper';
 import { registerAgentHandlers } from './agents';
 import { registerGitHandlers } from './git';
 import { registerProjectHandlers } from './projects';
+import { registerRecordHandlers } from './records';
 import { registerSessionHandlers } from './sessions';
 import { registerSystemHandlers } from './system';
 import { registerTerminalHandlers } from './terminal';
@@ -31,4 +32,5 @@ export function registerIpcHandlers(ctx: AppContext): void {
   registerSessionHandlers(ipc, ctx);
   registerAgentHandlers(ipc, ctx);
   registerGitHandlers(ipc, ctx);
+  registerRecordHandlers(ipc, ctx);
 }

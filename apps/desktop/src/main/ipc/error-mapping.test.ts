@@ -9,9 +9,12 @@ import {
   ProjectNotFoundError,
   ProjectPathExistsError,
   ProjectPathInvalidError,
+  RecordNotUnreadableError,
+  RecordUnreadableConflictError,
   SessionAlreadyLinkedError,
   SessionIsLiveError,
   SessionRecordNotFoundError,
+  UnreadableProjectInUseError,
   WorkingDirectoryInvalidError,
 } from '../services/errors';
 import { SessionProjectNotFoundError, SessionTmuxNameConflictError } from '@termhub/database';
@@ -37,6 +40,10 @@ describe('toIpcFailure', () => {
     [new WorkingDirectoryInvalidError('not-found'), 'WORKING_DIRECTORY_INVALID'],
     [new AgentUnavailableError('Codex is not available.'), 'AGENT_UNAVAILABLE'],
     [new AgentResumeUnsupportedError('No conversation id is recorded.'), 'AGENT_RESUME_UNSUPPORTED'],
+    [new RecordUnreadableConflictError('tmux-session'), 'RECORD_UNREADABLE_CONFLICT'],
+    [new RecordUnreadableConflictError('folder'), 'RECORD_UNREADABLE_CONFLICT'],
+    [new RecordNotUnreadableError(), 'RECORD_NOT_UNREADABLE'],
+    [new UnreadableProjectInUseError(2), 'PROJECT_HAS_SESSIONS'],
   ])('maps %s to %s keeping its message', (err, code) => {
     expect(toIpcFailure(err)).toEqual({ ok: false, error: { code, message: err.message } });
   });

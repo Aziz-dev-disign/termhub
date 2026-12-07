@@ -292,6 +292,80 @@ describe('ProjectService.relocate', () => {
   });
 });
 
+describe('unreadable records holding a folder (Phase 8 review fix)', () => {
+  /** Makes an existing project row unreadable (CHECK-free corruption). */
+  function corruptProject(id: string): void {
+    raw.prepare('UPDATE projects SET is_favorite = 7 WHERE id = ?').run(id);
+  }
+
+  it('create: RECORD_UNREADABLE_CONFLICT (row never echoed); readable holder keeps PROJECT_PATH_EXISTS', async () => {
+    const path = folder('held');
+    const hidden = await service.create({ path, name: 'Hidden secret name' });
+    corruptProject(hidden.id);
+    const message = await expectCode(service.create({ path }), 'RECORD_UNREADABLE_CONFLICT');
+    expect(message).toBe('An unreadable record already uses this folder. Review unreadable records to remove it.');
+    expect(message).not.toContain('Hidden');
+    expect(raw.prepare('SELECT count(*) FROM projects').pluck().get()).toBe(1);
+
+    // The UNIQUE race path maps the same way.
+    const holder = vi.spyOn(db.projects, 'pathHolder').mockReturnValueOnce('none');
+    await expectCode(service.create({ path }), 'RECORD_UNREADABLE_CONFLICT');
+    holder.mockRestore();
+
+    // Once the unreadable row is removed, the folder can be added.
+    expect(db.projects.deleteUnreadable(hidden.id)).toEqual({ status: 'deleted' });
+    await expect(service.create({ path })).resolves.toMatchObject({ path });
+  });
+
+  it('relocate: RECORD_UNREADABLE_CONFLICT; nothing changed', async () => {
+    const heldPath = folder('held2');
+    const hidden = await service.create({ path: heldPath });
+    corruptProject(hidden.id);
+    const project = await service.create({ path: folder('mine') });
+    await expectCode(service.relocate({ id: project.id, path: heldPath }), 'RECORD_UNREADABLE_CONFLICT');
+    expect(db.projects.get(project.id)?.path).toBe(project.path);
+  });
+});
+
+describe('ProjectService.relocate broadcast (Phase 8 review fix)', () => {
+  it('notifies sessions:changed with the rebased session ids only after a change', async () => {
+    const onSessionsChanged = vi.fn<(ids: string[]) => void>();
+    const notifying = new ProjectService({ database: provider, onSessionsChanged });
+    const project = await notifying.create({ path: folder('bp') });
+    const inside = insertSession(project.id, 'recovery_required');
+    const outside = insertSession(project.id, 'recovery_required');
+    raw.prepare('UPDATE sessions SET working_directory = ? WHERE id = ?').run(project.path, inside);
+    raw.prepare('UPDATE sessions SET working_directory = ? WHERE id = ?').run('/var/elsewhere', outside);
+
+    const first = folder('bp-moved');
+    await notifying.relocate({ id: project.id, path: first });
+    expect(onSessionsChanged).toHaveBeenCalledTimes(1);
+    expect(onSessionsChanged).toHaveBeenCalledWith([inside]);
+
+    // Same path: no change, no broadcast.
+    await notifying.relocate({ id: project.id, path: first });
+    // Path changed but no session under the old folder: no broadcast.
+    raw.prepare('UPDATE sessions SET working_directory = ? WHERE id = ?').run('/var/elsewhere', inside);
+    await notifying.relocate({ id: project.id, path: folder('bp-again') });
+    expect(onSessionsChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('a throwing listener does not fail the committed relocate', async () => {
+    const notifying = new ProjectService({
+      database: provider,
+      onSessionsChanged: () => {
+        throw new Error('boom');
+      },
+    });
+    const project = await notifying.create({ path: folder('bt') });
+    const s = insertSession(project.id, 'recovery_required');
+    raw.prepare('UPDATE sessions SET working_directory = ? WHERE id = ?').run(project.path, s);
+    const moved = folder('bt-moved');
+    await expect(notifying.relocate({ id: project.id, path: moved })).resolves.toMatchObject({ path: moved });
+    expect(db.sessions.getById(s)?.workingDirectory).toBe(moved);
+  });
+});
+
 describe('ProjectService.delete', () => {
   it('deletes a project without sessions and NEVER touches the folder on disk', async () => {
     const path = folder('keep-me');

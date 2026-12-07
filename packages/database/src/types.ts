@@ -98,6 +98,27 @@ export class ProjectPathConflictError extends Error {
   override readonly name = 'ProjectPathConflictError';
 }
 
+/**
+ * Phase 8 (review fix): who holds a unique key (projects.path,
+ * sessions.tmux_session_name). An `unreadable` holder is invisible to every
+ * read but still blocks the key.
+ */
+export type KeyHolder = 'none' | 'readable' | 'unreadable';
+
+/** An unreadable project row: identifying values only (plain non-empty strings, else null). */
+export interface UnreadableProjectRow {
+  id: string;
+  path: string | null;
+  /** Session rows (readable or not) whose project_id is this id. */
+  referencingSessions: number;
+}
+
+/** Outcome of projects.deleteUnreadable. */
+export type DeleteUnreadableProjectOutcome =
+  | { status: 'deleted' }
+  | { status: 'not-unreadable' }
+  | { status: 'referenced'; referencingSessions: number };
+
 export interface ProjectsRepository {
   /** Ordered by: favorites first, then sort_order, then name (case-insensitive). */
   list(): ProjectRecord[];
@@ -116,6 +137,19 @@ export interface ProjectsRepository {
    * Returns true if a row was deleted.
    */
   delete(id: string): boolean;
+  /** Phase 8 (review fix): who holds `path` (exact match on the unique column). */
+  pathHolder(path: string): KeyHolder;
+  /**
+   * Phase 8 (review fix): unreadable project rows, ordered by id. Rows whose
+   * id is not a plain non-empty string cannot be addressed and are omitted.
+   */
+  listUnreadable(): UnreadableProjectRow[];
+  /**
+   * Phase 8 (review fix): deletes the row only if it exists AND is unreadable
+   * at that moment, and no session row references it (checked in the same
+   * transaction). Never touches the filesystem.
+   */
+  deleteUnreadable(id: string): DeleteUnreadableProjectOutcome;
 }
 
 // ---------------------------------------------------------------------------
@@ -208,6 +242,14 @@ export class SessionProjectNotFoundError extends Error {
   override readonly name = 'SessionProjectNotFoundError';
 }
 
+/** Phase 8 (review fix): an unreadable session row: identifying values only (plain non-empty strings, else null). */
+export interface UnreadableSessionRow {
+  id: string;
+  tmuxSessionName: string | null;
+  workingDirectory: string | null;
+  projectId: string | null;
+}
+
 /** Phase 8: a session listing that also reports rows it could not read. */
 export interface SessionListReport {
   records: SessionRecord[];
@@ -256,6 +298,19 @@ export interface SessionsRepository {
   appendEvent(sessionId: string, eventType: SessionEventType, payload?: JsonValue | null): SessionEventRecord;
   /** Newest first. `limit` defaults to 100 (max 1000). Unreadable event rows are skipped. */
   listEvents(sessionId: string, limit?: number): SessionEventRecord[];
+  /** Phase 8 (review fix): who holds this tmux session name. */
+  tmuxNameHolder(tmuxSessionName: string): KeyHolder;
+  /**
+   * Phase 8 (review fix): unreadable session rows, ordered by id. Rows whose
+   * id is not a plain non-empty string cannot be addressed and are omitted.
+   */
+  listUnreadable(): UnreadableSessionRow[];
+  /**
+   * Phase 8 (review fix): deletes the row (same cascades as delete) only if it
+   * exists AND is unreadable at that moment (checked in the same
+   * transaction). Never touches tmux. Returns false otherwise.
+   */
+  deleteUnreadable(id: string): boolean;
 }
 
 /** @deprecated Phase 2 name. */

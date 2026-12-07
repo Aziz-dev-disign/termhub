@@ -9,6 +9,7 @@ import type { ProjectService } from './project-service';
 import type { SessionService } from './session-service';
 import type { SystemInfoService } from './system-info-service';
 import type { TerminalService } from './terminal-service';
+import type { UnreadableRecordsService } from './unreadable-records-service';
 import type { WorkspaceService } from './workspace-service';
 
 /**
@@ -29,6 +30,8 @@ export interface AppContext {
   readonly sessions: SessionService;
   /** Phase 8: `system:recover-database` (serialized; sets the unreadable file aside, never deletes). */
   readonly recovery: DatabaseRecovery;
+  /** Phase 8 (review fix): unreadable rows still holding a unique key (listed, explicitly deletable). */
+  readonly records: UnreadableRecordsService;
   /** Phase 5: agent registry (cached detection) and agent command planning. */
   readonly agents: AgentService;
   /** Phase 7: READ-ONLY Git status (dedup + short cache). */

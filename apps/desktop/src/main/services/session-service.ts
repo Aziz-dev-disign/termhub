@@ -31,6 +31,7 @@ import {
   InvalidRequestError,
   ProjectNotFoundError,
   ProjectPathInvalidError,
+  RecordUnreadableConflictError,
   SessionAlreadyLinkedError,
   SessionIsLiveError,
   SessionRecordNotFoundError,
@@ -463,7 +464,7 @@ export class SessionService {
       const db0 = this.db();
       const project = db0.projects.get(req.projectId);
       if (!project) throw new ProjectNotFoundError();
-      if (db0.sessions.getByTmuxName(req.sessionName)) throw new SessionAlreadyLinkedError();
+      assertTmuxNameFree(db0, req.sessionName);
 
       // getSessionInfo refuses non-managed names and throws SessionNotFoundError.
       const details = await this.deps.terminal.getSessionInfo(req.sessionName);
@@ -476,7 +477,7 @@ export class SessionService {
 
       const db = this.db();
       if (!db.projects.get(project.id)) throw new ProjectNotFoundError();
-      if (db.sessions.getByTmuxName(req.sessionName)) throw new SessionAlreadyLinkedError();
+      assertTmuxNameFree(db, req.sessionName);
       let record: SessionRecord;
       try {
         record = db.transaction(() => {
@@ -496,6 +497,9 @@ export class SessionService {
         });
       } catch (err) {
         if (err instanceof SessionTmuxNameConflictError || (err instanceof Error && err.name === 'SessionTmuxNameConflictError')) {
+          if (db.sessions.tmuxNameHolder(req.sessionName) === 'unreadable') {
+            throw new RecordUnreadableConflictError('tmux-session');
+          }
           throw new SessionAlreadyLinkedError();
         }
         throw err;
@@ -788,8 +792,11 @@ export class SessionService {
 
   /** Unreadable -> plain shell (never a guessed command); logged once per session, without content. */
   private readStartup(record: SessionRecord): SessionStartup {
-    const parsed = this.parseStoredStartup(record);
-    if (parsed) return parsed;
+    return this.parseStoredStartup(record) ?? this.unreadableStartup(record);
+  }
+
+  /** The fallback for a startup config already known to be unreadable. */
+  private unreadableStartup(record: SessionRecord): SessionStartup {
     if (!this.loggedBadStartup.has(record.id)) {
       this.loggedBadStartup.add(record.id);
       // Content is never logged (it may hold a command line).
@@ -799,6 +806,8 @@ export class SessionService {
   }
 
   private toSession(record: SessionRecord): TermHubSession {
+    // Validated once: readStartup falls back to a plain shell when unreadable.
+    const stored = this.parseStoredStartup(record);
     return {
       id: record.id,
       projectId: record.projectId,
@@ -807,8 +816,8 @@ export class SessionService {
       workingDirectory: record.workingDirectory,
       tmuxSessionName: record.tmuxSessionName,
       status: record.status,
-      startup: this.readStartup(record),
-      startupUnreadable: this.parseStoredStartup(record) === null,
+      startup: stored ?? this.unreadableStartup(record),
+      startupUnreadable: stored === null,
       externalSessionId: this.externalSessionIdOf(record),
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
@@ -868,6 +877,17 @@ export function defaultSessionName(existing: readonly SessionRecord[], agentType
     const candidate = `${prefix} ${n}`;
     if (!taken.has(candidate)) return candidate;
   }
+}
+
+/**
+ * Adopt: the tmux name must not be linked yet. SESSION_ALREADY_LINKED for a
+ * readable session, RECORD_UNREADABLE_CONFLICT for an unreadable row (never
+ * echoed).
+ */
+function assertTmuxNameFree(db: TermHubDatabase, tmuxSessionName: string): void {
+  const holder = db.sessions.tmuxNameHolder(tmuxSessionName);
+  if (holder === 'readable') throw new SessionAlreadyLinkedError();
+  if (holder === 'unreadable') throw new RecordUnreadableConflictError('tmux-session');
 }
 
 /** Managed tmux sessions without a record (all of them when the DB is unavailable). */
