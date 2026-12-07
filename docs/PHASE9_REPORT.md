@@ -1,6 +1,6 @@
 # Phase 9 — Sécurité, tests et stabilisation
 
-**Date :** 2026-12-07 · **Statut :** En validation (en attente de l'utilisateur)
+**Date :** 2026-12-07 · **Statut :** Terminé (validé par l'utilisateur)
 
 ## Décisions de l'utilisateur
 1. **Plantage de l'interface** : rechargement automatique, limité. Au 3ᵉ plantage en moins de 60 s, un dialogue natif propose « Reload » ou « Quit ». tmux n'est jamais tué.

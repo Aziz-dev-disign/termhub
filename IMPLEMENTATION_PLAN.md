@@ -660,7 +660,7 @@ L'utilisateur retrouve son espace de travail après fermeture de l'application e
 
 ### Résultat Phase 9 (2026-12-07)
 
-Statut : **en validation** — voir [`docs/PHASE9_REPORT.md`](docs/PHASE9_REPORT.md) et [`docs/TEST_MATRIX.md`](docs/TEST_MATRIX.md).
+Statut : **terminé** (validé par l'utilisateur) — voir [`docs/PHASE9_REPORT.md`](docs/PHASE9_REPORT.md) et [`docs/TEST_MATRIX.md`](docs/TEST_MATRIX.md).
 Audit de sécurité : aucun constat critique ni élevé ; le constat moyen (filtres Git) et 7 faibles corrigés ; L5, L7 et les fuses reportés en Phase 10. Reprise automatique après un plantage de l'interface ; tests de SIGKILL de Main, d'une rafale de 50 Mo et de tmux indisponible. Tests e2e en parallèle (`workers: 3`, environ 5 min par passe).
 
 ---
@@ -723,7 +723,7 @@ Maintenir ce tableau à jour :
 | 6 | Workspace et interface | Terminé |
 | 7 | Git Integration | Terminé |
 | 8 | Restauration | Terminé |
-| 9 | Sécurité et tests | En validation |
+| 9 | Sécurité et tests | Terminé |
 | 10 | Packaging macOS | À faire |
 
 Statuts autorisés :
