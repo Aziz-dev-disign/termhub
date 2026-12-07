@@ -25,9 +25,12 @@ import { TmuxHelper, isPidAlive, parentPid, uniqueSocketName } from '../helpers/
 import {
   activePane,
   activeTab,
+  allAttachedPanes,
+  allPaneInfos,
   attachProcesses,
   attachedPanes,
   clickMenuClosePane,
+  dividers,
   createShellApi,
   dbLayout,
   expectClientCounts,
@@ -120,6 +123,9 @@ async function openFromSidebar(page: Page, x: TermHubSession): Promise<Locator> 
   await sessionItemById(page, x.id).click();
   const pane = paneBySession(page, x.id);
   await expect(pane).toHaveAttribute('data-pane-state', 'attached', { timeout: 15_000 });
+  // Ready = attached AND loader lifted (the first terminal of a fresh profile
+  // may be re-attached once at its fitted size before the loader goes).
+  await expect(pane.getByTestId('terminal-attaching')).toHaveCount(0, { timeout: 15_000 });
   return pane;
 }
 
@@ -157,33 +163,42 @@ async function expectClientsOwnedByApp(launched: LaunchedApp): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Tabs: only the visible tab is attached; hidden output is lossless
+// 1. Tabs: live tabs stay attached; hidden output is lossless
 // ---------------------------------------------------------------------------
 
-test('tabs: only the visible tab has a client; a process in a hidden tab keeps running, output lossless', async () => {
+// Live tabs (LIVE_WORKSPACE_TABS = 6): the most recently shown tabs keep their
+// xterm (hidden) and their tmux client, so switching tabs is a visibility
+// toggle. Before live tabs only the visible tab had a client; the suspended
+// (detached) re-attach path is covered by live-tabs.spec.ts (7 tabs) and by the
+// close + re-open step of the next test.
+test('tabs: live tabs keep one client each; a process in a hidden tab keeps running, output lossless', async () => {
   test.setTimeout(120_000);
   const { launched, page, s } = await setup(['Alpha', 'Beta', 'Gamma']);
   const [a, b, c] = s as [TermHubSession, TermHubSession, TermHubSession];
   const pids = await Promise.all(s.map((x) => tmux.panePid(tmuxOf(x))));
 
+  const all = { [tmuxOf(a)]: 1, [tmuxOf(b)]: 1, [tmuxOf(c)]: 1 };
   await openFromSidebar(page, a);
   await expect(tabs(page)).toHaveCount(1);
   await expectClientCounts(tmux, { [tmuxOf(a)]: 1 });
   await openInNewTab(page, b);
-  await expectClientCounts(tmux, { [tmuxOf(b)]: 1 });
+  await expectClientCounts(tmux, { [tmuxOf(a)]: 1, [tmuxOf(b)]: 1 });
   await openInNewTab(page, c);
   await expect(tabs(page)).toHaveCount(3);
-  await expectClientCounts(tmux, { [tmuxOf(c)]: 1 });
+  await expectClientCounts(tmux, all);
   await expectClientsOwnedByApp(launched);
-  // Hidden tabs are not rendered: one pane, one xterm.
+  // One pane shown; the hidden live tabs keep their (hidden) xterm: one per tab.
   await expect(panes(page)).toHaveCount(1);
-  await expect(page.locator('.xterm')).toHaveCount(1);
+  await expect(page.locator('.xterm')).toHaveCount(3);
+  await expect(page.locator('.xterm').filter({ visible: true })).toHaveCount(1);
 
   const ids = await tabIds(page);
-  // Click a tab: detaches C, attaches A.
+  const clientIdA = await paneBySession(page, a.id).getAttribute('data-client-id');
+  // Click a tab: a visibility toggle, no client attached or detached.
   await tabs(page).nth(0).getByTestId('tab-select-btn').click();
   await expect(activeTab(page)).toHaveAttribute('data-tab-id', ids[0]!);
-  await expectClientCounts(tmux, { [tmuxOf(a)]: 1 });
+  await expectClientCounts(tmux, all);
+  await expect(paneBySession(page, a.id)).toHaveAttribute('data-client-id', clientIdA!);
 
   // Start a process in A, then hide A's tab while it is still printing.
   const pane = paneBySession(page, a.id);
@@ -195,21 +210,22 @@ test('tabs: only the visible tab has a client; a process in a hidden tab keeps r
   await expect.poll(() => tmux.capturePane(tmuxOf(a)), { timeout: 10_000 }).toContain('TICK_1');
   await page.keyboard.press('Meta+2');
   await expect(activeTab(page)).toHaveAttribute('data-tab-id', ids[1]!);
-  await expectClientCounts(tmux, { [tmuxOf(b)]: 1 }, 'switching to tab 2 detaches A and attaches B');
+  await expectClientCounts(tmux, all, 'switching to tab 2 keeps every live tab attached');
   expect(await tmux.capturePane(tmuxOf(a)), 'the loop must still be running when A is hidden').not.toContain(
     'LOOP_DONE_25',
   );
-  // The process finishes while A has NO client at all.
+  // The process finishes while A's tab is hidden (A keeps exactly one client).
   await expect.poll(() => tmux.capturePane(tmuxOf(a)), { timeout: 15_000 }).toContain('LOOP_DONE_25');
-  expect(await tmux.clientCount(tmuxOf(a))).toBe(0);
+  expect(await tmux.clientCount(tmuxOf(a))).toBe(1);
 
   // Next tab (Cmd+Shift+]) then back to tab 1 (Cmd+1): the output produced while hidden is all there.
   await page.keyboard.press('Meta+Shift+BracketRight');
   await expect(activeTab(page)).toHaveAttribute('data-tab-id', ids[2]!);
-  await expectClientCounts(tmux, { [tmuxOf(c)]: 1 });
+  await expectClientCounts(tmux, all);
   await page.keyboard.press('Meta+1');
   await expect(activeTab(page)).toHaveAttribute('data-tab-id', ids[0]!);
-  await expectClientCounts(tmux, { [tmuxOf(a)]: 1 });
+  await expectClientCounts(tmux, all);
+  await expect(paneBySession(page, a.id)).toHaveAttribute('data-client-id', clientIdA!);
   const rows = paneRows(paneBySession(page, a.id));
   await expect(rows).toContainText('LOOP_DONE_25');
   const lines = await paneRowLines(paneBySession(page, a.id));
@@ -223,7 +239,11 @@ test('tabs: only the visible tab has a client; a process in a hidden tab keeps r
   await expectNoErrorBanner(page);
 });
 
-test('tabs: a full screen with scrollback is restored exactly when its tab is shown again (no line lost at the bottom)', async () => {
+// Live tabs: showing the tab again is a visibility toggle (same xterm). The
+// snapshot path (fresh attach) is still checked: explicit Detach, then the
+// session re-opened from the sidebar (re-attached in the same pane). The
+// "re-open in a NEW tab" variant is in live-tabs.spec.ts (known bug).
+test('tabs: a full screen with scrollback is shown exactly when its tab is shown again and after a fresh re-attach (no line lost at the bottom)', async () => {
   test.setTimeout(90_000);
   const { page, s } = await setup(['Full', 'Other']);
   const [a, b] = s as [TermHubSession, TermHubSession];
@@ -235,10 +255,21 @@ test('tabs: a full screen with scrollback is restored exactly when its tab is sh
   expect(before.slice(-2)[0]).toBe('LAST_LINE_2');
 
   await openInNewTab(page, b);
-  await expectClientCounts(tmux, { [tmuxOf(b)]: 1 });
+  await expectClientCounts(tmux, { [tmuxOf(a)]: 1, [tmuxOf(b)]: 1 });
   await page.keyboard.press('Meta+1');
   await expect(paneBySession(page, a.id)).toHaveAttribute('data-pane-state', 'attached', { timeout: 15_000 });
-  await expectClientCounts(tmux, { [tmuxOf(a)]: 1 });
+  await expectClientCounts(tmux, { [tmuxOf(a)]: 1, [tmuxOf(b)]: 1 });
+  await expect
+    .poll(() => paneRowLines(paneBySession(page, a.id)), { message: 'same screen when shown again' })
+    .toEqual(before);
+
+  // Fresh attach: explicit Detach of A, re-open A from the sidebar (same pane, new client + snapshot).
+  const oldClient = await paneBySession(page, a.id).getAttribute('data-client-id');
+  await page.getByTestId('detach-btn').click();
+  await expectClientCounts(tmux, { [tmuxOf(b)]: 1 });
+  await openFromSidebar(page, a);
+  await expectClientCounts(tmux, { [tmuxOf(a)]: 1, [tmuxOf(b)]: 1 });
+  await expect(paneBySession(page, a.id)).not.toHaveAttribute('data-client-id', oldClient!);
   await expect
     .poll(() => paneRowLines(paneBySession(page, a.id)), { message: 'same screen after re-attach' })
     .toEqual(before);
@@ -395,7 +426,7 @@ test('split view: up to 4 panes (5th refused), own client and size each, input t
   await openFromSidebar(page, a);
   const singleWidth = (await tmuxClients(tmux))[0]!.width;
   await splitWith(page, 'row', b);
-  await expect(page.getByTestId('pane-divider')).toHaveAttribute('data-direction', 'row');
+  await expect(dividers(page)).toHaveAttribute('data-direction', 'row');
   await expectClientCounts(tmux, { [tmuxOf(a)]: 1, [tmuxOf(b)]: 1 });
   await expectClientSizesMatchPanes(page, [a, b]);
   // Side by side: each client is roughly half of the single pane's width.
@@ -404,7 +435,7 @@ test('split view: up to 4 panes (5th refused), own client and size each, input t
     .toBeLessThan(singleWidth * 0.6);
 
   // Divider drag: ratio changes, A's client shrinks, B's grows.
-  const divider = page.getByTestId('pane-divider');
+  const divider = dividers(page);
   const ratio0 = Number(await divider.getAttribute('data-ratio'));
   const widthOf = async (x: TermHubSession): Promise<number> =>
     (await tmuxClients(tmux)).find((y) => y.session === tmuxOf(x))?.width ?? 0;
@@ -431,7 +462,7 @@ test('split view: up to 4 panes (5th refused), own client and size each, input t
   await splitWith(page, 'row', d);
   await expect(panes(page)).toHaveCount(4);
   await expect(activeTab(page)).toHaveAttribute('data-pane-count', '4');
-  await expect(page.getByTestId('pane-divider')).toHaveCount(3);
+  await expect(dividers(page)).toHaveCount(3);
   await expectClientCounts(tmux, { [tmuxOf(a)]: 1, [tmuxOf(b)]: 1, [tmuxOf(c)]: 1, [tmuxOf(d)]: 1 });
   await expectClientsOwnedByApp(launched);
   await expectClientSizesMatchPanes(page, [a, b, c, d]);
@@ -474,7 +505,9 @@ test('one session per pane: opening a session already shown focuses its tab/pane
   await splitWith(page, 'row', b);
   await openInNewTab(page, c);
   const ids = await tabIds(page);
-  await expectClientCounts(tmux, { [tmuxOf(c)]: 1 });
+  // Live tabs: tab 1 (A | B) stays attached while tab 2 (C) is shown.
+  const all = { [tmuxOf(a)]: 1, [tmuxOf(b)]: 1, [tmuxOf(c)]: 1 };
+  await expectClientCounts(tmux, all);
 
   // A (hidden tab 1) from the sidebar: tab 1 becomes active with A's pane active; C keeps its pane.
   await sessionItemById(page, a.id).click();
@@ -482,7 +515,7 @@ test('one session per pane: opening a session already shown focuses its tab/pane
   await expect(paneBySession(page, a.id)).toHaveAttribute('data-active', 'true');
   await expect(paneBySession(page, a.id)).toHaveAttribute('data-pane-state', 'attached');
   await expect(tabs(page)).toHaveCount(2);
-  await expectClientCounts(tmux, { [tmuxOf(a)]: 1, [tmuxOf(b)]: 1 });
+  await expectClientCounts(tmux, all);
 
   // B (same tab, other pane) via the palette: focuses B's pane, no new tab, no new client.
   await page.keyboard.press('Meta+k');
@@ -491,15 +524,16 @@ test('one session per pane: opening a session already shown focuses its tab/pane
   await page.locator(`[data-testid="command-palette-item"][data-id="${b.id}"]`).click();
   await expect(paneBySession(page, b.id)).toHaveAttribute('data-active', 'true');
   await expect(tabs(page)).toHaveCount(2);
-  await expectClientCounts(tmux, { [tmuxOf(a)]: 1, [tmuxOf(b)]: 1 });
+  await expectClientCounts(tmux, all);
 
-  // C via the palette with "new tab" (Option): already shown → focuses tab 2, no third tab.
+  // C via the palette with Option ("show in the current pane" since live tabs; was "new tab"):
+  // already shown → focuses tab 2, never a duplicate or a third tab.
   await page.keyboard.press('Meta+k');
   await page.getByTestId('command-palette-input').fill('Solo');
   await page.locator(`[data-testid="command-palette-item"][data-id="${c.id}"]`).click({ modifiers: ['Alt'] });
   await expect(activeTab(page)).toHaveAttribute('data-tab-id', ids[1]!);
   await expect(tabs(page)).toHaveCount(2);
-  await expectClientCounts(tmux, { [tmuxOf(c)]: 1 });
+  await expectClientCounts(tmux, all);
 
   // An empty pane's picker never lists sessions shown elsewhere.
   await page.keyboard.press('Meta+d');
@@ -512,6 +546,8 @@ test('one session per pane: opening a session already shown focuses its tab/pane
 // 5. Layout persistence across a full quit
 // ---------------------------------------------------------------------------
 
+// Live tabs: before the quit every shown tab stays attached; after the relaunch
+// only the visible tab attaches, the others attach when shown (and then stay live).
 test('layout persistence: tabs, splits, ratios and active pane restored after a full quit; only visible panes attached', async () => {
   test.setTimeout(180_000);
   let { launched, page, s } = await setup(['Web', 'Api', 'Worker', 'Db', 'Scratch']);
@@ -524,8 +560,8 @@ test('layout persistence: tabs, splits, ratios and active pane restored after a 
   await splitWith(page, 'column', d);
   await openInNewTab(page, e);
   await page.keyboard.press('Meta+1');
-  await expectClientCounts(tmux, { [tmuxOf(a)]: 1, [tmuxOf(b)]: 1 });
-  const divider = page.getByTestId('pane-divider');
+  await expectClientCounts(tmux, { [tmuxOf(a)]: 1, [tmuxOf(b)]: 1, [tmuxOf(c)]: 1, [tmuxOf(d)]: 1, [tmuxOf(e)]: 1 });
+  const divider = dividers(page);
   const box = (await divider.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
@@ -567,8 +603,8 @@ test('layout persistence: tabs, splits, ratios and active pane restored after a 
   await expect(paneBySession(page, a.id)).toHaveAttribute('data-pane-state', 'attached', { timeout: 15_000 });
   await expect(paneBySession(page, b.id)).toHaveAttribute('data-pane-state', 'attached', { timeout: 15_000 });
   await expect(paneBySession(page, b.id)).toHaveAttribute('data-active', 'true');
-  await expect(page.getByTestId('pane-divider')).toHaveAttribute('data-direction', 'row');
-  await expect(page.getByTestId('pane-divider')).toHaveAttribute('data-ratio', ratio);
+  await expect(dividers(page)).toHaveAttribute('data-direction', 'row');
+  await expect(dividers(page)).toHaveAttribute('data-ratio', ratio);
   // Visible panes re-attached (history intact), hidden ones (D) NOT attached.
   await expect(paneRows(paneBySession(page, a.id))).toContainText('BEFORE_QUIT_11');
   await expectClientCounts(tmux, { [tmuxOf(a)]: 1, [tmuxOf(b)]: 1 });
@@ -579,18 +615,18 @@ test('layout persistence: tabs, splits, ratios and active pane restored after a 
   // Tab 2: C ended (ended panel, never restarted), D attached on show.
   await page.keyboard.press('Meta+2');
   await expect(activeTab(page)).toHaveAttribute('data-pane-count', '2');
-  await expect(page.locator('[data-testid="pane-divider"][data-direction="column"]')).toHaveCount(1);
+  await expect(dividers(page).and(page.locator('[data-direction="column"]'))).toHaveCount(1);
   await expect(paneBySession(page, c.id)).toHaveAttribute('data-pane-state', 'ended', { timeout: 15_000 });
   await expect(paneBySession(page, c.id).getByTestId('session-ended-panel')).toBeVisible();
   await expect(paneBySession(page, d.id)).toHaveAttribute('data-pane-state', 'attached', { timeout: 15_000 });
-  await expectClientCounts(tmux, { [tmuxOf(d)]: 1 });
+  await expectClientCounts(tmux, { [tmuxOf(a)]: 1, [tmuxOf(b)]: 1, [tmuxOf(d)]: 1 });
 
   // Tab 3: E was deleted → empty pane (session picker).
   await page.keyboard.press('Meta+3');
   await expect(panes(page)).toHaveCount(1);
   await expect(activePane(page)).toHaveAttribute('data-pane-state', 'empty');
-  await expect(page.getByTestId('pane-session-picker')).toBeVisible();
-  await expectClientCounts(tmux, {});
+  await expect(page.getByTestId('pane-session-picker').filter({ visible: true })).toBeVisible();
+  await expectClientCounts(tmux, { [tmuxOf(a)]: 1, [tmuxOf(b)]: 1, [tmuxOf(d)]: 1 });
 
   // Restore never created, restarted or relaunched anything.
   expect((await tmux.listSessions()).sort()).toEqual([a, b, d].map(tmuxOf).sort());
@@ -610,7 +646,7 @@ test('layout change made right before quitting is persisted (no debounce loss on
   // Switch back to tab 1 and quit right away (as a user pressing Cmd+1 then Cmd+Q).
   await page.keyboard.press('Meta+1');
   await expect(activeTab(page)).toHaveAttribute('data-tab-id', ids[0]!);
-  await expectClientCounts(tmux, { [tmuxOf(a)]: 1 });
+  await expectClientCounts(tmux, { [tmuxOf(a)]: 1, [tmuxOf(b)]: 1 }); // live tabs
   await quitAndWait(launched);
   current = undefined;
   expect(dbLayout(userDataDir)?.activeTabId, 'the active tab at quit is the one saved').toBe(ids[0]);
@@ -728,7 +764,9 @@ test('Cmd+K palette: search by name and by project path, Enter opens, actions wo
   await expect(item(g.id)).toHaveAttribute('data-selected', 'true');
   await page.keyboard.press('Enter');
   await expect(paneBySession(page, g.id)).toHaveAttribute('data-pane-state', 'attached', { timeout: 15_000 });
-  await expectClientCounts(tmux, { [tmuxOf(g as TermHubSession)]: 1 });
+  // Enter opens a session not shown in a NEW tab (live tabs): B's tab stays attached.
+  await expect(tabs(page)).toHaveCount(2);
+  await expectClientCounts(tmux, { [tmuxOf(b)]: 1, [tmuxOf(g as TermHubSession)]: 1 });
 
   // No result.
   await page.keyboard.press('Meta+k');
@@ -912,10 +950,10 @@ test('sidebar: expanding a project lists its sessions; quick create opens the di
     .poll(async () => (created = (await listing(page)).sessions.find((x) => !before.has(x.id)))?.id, { timeout: 15_000 })
     .toBeTruthy();
   expect(created!.projectId).toBe(other.id);
-  // A NEW session opens in a NEW tab (B keeps its pane).
+  // A NEW session opens in a NEW tab (B keeps its pane, and its client: live tab).
   await expect(tabs(page)).toHaveCount(2);
   await expect(paneBySession(page, created!.id)).toHaveAttribute('data-pane-state', 'attached', { timeout: 15_000 });
-  await expectClientCounts(tmux, { [created!.tmuxSessionName]: 1 });
+  await expectClientCounts(tmux, { [tmuxOf(b)]: 1, [created!.tmuxSessionName]: 1 });
 
   // "New session…" from an empty pane's picker: the session opens in THAT pane.
   await page.keyboard.press('Meta+t');
@@ -933,7 +971,11 @@ test('sidebar: expanding a project lists its sessions; quick create opens the di
   await expect(tabs(page)).toHaveCount(3);
   await expect(panes(page)).toHaveCount(1);
   await expect(paneBySession(page, created2!.id)).toHaveAttribute('data-pane-state', 'attached', { timeout: 15_000 });
-  await expectClientCounts(tmux, { [created2!.tmuxSessionName]: 1 });
+  await expectClientCounts(tmux, {
+    [tmuxOf(b)]: 1,
+    [created!.tmuxSessionName]: 1,
+    [created2!.tmuxSessionName]: 1,
+  });
   await expectNoErrorBanner(page);
 });
 
@@ -941,7 +983,9 @@ test('sidebar: expanding a project lists its sessions; quick create opens the di
 // 9. No leaks
 // ---------------------------------------------------------------------------
 
-test('no leaks: after many tab switches and pane/tab closes, control clients = attached visible panes', async () => {
+// Live tabs: the expectation is "one client per attached pane of the LIVE tabs"
+// (shown + hidden live), one xterm per such pane, never a duplicate client.
+test('no leaks: after many tab switches and pane/tab closes, control clients = attached panes of live tabs', async () => {
   test.setTimeout(180_000);
   const { launched, page, s } = await setup(['L1', 'L2', 'L3', 'L4', 'L5', 'L6']);
   const [a, b, c, d, e, f] = s as TermHubSession[] as [
@@ -965,7 +1009,7 @@ test('no leaks: after many tab switches and pane/tab closes, control clients = a
   const visibleExpectation = async (): Promise<void> => {
     // Settle first: no pane still attaching (otherwise the snapshot races the attach).
     await expect(page.locator('[data-testid="pane"][data-pane-state="attaching"]')).toHaveCount(0, { timeout: 15_000 });
-    const infos = await paneInfos(page);
+    const infos = await allPaneInfos(page);
     const want: Record<string, number> = {};
     for (const p of infos) if (p.state === 'attached') want[p.tmuxName] = 1;
     await expectClientCounts(tmux, want);
@@ -990,7 +1034,7 @@ test('no leaks: after many tab switches and pane/tab closes, control clients = a
     await visibleExpectation();
   }
   await page.keyboard.press('Meta+2');
-  await expectClientCounts(tmux, { [tmuxOf(e)]: 1 });
+  await expectClientCounts(tmux, { [tmuxOf(a)]: 1, [tmuxOf(e)]: 1, [tmuxOf(f)]: 1 });
   await activeTab(page).getByTestId('tab-close-btn').click();
   await expect(tabs(page)).toHaveCount(2);
   await visibleExpectation();
@@ -999,7 +1043,7 @@ test('no leaks: after many tab switches and pane/tab closes, control clients = a
   await expectClientsOwnedByApp(launched);
   const attachProcs = await attachProcesses(tmux);
   expect(attachProcs.every((p) => p.ppid === mainPid)).toBe(true);
-  expect(attachProcs.length).toBe(await attachedPanes(page).count());
+  expect(attachProcs.length).toBe(await allAttachedPanes(page).count());
 
   // Closing everything: no client and no attach process left; sessions all alive.
   while ((await tabs(page).count()) > 0) {

@@ -190,6 +190,8 @@ test('renderer is sandboxed: no Node, minimal window.termhub API', async () => {
       'onDetached',
       'onError',
       'onExited',
+      // Post-MVP: path of a file dropped on a terminal (preload webUtils, no IPC).
+      'pathForDroppedFile',
       'resize',
       'write',
     ].sort(),

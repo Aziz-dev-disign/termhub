@@ -1,7 +1,10 @@
 import { useEffect } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { LIVE_WORKSPACE_TABS } from '@termhub/shared/constants';
 
 import { useActivePaneSession } from '@renderer/hooks/use-shown-session';
-import { activeTab } from '@renderer/lib/workspace-layout';
+import { liveTabIds } from '@renderer/lib/workspace-layout';
+import { cn } from '@renderer/lib/utils';
 import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 
 import { PaneTree } from './PaneTree';
@@ -15,12 +18,22 @@ interface WorkspaceViewProps {
 }
 
 /**
- * Workspace: info bar of the active pane, tab bar, and the visible tab's
- * panes. Only the visible tab is rendered: hidden tabs have no xterm and no
- * tmux client (they are re-attached, losslessly, when shown again).
+ * Workspace: info bar of the active pane, tab bar, and the panes of every
+ * LIVE tab (the LIVE_WORKSPACE_TABS most recently shown). Live tabs are
+ * stacked in the same box: only the active one is visible, the others stay
+ * mounted with their xterm and tmux client (same size, `visibility: hidden`,
+ * inert), so switching tabs is instant and keeps scrollback and scroll
+ * position. Older tabs are not rendered; they re-attach when shown again.
  */
 export function WorkspaceView({ visible }: WorkspaceViewProps) {
-  const tab = useWorkspaceStore((s) => activeTab(s));
+  const activeTabId = useWorkspaceStore((s) => s.activeTabId);
+  // Tab order (not recency): a live tab's DOM node never moves.
+  const liveTabs = useWorkspaceStore(
+    useShallow((s) => {
+      const live = liveTabIds(s.recentTabIds, s, LIVE_WORKSPACE_TABS);
+      return s.tabs.filter((t) => live.has(t.id));
+    }),
+  );
   const hasTabs = useWorkspaceStore((s) => s.tabs.length > 0);
   const requestFocus = useWorkspaceStore((s) => s.requestFocus);
   const pane = useActivePaneSession();
@@ -40,11 +53,23 @@ export function WorkspaceView({ visible }: WorkspaceViewProps) {
       <SessionInfoBar pane={pane} />
       {hasTabs ? <TabBar /> : null}
       <div className="relative flex min-h-0 flex-1 flex-col bg-background">
-        {tab ? (
-          <PaneTree key={tab.id} tabId={tab.id} root={tab.root} activePaneId={tab.activePaneId} visible={visible} />
-        ) : (
-          <WorkspaceEmptyState />
-        )}
+        {liveTabs.map((tab) => {
+          const shown = tab.id === activeTabId;
+          return (
+            <div
+              key={tab.id}
+              data-testid="tab-panel"
+              data-tab-id={tab.id}
+              data-shown={shown ? 'true' : 'false'}
+              aria-hidden={shown ? undefined : true}
+              inert={!shown}
+              className={cn('absolute inset-0 flex flex-col', !shown && 'invisible')}
+            >
+              <PaneTree tabId={tab.id} root={tab.root} activePaneId={tab.activePaneId} visible={visible && shown} />
+            </div>
+          );
+        })}
+        {liveTabs.length === 0 ? <WorkspaceEmptyState /> : null}
       </div>
     </section>
   );

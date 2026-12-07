@@ -64,7 +64,7 @@ interface UnlinkedItemProps {
   session: TmuxSessionInfo;
   active: boolean;
   adoptDisabledReason: string | null;
-  /** `newTab`: Option was held (open in a new Workspace tab). */
+  /** `newTab`: Option was held (show it in the active pane instead of a new tab). */
   onAttach: (newTab: boolean) => void;
   onAdopt: () => void;
   onStop: () => void;
@@ -88,7 +88,7 @@ function UnlinkedItem({ session, active, adoptDisabledReason, onAttach, onAdopt,
       ) : null}
       <button
         type="button"
-        title={`${session.name}\nClick to attach (⌥-click: new tab)`}
+        title={`${session.name}\nClick to attach in a new tab (⌥-click: in the current pane)`}
         onClick={(event) => onAttach(event.altKey)}
         className="app-no-drag flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-md pr-14 pl-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >

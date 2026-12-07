@@ -16,6 +16,8 @@ import {
   closeApp,
   launchApp,
   runInTerminal,
+  inShownTab,
+  shownTerminal,
   terminalRows,
   waitForReady,
   waitForShell,
@@ -156,7 +158,7 @@ async function waitAttached(page: Page, session: string): Promise<void> {
   await expect(sessionItem(page, session)).toHaveAttribute('aria-current', 'true', { timeout: 15_000 });
   await expect(page.getByTestId('terminal-status')).toHaveAttribute('data-status', 'attached');
   await expect.poll(() => tmux.clientCount(session), { message: `${session} should have 1 client` }).toBe(1);
-  await expect(page.getByTestId('terminal-container')).toBeVisible();
+  await expect(shownTerminal(page)).toBeVisible();
 }
 
 async function detachViaUi(page: Page, session: string): Promise<void> {
@@ -249,7 +251,7 @@ async function expectTickerAlive(t: Ticker): Promise<void> {
  * Returns whether `line` is visible afterwards.
  */
 async function scrollToTop(page: Page, line: string, opts: { requireWheelMove?: boolean } = {}): Promise<boolean> {
-  const box = await page.getByTestId('terminal-container').boundingBox();
+  const box = await shownTerminal(page).boundingBox();
   if (!box) throw new Error('terminal-container has no box');
   const before = (await visibleLines(page))[0];
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -262,7 +264,7 @@ async function scrollToTop(page: Page, line: string, opts: { requireWheelMove?: 
       .poll(async () => (await visibleLines(page))[0], { message: 'mouse wheel scrolls the xterm viewport' })
       .not.toBe(before);
   }
-  await page.getByTestId('terminal-container').click();
+  await shownTerminal(page).click();
   await page.keyboard.press('Meta+ArrowUp');
   await page.waitForTimeout(200);
   return (await visibleLines(page)).includes(line);
@@ -382,7 +384,11 @@ test('Scenario B — SIGTERM to the main process: app exits, session + process s
   await expectTickerAlive(ticker);
 });
 
-test('Scenario C — three independent sessions, sidebar navigation, no cross-talk, one client', async () => {
+// Live tabs: each session created from the dialog opens in its own tab and the
+// (<= 6) live tabs keep their client, so the "one client" guarantee is now "one
+// client PER session, never a duplicate"; the shown terminal still only shows
+// its own session and input never leaks.
+test('Scenario C — three independent sessions, sidebar navigation, no cross-talk, one client per session', async () => {
   test.setTimeout(240_000);
   const { page } = await launch();
   const names = ['A', 'B', 'C'] as const;
@@ -406,9 +412,13 @@ test('Scenario C — three independent sessions, sidebar navigation, no cross-ta
   const byName = Object.fromEntries(names.map((n) => [sessions[n]!, n]));
 
   let maxClients = 0;
+  let maxPerSession = 0;
   const sampleClients = async (): Promise<string[]> => {
     const c = await allClients();
     maxClients = Math.max(maxClients, c.length);
+    const per: Record<string, number> = {};
+    for (const l of c) per[l.split(' ')[1]!] = (per[l.split(' ')[1]!] ?? 0) + 1;
+    maxPerSession = Math.max(maxPerSession, ...Object.values(per), 0);
     return c;
   };
 
@@ -421,8 +431,10 @@ test('Scenario C — three independent sessions, sidebar navigation, no cross-ta
       expect(text).not.toMatch(new RegExp(`R\\d+_${other}_`));
     }
     const clients = await sampleClients();
-    expect(clients, 'exactly one TermHub client, on the shown session').toHaveLength(1);
-    expect(clients[0]!.split(' ')[1]).toBe(sessions[n]);
+    expect(
+      clients.map((l) => l.split(' ')[1]).sort(),
+      'exactly one TermHub client per session (live tabs), the shown one included',
+    ).toEqual(names.map((x) => sessions[x]!).sort());
   };
 
   // Deliberate navigation rounds: each switch + a command typed in the target.
@@ -480,8 +492,9 @@ test('Scenario C — three independent sessions, sidebar navigation, no cross-ta
   }
   sampling = false;
   await sampler;
-  note('scenario-c-max-clients', String(maxClients));
-  expect(maxClients, 'never more than one TermHub client at a time').toBeLessThanOrEqual(1);
+  note('scenario-c-max-clients', `${maxClients} (max per session ${maxPerSession})`);
+  expect(maxPerSession, 'never two clients on one session').toBeLessThanOrEqual(1);
+  expect(maxClients, 'never more clients than live tabs').toBeLessThanOrEqual(names.length);
 
   // Still interactive on the final session, every process alive.
   const finalActive = (await activeTmuxName(page))!;
@@ -491,8 +504,16 @@ test('Scenario C — three independent sessions, sidebar navigation, no cross-ta
   for (const n of names) await expectTickerAlive(tickers[n]!);
 
   await detachViaUi(page, finalActive);
+  const others = names.map((x) => sessions[x]!).filter((x) => x !== finalActive);
+  await expect
+    .poll(async () => (await allClients()).map((l) => l.split(' ')[1]).sort(), { message: 'only the other live tabs stay attached' })
+    .toEqual(others.sort());
+  // Full quit: no orphan client or attach process; every process alive.
+  await closeApp(current);
+  current = undefined;
   await expect.poll(() => allClients(), { message: 'no orphan clients after the rounds' }).toEqual([]);
   await expect.poll(async () => (await attachProcesses()).length).toBe(0);
+  for (const n of names) await expectTickerAlive(tickers[n]!);
 });
 
 // ---------------------------------------------------------------------------
@@ -624,7 +645,7 @@ test('native xterm scrollback, scroll-to-bottom button, history prefilled after 
  * covered, not only the visible rows. DEPENDS ON the control-mode rewrite.
  */
 async function expectEachLineOnce(page: Page, numbers: number[], phase: string): Promise<void> {
-  await page.getByTestId('terminal-container').click();
+  await shownTerminal(page).click();
   await page.keyboard.press('Meta+f');
   await expect(page.getByTestId('terminal-search')).toBeVisible();
   const regex = page.getByTestId('terminal-search-regex');
@@ -727,7 +748,7 @@ test('search overlay (Cmd+F), next/prev, Esc returns focus; Cmd+Shift+K clears t
   await expect(page.getByTestId('terminal-search')).toBeHidden();
 
   // Phase 6: Cmd+K is the global search palette (it must NOT clear); clearing moved to Cmd+Shift+K.
-  await page.getByTestId('terminal-container').click();
+  await shownTerminal(page).click();
   const rowsBeforeK = await visibleLines(page);
   expect(rowsBeforeK.join('').length).toBeGreaterThan(0);
   await page.keyboard.press('Meta+k');
@@ -737,7 +758,7 @@ test('search overlay (Cmd+F), next/prev, Esc returns focus; Cmd+Shift+K clears t
   expect(await visibleLines(page), 'Cmd+K must not clear the viewport').toEqual(rowsBeforeK);
   expect(await scrollToTop(page, '1'), 'nor the local scrollback').toBe(true);
   // Cmd+Shift+K: local viewport cleared, tmux pane untouched, still interactive.
-  await page.getByTestId('terminal-container').click();
+  await shownTerminal(page).click();
   await page.keyboard.press('Meta+Shift+k');
   await expect(terminalRows(page)).not.toContainText('NEEDLE_2500_3');
   expect(await tmux.capturePane(session)).toContain('NEEDLE_2500_3');
@@ -860,7 +881,7 @@ test('explicit stop: confirm required, kills only the target, never a foreign se
   await expect(sessionEndedIndicator(page)).toBeVisible();
   // Phase 4: the metadata is kept, the record is marked process_exited.
   await expect(sessionItem(page, victim)).toHaveAttribute('data-status', 'process_exited', { timeout: 10_000 });
-  await expect(page.getByTestId('session-ended-panel')).toHaveAttribute('data-status', 'process_exited', {
+  await expect(inShownTab(page, 'session-ended-panel')).toHaveAttribute('data-status', 'process_exited', {
     timeout: 10_000,
   });
   await expect.poll(() => isPidAlive(victimTicker.pid), { timeout: 10_000 }).toBe(false);
@@ -907,7 +928,7 @@ test('shell exit: ended indicator, record marked process_exited', async () => {
   await expect.poll(() => tmux.hasSession(session)).toBe(false);
   // Phase 4: the record stays, marked process_exited (no refresh needed).
   await expect(sessionItem(page, session)).toHaveAttribute('data-status', 'process_exited', { timeout: 15_000 });
-  await expect(page.getByTestId('session-ended-panel')).toHaveAttribute('data-status', 'process_exited', {
+  await expect(inShownTab(page, 'session-ended-panel')).toHaveAttribute('data-status', 'process_exited', {
     timeout: 15_000,
   });
   expect(await tmux.hasSession(other)).toBe(true);
@@ -941,7 +962,7 @@ test('session info: foreground command, cwd and pane pid', async () => {
   expect(info).toMatchObject({ ok: true, data: { panePid, paneCurrentCommand: 'sleep', paneCurrentPath: dir } });
   expectCode(await terminalApi(page, 'getSessionInfo', { sessionName: 'foreign_x' }), 'VALIDATION_ERROR', 'info foreign');
 
-  await page.getByTestId('terminal-container').click();
+  await shownTerminal(page).click();
   await page.keyboard.press('Control+c');
   await expect(page.getByTestId('session-info-command')).not.toContainText('sleep', { timeout: 15_000 });
 });

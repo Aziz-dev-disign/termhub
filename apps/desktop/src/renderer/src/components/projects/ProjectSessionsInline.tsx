@@ -7,7 +7,7 @@ import { useSessionsStore } from '@renderer/stores/sessions-store';
 /**
  * Sessions of an expanded sidebar project, inline under its row: status dot,
  * agent icon, name, status. Click shows the session in the active pane;
- * Option-click opens it in a new tab.
+ * Click opens it in a new tab (Option-click: in the current pane).
  */
 export function ProjectSessionsInline({ projectId }: { projectId: string }) {
   const all = useSessionsStore((s) => s.sessions);

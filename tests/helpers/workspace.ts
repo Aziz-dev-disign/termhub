@@ -19,13 +19,30 @@ import type { TmuxHelper } from './tmux';
 
 export const tabs = (page: Page): Locator => page.getByTestId('tab');
 export const activeTab = (page: Page): Locator => page.locator('[data-testid="tab"][data-active="true"]');
-export const panes = (page: Page): Locator => page.getByTestId('pane');
-export const activePane = (page: Page): Locator => page.locator('[data-testid="pane"][data-active="true"]');
+/**
+ * Live tabs: the LIVE_WORKSPACE_TABS most recently shown tabs stay mounted
+ * (hidden ones `visibility:hidden` + inert) inside `tab-panel` elements.
+ * `panes` / `activePane` / `attachedPanes` are scoped to the SHOWN tab panel
+ * (what the user sees, as before live tabs); `allPanes` includes hidden live tabs.
+ */
+export const SHOWN_PANEL = '[data-testid="tab-panel"][data-shown="true"]';
+export const tabPanels = (page: Page): Locator => page.getByTestId('tab-panel');
+export const shownPanel = (page: Page): Locator => page.locator(SHOWN_PANEL);
+export const tabPanel = (page: Page, tabId: string): Locator =>
+  page.locator(`[data-testid="tab-panel"][data-tab-id="${tabId}"]`);
+export const panes = (page: Page): Locator => page.locator(`${SHOWN_PANEL} [data-testid="pane"]`);
+export const allPanes = (page: Page): Locator => page.getByTestId('pane');
+/** Split dividers of the SHOWN tab. */
+export const dividers = (page: Page): Locator => page.locator(`${SHOWN_PANEL} [data-testid="pane-divider"]`);
+export const activePane = (page: Page): Locator => page.locator(`${SHOWN_PANEL} [data-testid="pane"][data-active="true"]`);
 export const paneBySession = (page: Page, sessionId: string): Locator =>
   page.locator(`[data-testid="pane"][data-session-id="${sessionId}"]`);
 export const paneByTmux = (page: Page, tmuxName: string): Locator =>
   page.locator(`[data-testid="pane"][data-tmux-name="${tmuxName}"]`);
-export const attachedPanes = (page: Page): Locator => page.locator('[data-testid="pane"][data-pane-state="attached"]');
+export const attachedPanes = (page: Page): Locator =>
+  page.locator(`${SHOWN_PANEL} [data-testid="pane"][data-pane-state="attached"]`);
+/** Attached panes of every live tab (shown or hidden). */
+export const allAttachedPanes = (page: Page): Locator => page.locator('[data-testid="pane"][data-pane-state="attached"]');
 export const paneRows = (pane: Locator): Locator => pane.getByTestId('terminal-container').locator('.xterm-rows');
 
 /** Text of each rendered xterm row of a pane (trimmed), top to bottom. */
@@ -68,9 +85,18 @@ export interface PaneInfo {
   height: number;
 }
 
-/** Attributes + on-screen size of every rendered pane (visible tab only). */
+/** Attributes + on-screen size of every pane of the SHOWN tab. */
 export async function paneInfos(page: Page): Promise<PaneInfo[]> {
-  return panes(page).evaluateAll((els) =>
+  return paneInfosOf(panes(page));
+}
+
+/** Same as `paneInfos` for every mounted pane (shown tab + hidden live tabs). */
+export async function allPaneInfos(page: Page): Promise<PaneInfo[]> {
+  return paneInfosOf(allPanes(page));
+}
+
+async function paneInfosOf(locator: Locator): Promise<PaneInfo[]> {
+  return locator.evaluateAll((els) =>
     els.map((e) => {
       const el = e as unknown as {
         getAttribute(n: string): string | null;

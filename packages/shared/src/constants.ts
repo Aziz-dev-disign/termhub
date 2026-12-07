@@ -61,6 +61,15 @@ export const WORKSPACE_LAYOUT_VERSION = 1;
 export const MAX_WORKSPACE_TABS = 16;
 /** Max panes in one tab (binary split tree, so depth <= 3). */
 export const MAX_PANES_PER_TAB = 4;
+/**
+ * Tabs kept LIVE in the background: their xterms stay mounted (hidden) and
+ * their tmux control clients stay attached, so switching between them is a
+ * pure visibility toggle (no re-attach, no flash). The most recently used
+ * tabs win; older tabs detach and re-attach when shown again.
+ * LIVE_WORKSPACE_TABS * MAX_PANES_PER_TAB (24) stays under
+ * MAX_TERMINAL_CLIENTS_PER_RENDERER (32), leaving room for transient clients.
+ */
+export const LIVE_WORKSPACE_TABS = 6;
 /** Bounds of a split ratio (share of the FIRST child). */
 export const SPLIT_RATIO_MIN = 0.15;
 export const SPLIT_RATIO_MAX = 0.85;

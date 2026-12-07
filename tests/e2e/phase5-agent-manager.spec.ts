@@ -45,7 +45,7 @@ import {
   type FakeAgents,
   type ProcInfo,
 } from '../helpers/agents';
-import { launchApp, runInTerminal, waitForReady, waitForShell, type LaunchedApp } from '../helpers/app';
+import { launchApp, inShownTab, runInTerminal, shownTerminal, waitForReady, waitForShell, type LaunchedApp } from '../helpers/app';
 import { createProjectViaUi, expectErrorCode, quitAndWait, unwrap, type Project } from '../helpers/projects';
 import {
   apiStatus,
@@ -231,8 +231,8 @@ type RestartAction = 'resume' | 'continue-last' | 'picker' | 'new' | 'none';
 async function restartAgentViaUi(page: Page, id: string, action?: RestartAction): Promise<TermHubSession> {
   const item = sessionItemById(page, id);
   if ((await item.getAttribute('aria-current')) !== 'true') await item.click();
-  await expect(page.getByTestId('session-ended-panel')).toBeVisible();
-  await page.getByTestId('session-restart-btn').click();
+  await expect(inShownTab(page, 'session-ended-panel')).toBeVisible();
+  await inShownTab(page, 'session-restart-btn').click();
   const dialog = page.getByTestId('restart-session-dialog');
   await expect(dialog).toBeVisible();
   for (const a of ['resume', 'continue-last', 'picker', 'new', 'none']) {
@@ -392,7 +392,7 @@ test('real Codex (ChatGPT app bundle): detected via the fallback, new session la
   await expectStatus(page, s.id, 'running');
   note('real-codex', `argv: ${child!.args}`);
 
-  await page.getByTestId('terminal-container').click();
+  await shownTerminal(page).click();
   let quitVia = 'ctrl-c';
   for (let attempt = 0; attempt < 3 && isPidAlive(child!.pid); attempt++) {
     await page.keyboard.press('Control+c');
@@ -470,7 +470,7 @@ test('real Claude: new session types the absolute path + --session-id <uuid>, re
   note('real-claude', `argv: ${child!.args}`);
 
   // Quit Claude (Ctrl+C twice, as a user would): back in the same shell.
-  await page.getByTestId('terminal-container').click();
+  await shownTerminal(page).click();
   let quitVia = 'ctrl-c';
   for (let attempt = 0; attempt < 3 && isPidAlive(child!.pid); attempt++) {
     await page.keyboard.press('Control+c');
@@ -749,7 +749,7 @@ test('FAKE agents interrupted (tmux server lost): recovery_required, nothing aut
   await expectStatus(page, cl.id, 'recovery_required');
   await expectStatus(page, cx.id, 'recovery_required');
   await sessionItemById(page, cl.id).click();
-  await expect(page.getByTestId('session-ended-panel')).toHaveAttribute('data-status', 'recovery_required');
+  await expect(inShownTab(page, 'session-ended-panel')).toHaveAttribute('data-status', 'recovery_required');
   await sleep(2000);
   expect(await tmux.listSessions(), 'nothing auto-started after the loss').toEqual([]);
   expect(fakes.calls('claude'), 'claude not auto-resumed').toHaveLength(1);
@@ -794,8 +794,8 @@ test('FAKE agents interrupted (tmux server lost): recovery_required, nothing aut
 
   // Codex without a recorded id: resume impossible (UI disabled, API refused).
   await sessionItemById(page, cx.id).click();
-  await expect(page.getByTestId('session-ended-panel')).toHaveAttribute('data-status', 'recovery_required');
-  await page.getByTestId('session-restart-btn').click();
+  await expect(inShownTab(page, 'session-ended-panel')).toHaveAttribute('data-status', 'recovery_required');
+  await inShownTab(page, 'session-restart-btn').click();
   await expect(page.getByTestId('restart-session-dialog')).toBeVisible();
   await expect(page.getByTestId('restart-agent-resume')).toBeDisabled();
   await expect(page.getByTestId('restart-agent-none')).toBeChecked();
@@ -908,7 +908,8 @@ test('FAKE codex exiting with an error: user back in the shell, other sessions u
   // The bystander is untouched and still interactive.
   expect(await tmux.panePid(other.tmuxName)).toBe(otherShell);
   expect(isPidAlive(bg!.pid)).toBe(true);
-  await expectStatus(page, other.id, 'detached');
+  // Live tabs: the bystander's tab stays attached while the failing one is shown.
+  await expectStatus(page, other.id, 'running');
   await sessionItemById(page, other.id).click();
   await expect(sessionItemById(page, other.id)).toHaveAttribute('aria-current', 'true');
   await expect.poll(() => tmux.clientCount(other.tmuxName)).toBe(1);

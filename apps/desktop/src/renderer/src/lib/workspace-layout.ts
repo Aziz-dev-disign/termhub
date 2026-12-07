@@ -372,3 +372,25 @@ export function reconcileTargets(state: LayoutState, listing: ListingView, track
   if (converted === state) return state;
   return normalizeLayout(converted);
 }
+
+// ---------------------------------------------------------------------------
+// Live tabs (kept mounted + attached in the background)
+// ---------------------------------------------------------------------------
+
+/**
+ * Most-recently-used order of tab ids after `state` was applied: the active
+ * tab first, then the previous order; ids of closed tabs are dropped and
+ * tabs never shown are not added (a restored layout only attaches the tab
+ * the user sees).
+ */
+export function touchRecentTabs(recent: readonly string[], state: LayoutState): string[] {
+  const existing = new Set(state.tabs.map((t) => t.id));
+  const next = recent.filter((id) => existing.has(id) && id !== state.activeTabId);
+  if (state.activeTabId !== null && existing.has(state.activeTabId)) next.unshift(state.activeTabId);
+  return next;
+}
+
+/** Ids of the live tabs: the `limit` most recently used (the active tab always included). */
+export function liveTabIds(recent: readonly string[], state: LayoutState, limit: number): Set<string> {
+  return new Set(touchRecentTabs(recent, state).slice(0, Math.max(1, limit)));
+}

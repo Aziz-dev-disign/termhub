@@ -16,7 +16,7 @@ interface SessionItemProps {
   active: boolean;
   /** 1-based position for the ⌘1…⌘9 shortcut hint, if any. */
   shortcutIndex: number | null;
-  /** `newTab`: Option was held (open in a new Workspace tab). */
+  /** `newTab`: Option was held (show it in the active pane instead of a new tab). */
   onSelect: (sessionId: string, options: { newTab: boolean }) => void;
   /** Row test id (`session-item` in the session list, `project-session-item` under an expanded project). */
   testId?: string;
@@ -62,7 +62,7 @@ export function SessionItem({
       ) : null}
       <button
         type="button"
-        title={`${session.name} — ${AGENT_LABEL[session.agentType]} · ${meta.label}${shortcut}\n${session.workingDirectory}\n⌥-click: open in a new tab`}
+        title={`${session.name} — ${AGENT_LABEL[session.agentType]} · ${meta.label}${shortcut}\n${session.workingDirectory}\n⌥-click: open in the current pane`}
         onClick={(event) => onSelect(session.id, { newTab: event.altKey })}
         className={cn(
           'app-no-drag flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-md pr-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50',

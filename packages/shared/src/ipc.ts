@@ -1042,6 +1042,13 @@ export interface TermHubApi {
      * process_exited if this is used).
      */
     killSession(req: KillSessionRequest): Promise<IpcResult<void>>;
+    /**
+     * Absolute path of a file the user dropped on a terminal (Electron
+     * `webUtils.getPathForFile`, preload only, no IPC, no file access).
+     * '' when the object is not a dropped file. The renderer only TYPES the
+     * quoted path into the prompt (never runs it).
+     */
+    pathForDroppedFile(file: File): string;
     onData(listener: (event: TerminalDataEvent) => void): Unsubscribe;
     onAttached(listener: (event: TerminalAttachedEvent) => void): Unsubscribe;
     onDetached(listener: (event: TerminalDetachedEvent) => void): Unsubscribe;

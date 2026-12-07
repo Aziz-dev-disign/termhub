@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PaneTarget } from '@termhub/shared/constants';
 import { X } from 'lucide-react';
 
@@ -13,9 +13,13 @@ import { cn } from '@renderer/lib/utils';
 import { useTerminalStore } from '@renderer/stores/terminal-store';
 import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 
+import { PaneLoader } from './PaneLoader';
 import { PaneSessionPicker } from './PaneSessionPicker';
 import { SessionEndedPanel } from './SessionEndedPanel';
 import { TerminalEmptyState } from './TerminalEmptyState';
+
+/** The loader gives up waiting for the first output after this delay (an idle client may send nothing). */
+const FIRST_OUTPUT_TIMEOUT_MS = 1500;
 
 /** Padding around xterm inside a pane (must match the host classes below). */
 const PAD_X = 16;
@@ -77,6 +81,27 @@ export function PaneView({ paneId, target, active, split, visible }: PaneViewPro
   const focusRequest = useWorkspaceStore((s) => s.focusRequest);
   const hostRef = useRef<HTMLDivElement>(null);
   const client = pane.client?.client ?? null;
+
+  // Client whose first output is on screen: until then the loader covers the
+  // (still empty) terminal.
+  const [paintedClientId, setPaintedClientId] = useState<string | null>(null);
+  const clientId = client?.clientId ?? null;
+  useEffect(() => {
+    if (clientId === null) return;
+    const timer = setTimeout(() => setPaintedClientId(clientId), FIRST_OUTPUT_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [clientId]);
+  const loading = pane.state === 'attaching' || (clientId !== null && paintedClientId !== clientId);
+
+  // The terminal fitted to another size than its attach size: re-attach once
+  // at the fitted size (exact screen), at most once per 2 s per pane.
+  const lastReattach = useRef(0);
+  const onAttachSizeMismatch = (): void => {
+    const now = Date.now();
+    if (now - lastReattach.current < 2000) return;
+    lastReattach.current = now;
+    void useTerminalStore.getState().reattachPane(paneId);
+  };
 
   // Estimated size for the first attach of a pane never measured by a terminal
   // (a measured size always wins: see terminal-store setPaneSize).
@@ -146,8 +171,13 @@ export function PaneView({ paneId, target, active, split, visible }: PaneViewPro
               clientId={client.clientId}
               initialSize={client.attachSize}
               autoFocus={active && visible}
+              onFirstOutput={() => setPaintedClientId(client.clientId)}
+              onAttachSizeMismatch={onAttachSizeMismatch}
             />
+            {loading ? <PaneLoader label={paneLabel(pane)} /> : null}
           </div>
+        ) : pane.state === 'attaching' ? (
+          <PaneLoader label={paneLabel(pane)} />
         ) : target.kind === 'empty' ? (
           <PaneSessionPicker paneId={paneId} />
         ) : pane.state === 'ended' && pane.record ? (

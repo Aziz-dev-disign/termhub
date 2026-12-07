@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type {
   EventChannel as EventChannelMap,
   InvokeChannel as InvokeChannelMap,
@@ -134,6 +134,14 @@ const api: TermHubApi = {
     ack: (req) => ipcRenderer.send(SendChannel.TerminalAck, req),
     getSessionInfo: (req) => ipcRenderer.invoke(InvokeChannel.TerminalGetSessionInfo, req),
     killSession: (req) => ipcRenderer.invoke(InvokeChannel.TerminalKillSession, req),
+    pathForDroppedFile: (file) => {
+      if (!(file instanceof File)) return '';
+      try {
+        return webUtils.getPathForFile(file);
+      } catch {
+        return '';
+      }
+    },
     onData: (listener) => subscribe(EventChannel.TerminalData, listener),
     onAttached: (listener) => subscribe(EventChannel.TerminalAttached, listener),
     onDetached: (listener) => subscribe(EventChannel.TerminalDetached, listener),
