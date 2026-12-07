@@ -578,6 +578,30 @@ describe('rename / stop / restart / delete', () => {
     expect((await service.restart({ id: session.id, runStartupCommand: false, ...SIZE })).status).toBe('detached');
   });
 
+  it('restart failure log carries no path nor tmux argv (Phase 9, L3)', async () => {
+    const session = await service.create(createReq());
+    await service.stop(session.id);
+    // What Node's execFile reports for a killed/timed-out tmux, and an engine cwd error.
+    const argvError = Object.assign(
+      new Error(`Command failed: /opt/homebrew/bin/tmux -L sock new-session -d -c ${projectDir} -- /bin/zsh -l`),
+      { code: 1 },
+    );
+    const spy = vi
+      .spyOn(terminal, 'createTmuxSession')
+      .mockRejectedValueOnce(argvError)
+      .mockRejectedValueOnce(new Error(`ENOENT: no such file or directory, open '${projectDir}/x'`));
+    await expectCode(service.restart({ id: session.id, runStartupCommand: false, ...SIZE }), 'INTERNAL_ERROR');
+    await expectCode(service.restart({ id: session.id, runStartupCommand: false, ...SIZE }), 'INTERNAL_ERROR');
+    spy.mockRestore();
+    const logged = vi.mocked(logger.warn).mock.calls.filter(([message]) => message === 'session restart failed');
+    expect(logged).toHaveLength(2);
+    const text = JSON.stringify(logged);
+    expect(text).not.toContain('/');
+    expect(text).not.toContain('new-session');
+    expect(text).toContain('Command failed');
+    expect(text).toContain('<path>');
+  });
+
   it('unreadable startup config -> shell; restart never types anything', async () => {
     const session = await service.create(createReq());
     await service.stop(session.id);
@@ -617,11 +641,11 @@ describe('listByProject / project delete / workspace', () => {
   it('project delete after reconciliation sees real live counts', async () => {
     const projects = new ProjectService({ database: provider });
     const session = await service.create(createReq());
-    await expectCode(service.withReconciled(() => projects.delete({ id: projectId })), 'PROJECT_HAS_LIVE_SESSIONS');
+    await expectCode(service.withReconciled(() => projects.delete({ id: projectId, confirm: true })), 'PROJECT_HAS_LIVE_SESSIONS');
     await killServer();
     // Stale "detached" in the DB, but reconciliation shows it is not live any more.
-    await expectCode(service.withReconciled(() => projects.delete({ id: projectId })), 'PROJECT_HAS_SESSIONS');
-    const result = await service.withReconciled(() => projects.delete({ id: projectId, confirmDeleteSessionMetadata: true }));
+    await expectCode(service.withReconciled(() => projects.delete({ id: projectId, confirm: true })), 'PROJECT_HAS_SESSIONS');
+    const result = await service.withReconciled(() => projects.delete({ id: projectId, confirm: true, confirmDeleteSessionMetadata: true }));
     expect(result.deletedSessionMetadata).toBe(1);
     expect(db.sessions.getById(session.id)).toBeNull();
   });

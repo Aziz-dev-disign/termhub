@@ -10,6 +10,14 @@ export class ClientNotFoundError extends Error {
   }
 }
 
+/** Phase 9 (L8): a renderer already holds the maximum number of terminal clients. */
+export class TooManyClientsError extends Error {
+  override readonly name = 'TooManyClientsError';
+  constructor(max: number) {
+    super(`Too many open terminals in this window (at most ${max}). Close some panes or tabs, then try again.`);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Phase 2 — projects & workspace. Messages are shown to the user as-is: they
 // must stay user-safe (no SQL, no stack, no internal path other than the

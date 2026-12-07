@@ -93,6 +93,9 @@ describe('application menu template', () => {
     const roles = (index: number) =>
       (template[index]!.submenu as MenuItemConstructorOptions[]).map((item) => item.role ?? item.type ?? item.id);
     expect(roles(0)).toEqual(['about', 'separator', 'hide', 'hideOthers', 'unhide', 'separator', 'quit']);
+    // Product name in the labels, never the dev bundle name ("Electron").
+    const labels = (template[0]!.submenu as MenuItemConstructorOptions[]).map((item) => item.label).filter(Boolean);
+    expect(labels).toEqual(['About TermHub', 'Hide TermHub', 'Quit TermHub']);
     expect(roles(2)).toEqual(['undo', 'redo', 'separator', 'cut', 'copy', 'paste', 'pasteAndMatchStyle', 'delete', 'selectAll']);
     expect(roles(3)).toEqual(['togglefullscreen']);
     expect(roles(4)).toEqual(['minimize', 'zoom', 'separator', 'front']);

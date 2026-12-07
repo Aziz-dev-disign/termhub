@@ -1,4 +1,5 @@
 export { createGitClient, type CreateGitClientOptions, type GitClient, type GitEnvironment } from './client';
+export { filterNeutralizationArgs, MAX_FILTER_DRIVERS, parseFilterDrivers, type FilterDriverParse } from './filters';
 export { buildGitEnv, gitBaseArgs, GIT_FIXED_ENV } from './environment';
 export {
   APPLE_GIT_SHIM,
@@ -13,4 +14,4 @@ export {
 } from './locate';
 export { abbreviateOid, parsePorcelainV2, PorcelainParseError, type PorcelainStatus } from './porcelain';
 export { GIT_MAX_STDOUT, GIT_TIMEOUT_MS, runCommand, type RunOptions, type RunResult } from './runner';
-export { GitSpawnError, describeFailure, readGitStatus, type ReadGitStatusOptions } from './status';
+export { GitSpawnError, REASON_UNSAFE_FILTERS, describeFailure, readGitStatus, type ReadGitStatusOptions } from './status';

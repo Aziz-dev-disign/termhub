@@ -33,8 +33,12 @@ by a `session.webRequest.onHeadersReceived` hook (any upstream CSP is replaced):
 ```
 default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
 font-src 'self' data:; img-src 'self' data:; connect-src 'self';
-object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+object-src 'none'; base-uri 'none'; frame-ancestors 'none';
+form-action 'none'; frame-src 'none'; worker-src 'self'
 ```
+
+(Phase 9 added the last three directives. The production bundle uses no
+worker and no form submission: every `<form>` calls `preventDefault()`.)
 
 Development only (unpackaged app with a loopback `ELECTRON_RENDERER_URL`):
 adds `'unsafe-inline'` to `script-src` (Vite react-refresh preamble) and the
@@ -62,8 +66,16 @@ The production renderer is served from `app://termhub/` instead of `file://`
      has the renderer origin (`app://termhub` in production, the dev server
      origin in development). Failure → `FORBIDDEN_SENDER` (invoke) or the
      message is dropped (send). A throwing check counts as untrusted.
-  2. **Zod `safeParse`** of the payload. Failure → `VALIDATION_ERROR` with a
-     summary of the issues (paths + messages, never the input values).
+  2. **Structural bounds, then Zod `safeParse`** of the payload. Phase 9: an
+     iterative (non-recursive) walk rejects payloads nested deeper than
+     `MAX_IPC_PAYLOAD_DEPTH` (64) or holding more than `MAX_IPC_PAYLOAD_NODES`
+     (20,000) values **before** Zod runs (Zod's recursion could overflow the
+     stack on a hostile layout); validation runs inside a `try`, so even a
+     throwing schema yields a `VALIDATION_ERROR` IpcResult (logged with the
+     channel and error name only). Failure → `VALIDATION_ERROR` with a
+     summary of the issues (paths + messages, never the input values). Every
+     request object schema is `.strict()` (Phase 9): unknown keys are
+     refused, not stripped.
   3. **Error mapping** (`ipc/error-mapping.ts`, single source of truth):
      known domain errors map to their `IpcErrorCode` with their message;
      anything else becomes `INTERNAL_ERROR` / `"Internal error"`. Stack traces
@@ -96,9 +108,14 @@ type-checked against the shared contract (`satisfies`).
 - All permission requests and checks are denied (camera, notifications,
   clipboard-read, …). Copy uses `execCommand('copy')`; paste uses the
   application Edit menu.
-- `will-navigate` and `will-redirect` are blocked. `http(s)` links are opened
-  in the user's browser via `shell.openExternal`; other schemes are dropped.
-- `window.open` is denied (same external-link rule); `<webview>` is blocked.
+- `will-navigate` and `will-redirect` are blocked. `window.open` is denied;
+  `<webview>` is blocked. Phase 9: a blocked navigation / `window.open` is
+  only denied and logged **with its URL scheme only**; nothing is ever
+  forwarded to `shell.openExternal` (the only external opening path is the
+  explicit `agents:open-docs` IPC, fixed https URLs chosen by Main).
+- Phase 9: the same hardening is applied to **every** webContents through a
+  global `app.on('web-contents-created')` guard (idempotent), not only to
+  the main window.
 - Single-instance lock: a second launch focuses the existing window.
 
 ## 8. Process execution
@@ -200,7 +217,8 @@ type-checked against the shared contract (`satisfies`).
 - Any destructive action (stop a process, delete metadata, remove a project)
   requires an explicit user confirmation. No project files are ever deleted
   automatically. No process is stopped implicitly.
-- `projects:delete` (`services/project-service.ts`) removes **metadata only**:
+- `projects:delete` (`services/project-service.ts`) requires `confirm: true`
+  (literal, Phase 9) like every other destructive channel, and removes **metadata only**:
   it never deletes, moves or writes anything on disk and never kills a tmux
   session or process. Rules, checked inside one SQLite transaction:
   1. unknown project → `PROJECT_NOT_FOUND`;
@@ -382,9 +400,10 @@ environment), `services/agent-service.ts`, `services/session-service.ts`,
 ## 14d. Git status (Phase 7, READ-ONLY)
 
 - **Read-only by construction**: `@termhub/git` only ever runs
-  `rev-parse --show-toplevel`, `status --porcelain=v2 --branch -z
-  --untracked-files=normal`, `symbolic-ref --quiet --short
-  refs/remotes/origin/HEAD` and `rev-parse --verify --quiet refs/heads/main|master`.
+  `rev-parse --show-toplevel`, `config -z --get-regexp ^filter\.`, `status
+  --porcelain=v2 --branch -z --untracked-files=normal --ignore-submodules=all`,
+  `symbolic-ref --quiet --short refs/remotes/origin/HEAD` and `rev-parse
+  --verify --quiet refs/heads/main|master`.
   Never commit, push, pull, fetch, checkout, switch, reset, stash or gc; no
   network access (ahead/behind come from local refs, "as of the last fetch").
 - **No interference with the user's Git**: every call is prefixed with
@@ -393,14 +412,53 @@ environment), `services/agent-service.ts`, `services/session-service.ts`,
   environment drops every inherited `GIT_*` variable (`GIT_DIR`,
   `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_CONFIG_PARAMETERS`...), `EDITOR` and
   `VISUAL`, and sets `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`,
-  `LC_ALL=C`, `GIT_PAGER=cat`, `PAGER=cat`, `GIT_EDITOR=:`; PATH/HOME are
+  `LC_ALL=C`, `GIT_PAGER=cat`, `PAGER=cat`, `GIT_EDITOR=:`,
+  `GIT_ALLOW_PROTOCOL=` (empty) and `GIT_NO_LAZY_FETCH=1`; PATH/HOME are
   inherited (login-shell PATH) so the user's own config applies. Integration
   tests prove `.git` is byte-for-byte unchanged (mtime/size of every file,
   with a deliberately stale index), no `index.lock`, no `FETCH_HEAD`, and that a
-  configured fsmonitor hook never runs. Residual: other repository-configured
-  programs Git itself may run during `status` (e.g. clean/smudge filter
-  drivers such as git-lfs) are not disabled: they are the user's own trusted
-  configuration, run identically by `git status` in their shell.
+  configured fsmonitor hook never runs.
+- **No program from the repository's config (Phase 9, audit M1)**: a
+  working copy received as a zip / tarball / shared folder carries its own
+  `.git/config`, which TermHub must not trust. The status refresh is automatic
+  (selecting a project, or `cd` in a TermHub shell, is enough) and periodic, so
+  nothing Git would *execute* on the repository's behalf is allowed to run:
+  - *Filter drivers* (`filter.<name>.clean|smudge|process`, selected by
+    `.gitattributes`, `.git/info/attributes` or `core.attributesFile`; `status`
+    re-hashes every stat-dirty tracked file through them, and since TermHub
+    never refreshes the index it would do so on every refresh). Before
+    `status`, `git config -z --get-regexp ^filter\.` lists every driver, all
+    scopes and includes (reading config executes nothing — tested). `status`
+    then gets, per driver name, `-c filter.<name>.clean= -c
+    filter.<name>.smudge= -c filter.<name>.process= -c
+    filter.<name>.required=false` (command-line config overrides every file;
+    an empty command means "no filter"; `required=false` avoids a fatal
+    "filter failed"). A name that `-c` cannot express exactly (contains `=` or
+    a control character) or more than 64 drivers → fixed `error` state and
+    `status` is not run (fail closed). Side effect: user-trusted global
+    filters (e.g. git-lfs) are disabled too, so a stat-dirty LFS file may be
+    reported as modified until the user's own git refreshes the index.
+  - *Submodules*: `--ignore-submodules=all` (git does not descend into a
+    submodule, whose own config could define filters). **Submodule changes
+    are not reported** (the submodule entry itself is never shown as modified).
+  - *Transports*: in a partial clone (promisor remote), `status` may lazily
+    fetch a missing blob, i.e. run a repository-configured transport (`ext::`
+    URL, `remote.<name>.uploadpack`, `core.sshCommand`). `GIT_ALLOW_PROTOCOL=`
+    (empty allow-list, overrides every `protocol.*.allow`) refuses every
+    transport, and `GIT_NO_LAZY_FETCH=1` (git 2.45+) disables lazy fetching;
+    such a repository shows a fixed `error` state instead.
+  - Not applicable to `status`: hooks (never run by `status`), `diff.*.textconv`
+    / `diff.external` (diff only), pagers/editors (fixed env), credential
+    helpers (no transport). `core.fsmonitor` is forced off (above).
+  - Proof: `packages/git/test/status-untrusted-config.integration.test.ts`
+    (isolated temp repos, `GIT_CONFIG_GLOBAL=/dev/null`,
+    `GIT_CONFIG_NOSYSTEM=1`, empty HOME): clean filter (3 refreshes), required
+    `process` filter, driver from an included file selected by
+    `core.attributesFile` (dotted mixed-case name), unneutralizable `a=b` name,
+    submodule filter, lazy fetch via `ext::` and via `uploadpack`. Each asserts
+    a marker file is NOT created, then runs plain `git status` as a control
+    that DOES create it. Each layer was removed in turn and the matching tests
+    failed (marker created).
 - **argv only, bounded**: `spawn` with an args array (`shell: false`), stdin
   ignored, own process group killed on timeout (10 s) or stdout overflow
   (8 MiB); at most `MAX_GIT_FILES` (500) files returned, counts complete.
@@ -437,3 +495,104 @@ the login-shell PATH, at two fixed locations (`/Applications` and
 hook `TERMHUB_AGENT_DISABLE_FALLBACK=1` disables it (tests only). End-to-end
 tests launch the real Codex with an isolated `CODEX_HOME` and never send a
 prompt.
+
+## 16. Phase 9 hardening addendum (security audit follow-up)
+
+Findings L1–L4, L6, L8, L9a and the Info items of the Phase 9 audit
+(M1, Git filters, is documented in §14d by its own change).
+
+- **Logs (L3)**: `describeError` (`logger.ts`) logs the error name, its
+  `code` (e.g. `ENOENT`) and a **redacted** message: absolute / `~/` paths
+  and `file:` URLs become `<path>`, a Node `execFile` "Command failed:
+  <argv>" message becomes "Command failed", first line only, ≤ 200 chars.
+  Uncaught errors log stack **frames** only (the first stack line repeats
+  the raw message). `TmuxCommandError` never embeds Node's `error.message`
+  (full argv): it uses tmux's first stderr line, else "exit code N" / "timed
+  out or killed" / "could not be run". Engine errors no longer embed the cwd
+  or the `display-message` output. Database logs name files by basename
+  only (no userData path); the tmux config file too.
+- **tmux / shell environment (L4)**: `buildTmuxEnv` (terminal-engine) drops
+  variables internal to TermHub and to the tools that launched it:
+  `TERMHUB_*`, `ELECTRON_*`, `npm_*` (incl. `npm_config_*`), `VITE_*`,
+  `VSCODE_*`, `NODE_OPTIONS`, `NODE_ENV`, `INIT_CWD` (+ `TMUX`, `TMUX_PANE`
+  as before). The user's own environment (`PATH`, `HOME`, `USER`, `SHELL`,
+  `LANG`/`LC_*`, `TMPDIR`, `SSH_AUTH_SOCK`, own exports, …) is kept: the
+  shells are the user's own. The tmux server keeps the environment of its
+  first start until it dies.
+- **Terminal clients per renderer (L8)**: at most
+  `MAX_TERMINAL_CLIENTS_PER_RENDERER` (32) tmux control clients per
+  webContents, attaches in flight included. The UI needs at most 4 (only the
+  visible tab's panes are attached; hidden tabs are detached), plus transient
+  ones while switching tabs. Beyond → `TOO_MANY_CLIENTS` (new `IpcErrorCode`),
+  nothing is spawned; other windows and sessions are unaffected.
+- **userData directory (L9a)**: after `ready`, the userData directory is
+  `chmod 0700` when owned by the current user and group/other bits are set
+  (only the old/new mode is logged).
+- **Crash dumps (L9b, verified)**: no `crashReporter` is started. After a
+  real renderer crash (`forcefullyCrashRenderer`), `app.getPath('crashDumps')`
+  (`<userData>/Crashpad`) stays empty and no `.dmp` file exists anywhere under
+  userData: terminal scrollback is never written to disk by a crash. Re-check
+  on the packaged app (Phase 10).
+- **tmux not found (Info)**: `TmuxNotFoundError` has a fixed message
+  (`TMUX_NOT_FOUND_MESSAGE`); it no longer lists the PATH directories.
+- **Test-only hook `TERMHUB_TMUX_PATH`** (ignored when `app.isPackaged`):
+  absolute path of the tmux executable; not absolute / not an executable file
+  → `TMUX_NOT_FOUND` (`resolveExplicitTmuxPath`, terminal-engine). Used by the
+  "tmux unavailable" e2e test (the normal lookup always finds Homebrew's tmux
+  first, so a PATH without tmux cannot simulate absence). Not a user setting.
+  Listed with the other test hooks for the Phase 10 packaged-build review (L5).
+- **Same-user tmux socket (Info, accepted)**: any process of the same macOS
+  user can drive the TermHub tmux socket (`tmux -L termhub send-keys …`).
+  This is inherent to tmux (per-user socket directory, mode 0700) and
+  outside TermHub's threat model (same-user code already has full access).
+- **Not changed in Phase 9 (Phase 10, packaging)**: L5 (test hooks other
+  than `TERMHUB_TMUX_PATH` are still read in packaged builds), L7 (devtools
+  in packaged builds), Electron fuses, signing. I3 (xterm OSC 8 link
+  confirm dialog), I6 (`$SHELL` validation for tmux sessions) remain open.
+- **Regression tests**: `security/{sender,app-protocol,hardening}.test.ts`,
+  `ipc/ipc-helper.test.ts` (bounds, throwing schema), `logger.test.ts`,
+  `services/terminal-service.test.ts` (client cap), `session-service.test.ts`
+  (restart failure log), `terminal-engine/test/tmux-cli.test.ts` (env, error
+  messages), `tests/unit/ipc-strict-contract.test.ts`, and the e2e
+  `tests/e2e/phase9-security.spec.ts` (CSP header and inline-script refusal,
+  app:// traversal, blocked navigation / window.open with `shell.openExternal`
+  stubbed, foreign webContents → `FORBIDDEN_SENDER`, `projects:delete`
+  without confirm, extra keys, deep payload, oversized write / out-of-bounds
+  resize dropped, userData 0700, tmux unavailable).
+
+## 17. Dependencies (Phase 9 review)
+
+- `npm audit --omit=dev`: **0 vulnerabilities** in what ships with the app.
+- Dev-only advisories, accepted with justification:
+  - `tar` (high, via `@electron/rebuild` → `node-gyp`): only extracts the
+    Electron headers tarball from the official mirror during
+    `npm run rebuild:native`, never untrusted archives. `npm audit fix`
+    proposes no non-breaking fix; revisit when `@electron/rebuild` updates.
+  - `esbuild` 0.18 (moderate, via `drizzle-kit`): the advisory concerns
+    esbuild's dev server, which `drizzle-kit` never starts. Track a
+    `drizzle-kit` update.
+
+## 18. Phase 10 packaging requirements (from the Phase 9 audit)
+
+Electron fuses (`@electron/fuses`, flipped on the packaged app, then
+re-signed):
+
+| Fuse | Value |
+|---|---|
+| `RunAsNode` | false |
+| `EnableNodeOptionsEnvironmentVariable` | false |
+| `EnableNodeCliInspectArguments` | false |
+| `EnableEmbeddedAsarIntegrityValidation` | true (requires ASAR) |
+| `OnlyLoadAppFromAsar` | true |
+| `EnableCookieEncryption` | true |
+| `GrantFileProtocolExtraPrivileges` | false (the app uses `app://`) |
+| `LoadBrowserProcessSpecificV8Snapshot` | false (default) |
+
+Hardened runtime and signing: `hardenedRuntime: true`, Developer ID
+signing and notarization; entitlements limited to
+`com.apple.security.cs.allow-jit`. Never add
+`allow-unsigned-executable-memory`, `disable-library-validation` or
+`allow-dyld-environment-variables`. Also: `devTools: !app.isPackaged` (L7),
+every `TERMHUB_*` test hook ignored when `app.isPackaged` (L5), and the
+crash-dump check (L9b) on the packaged app. App icon:
+`apps/desktop/build/icon.icns`.

@@ -1,5 +1,6 @@
 import {
   EventChannel,
+  MAX_TERMINAL_CLIENTS_PER_RENDERER,
   type AckRequest,
   type AttachRequest,
   type AttachResult,
@@ -24,7 +25,7 @@ import {
 } from '@termhub/terminal-engine';
 import { createLogger, describeError } from '../logger';
 import { DataBatcher, DEFAULT_BATCHER_OPTIONS, type DataBatcherOptions } from './data-batcher';
-import { ClientNotFoundError } from './errors';
+import { ClientNotFoundError, TooManyClientsError } from './errors';
 import { DEFAULT_FLOW_CONTROL_OPTIONS, FlowController, type FlowControlOptions } from './flow-controller';
 
 const log = createLogger('terminal');
@@ -91,6 +92,8 @@ export interface TerminalServiceOptions {
    * engine default, i.e. the user's login shell. Tests pin `/bin/sh`.
    */
   sessionCommand?: readonly string[];
+  /** Max clients per owner (renderer). Default MAX_TERMINAL_CLIENTS_PER_RENDERER. */
+  maxClientsPerOwner?: number;
 }
 
 /**
@@ -103,6 +106,8 @@ export class TerminalService {
   private enginePending: Promise<TerminalEngine> | null = null;
   private readonly clients = new Map<string, ClientEntry>();
   private readonly sessionListeners = new Set<TerminalSessionListener>();
+  /** Attaches in flight per owner id (counted against the per-renderer cap). */
+  private readonly pendingAttaches = new Map<number, number>();
 
   constructor(private readonly options: TerminalServiceOptions) {}
 
@@ -215,6 +220,31 @@ export class TerminalService {
   }
 
   async attach(owner: ClientOwner, req: AttachRequest): Promise<AttachResult> {
+    // Phase 9 (L8): bound the tmux control clients (processes + pipes) one
+    // renderer can hold, counting attaches still in flight.
+    const max = this.options.maxClientsPerOwner ?? MAX_TERMINAL_CLIENTS_PER_RENDERER;
+    if (this.clientCount(owner.id) + (this.pendingAttaches.get(owner.id) ?? 0) >= max) {
+      log.warn('attach refused: too many clients for this renderer', { ownerId: owner.id, max });
+      throw new TooManyClientsError(max);
+    }
+    this.pendingAttaches.set(owner.id, (this.pendingAttaches.get(owner.id) ?? 0) + 1);
+    try {
+      return await this.attachClient(owner, req);
+    } finally {
+      const left = (this.pendingAttaches.get(owner.id) ?? 1) - 1;
+      if (left > 0) this.pendingAttaches.set(owner.id, left);
+      else this.pendingAttaches.delete(owner.id);
+    }
+  }
+
+  /** Number of live clients owned by a renderer. */
+  clientCount(ownerId: number): number {
+    let count = 0;
+    for (const entry of this.clients.values()) if (entry.owner.id === ownerId) count += 1;
+    return count;
+  }
+
+  private async attachClient(owner: ClientOwner, req: AttachRequest): Promise<AttachResult> {
     const engine = await this.getEngine();
     const client = await engine.attach(req.sessionName, { cols: req.cols, rows: req.rows }, this.options.attachOptions);
 

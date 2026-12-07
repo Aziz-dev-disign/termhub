@@ -1,5 +1,13 @@
 import type { z } from 'zod';
-import { fail, ok, type IpcResult, type InvokeChannelName, type SendChannelName } from '@termhub/shared';
+import {
+  fail,
+  MAX_IPC_PAYLOAD_DEPTH,
+  MAX_IPC_PAYLOAD_NODES,
+  ok,
+  type IpcResult,
+  type InvokeChannelName,
+  type SendChannelName,
+} from '@termhub/shared';
 import { describeError, type Logger } from '../logger';
 import { toIpcFailure } from './error-mapping';
 
@@ -8,7 +16,10 @@ import { toIpcFailure } from './error-mapping';
  *
  * Every channel registered through these helpers gets, in this order:
  * 1. sender validation (untrusted sender => FORBIDDEN_SENDER / ignored);
- * 2. Zod `safeParse` of the payload (invalid => VALIDATION_ERROR / ignored);
+ * 2. structural bounds (depth / number of values, checked iteratively BEFORE
+ *    Zod, whose recursion could overflow the stack on a hostile payload), then
+ *    Zod `safeParse` of the payload (invalid, or a throwing validation =>
+ *    VALIDATION_ERROR / ignored; logged without the payload);
  * 3. the handler, whose thrown errors are mapped to an `IpcResult` failure by
  *    `toIpcFailure` (stack traces never cross the process boundary).
  *
@@ -69,6 +80,54 @@ export function formatIssues(error: z.ZodError): string {
     .join('; ');
 }
 
+export interface PayloadBounds {
+  maxDepth: number;
+  maxNodes: number;
+}
+
+const DEFAULT_PAYLOAD_BOUNDS: PayloadBounds = { maxDepth: MAX_IPC_PAYLOAD_DEPTH, maxNodes: MAX_IPC_PAYLOAD_NODES };
+
+/**
+ * Iterative (never recursive) walk of an untrusted IPC payload. Returns a
+ * reason when it is nested deeper than `maxDepth` or holds more than
+ * `maxNodes` values (cycles from structured clone are bounded by the node
+ * count), else null. Primitives are depth 0.
+ */
+export function checkPayloadBounds(value: unknown, bounds: PayloadBounds = DEFAULT_PAYLOAD_BOUNDS): string | null {
+  const stack: Array<{ value: unknown; depth: number }> = [{ value, depth: 0 }];
+  let nodes = 0;
+  while (stack.length > 0) {
+    const item = stack.pop() as { value: unknown; depth: number };
+    nodes += 1;
+    if (nodes > bounds.maxNodes) return 'Payload too large';
+    if (item.value === null || typeof item.value !== 'object') continue;
+    if (item.depth >= bounds.maxDepth) return 'Payload too deeply nested';
+    const children: unknown[] = Array.isArray(item.value) ? item.value : Object.values(item.value);
+    if (nodes + stack.length + children.length > bounds.maxNodes) return 'Payload too large';
+    for (const child of children) stack.push({ value: child, depth: item.depth + 1 });
+  }
+  return null;
+}
+
+type ValidationOutcome = { ok: true; data: unknown } | { ok: false; message: string };
+
+/**
+ * Bounds check + Zod validation, never throwing: a throwing schema (e.g. a
+ * stack overflow) becomes a generic validation failure. Logs never include
+ * the payload.
+ */
+function validatePayload(schema: z.ZodType, value: unknown, channel: string, logger: Logger): ValidationOutcome {
+  try {
+    const bounded = checkPayloadBounds(value);
+    if (bounded) return { ok: false, message: bounded };
+    const parsed = schema.safeParse(value);
+    return parsed.success ? { ok: true, data: parsed.data } : { ok: false, message: formatIssues(parsed.error) };
+  } catch (err) {
+    logger.warn('payload validation threw', { channel, error: err instanceof Error ? err.name : typeof err });
+    return { ok: false, message: 'Invalid payload' };
+  }
+}
+
 export function createIpcRegistrar<InvokeEvent, SendEvent>(
   options: IpcRegistrarOptions<InvokeEvent, SendEvent>,
 ): IpcRegistrar<InvokeEvent, SendEvent> {
@@ -95,9 +154,9 @@ export function createIpcRegistrar<InvokeEvent, SendEvent>(
       }
       let input: unknown = undefined;
       if (schema) {
-        const parsed = schema.safeParse(args[0]);
-        if (!parsed.success) return fail('VALIDATION_ERROR', formatIssues(parsed.error));
-        input = parsed.data;
+        const validated = validatePayload(schema, args[0], channel, logger);
+        if (!validated.ok) return fail('VALIDATION_ERROR', validated.message);
+        input = validated.data;
       }
       try {
         return ok(await handler(input, event));
@@ -121,13 +180,13 @@ export function createIpcRegistrar<InvokeEvent, SendEvent>(
         logger.warn('ignored message from untrusted sender', { channel });
         return;
       }
-      const parsed = schema.safeParse(args[0]);
-      if (!parsed.success) {
-        logger.warn('ignored invalid message', { channel, issues: formatIssues(parsed.error) });
+      const validated = validatePayload(schema, args[0], channel, logger);
+      if (!validated.ok) {
+        logger.warn('ignored invalid message', { channel, issues: validated.message });
         return;
       }
       try {
-        handler(parsed.data, event);
+        handler(validated.data, event);
       } catch (err) {
         logger.warn('message handler failed', { channel, error: describeError(err) });
       }

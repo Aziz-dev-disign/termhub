@@ -12,6 +12,14 @@ export const GIT_FIXED_ENV: Readonly<Record<string, string>> = {
   PAGER: 'cat',
   // No editor can ever be opened.
   GIT_EDITOR: ':',
+  // No transport at all. In a partial clone (promisor remote) `status` may
+  // lazily fetch a missing blob, which would run a repository-configured
+  // command (`ext::` URL, `remote.<name>.uploadpack`, `core.sshCommand`...).
+  // An empty allow-list overrides every `protocol.*.allow` config value
+  // (honoured by every git TermHub can run); GIT_NO_LAZY_FETCH (git 2.45+)
+  // additionally disables the lazy fetch itself.
+  GIT_ALLOW_PROTOCOL: '',
+  GIT_NO_LAZY_FETCH: '1',
 };
 
 /**

@@ -601,7 +601,7 @@ Cas à traiter :
 
 ### Résultat Phase 8 (2026-12-06)
 
-Statut : **en validation** — voir [`docs/PHASE8_REPORT.md`](docs/PHASE8_REPORT.md).
+Statut : **terminé** (validé par l'utilisateur) — voir [`docs/PHASE8_REPORT.md`](docs/PHASE8_REPORT.md).
 Panneau de reprise après redémarrage du Mac (rien n'est relancé sans clic, relance groupée en shell seul confirmée), lecture ligne par ligne robuste aux corruptions partielles (rien n'est supprimé), récupération confirmée d'une base illisible (fichier mis de côté, jamais supprimé), « Locate… » met à jour les dossiers de travail des sessions.
 
 ### Critères d'acceptation
@@ -614,14 +614,14 @@ L'utilisateur retrouve son espace de travail après fermeture de l'application e
 
 ## Sécurité
 
-- [ ] Vérifier les paramètres Electron.
-- [ ] Vérifier les contrats IPC.
-- [ ] Vérifier les validations Zod.
-- [ ] Vérifier les chemins locaux.
-- [ ] Vérifier les commandes système.
-- [ ] Vérifier les permissions fichiers.
-- [ ] Vérifier le stockage des secrets.
-- [ ] Vérifier le comportement lors d'une opération destructive.
+- [x] Vérifier les paramètres Electron.
+- [x] Vérifier les contrats IPC.
+- [x] Vérifier les validations Zod.
+- [x] Vérifier les chemins locaux.
+- [x] Vérifier les commandes système.
+- [x] Vérifier les permissions fichiers.
+- [x] Vérifier le stockage des secrets.
+- [x] Vérifier le comportement lors d'une opération destructive.
 
 ## Tests
 
@@ -657,6 +657,11 @@ L'utilisateur retrouve son espace de travail après fermeture de l'application e
 - Agent absent.
 - Dossier inaccessible.
 - Sorties terminal volumineuses.
+
+### Résultat Phase 9 (2026-12-07)
+
+Statut : **en validation** — voir [`docs/PHASE9_REPORT.md`](docs/PHASE9_REPORT.md) et [`docs/TEST_MATRIX.md`](docs/TEST_MATRIX.md).
+Audit de sécurité : aucun constat critique ni élevé ; le constat moyen (filtres Git) et 7 faibles corrigés ; L5, L7 et les fuses reportés en Phase 10. Reprise automatique après un plantage de l'interface ; tests de SIGKILL de Main, d'une rafale de 50 Mo et de tmux indisponible. Tests e2e en parallèle (`workers: 3`, environ 5 min par passe).
 
 ---
 
@@ -717,8 +722,8 @@ Maintenir ce tableau à jour :
 | 5 | Agent Manager | Terminé |
 | 6 | Workspace et interface | Terminé |
 | 7 | Git Integration | Terminé |
-| 8 | Restauration | En validation |
-| 9 | Sécurité et tests | À faire |
+| 8 | Restauration | Terminé |
+| 9 | Sécurité et tests | En validation |
 | 10 | Packaging macOS | À faire |
 
 Statuts autorisés :

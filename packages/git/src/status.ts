@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises';
 import type { GitStatus } from '@termhub/shared';
 import { MAX_GIT_FILES } from '@termhub/shared/constants';
 import { gitBaseArgs } from './environment';
+import { filterNeutralizationArgs, parseFilterDrivers } from './filters';
 import { abbreviateOid, parsePorcelainV2, PorcelainParseError } from './porcelain';
 import { GIT_MAX_STDOUT, GIT_TIMEOUT_MS, runCommand, type RunResult } from './runner';
 
@@ -67,7 +68,9 @@ async function directoryState(directory: string): Promise<DirectoryState> {
  * `gitBaseArgs` (--no-optional-locks, core.fsmonitor=false, -C) and is
  * bounded. Commands (all read-only, local refs only, no network):
  *   rev-parse --show-toplevel
- *   status --porcelain=v2 --branch -z --untracked-files=normal   (in the root)
+ *   config -z --get-regexp ^filter\.                              (in the root)
+ *   [-c filter.<name>.clean= ... per configured driver, see filters.ts]
+ *     status --porcelain=v2 --branch -z --untracked-files=normal --ignore-submodules=all
  *   symbolic-ref --quiet --short refs/remotes/origin/HEAD
  *   rev-parse --verify --quiet refs/heads/main | refs/heads/master   (fallback)
  * Never throws for git failures (returns the `error` state); throws
@@ -97,10 +100,24 @@ export async function readGitStatus(directory: string, options: ReadGitStatusOpt
   const root = top.stdout.endsWith('\n') ? top.stdout.slice(0, -1) : top.stdout;
   if (root.length === 0) return { state: 'not-repository', directory, checkedAt: now() };
 
-  const [status, mainBranch] = await Promise.all([
-    run(root, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=normal'], options.maxBuffer ?? GIT_MAX_STDOUT),
-    detectMainBranch(root, run),
-  ]);
+  const [filters, mainBranch] = await Promise.all([readFilterDrivers(root, run), detectMainBranch(root, run)]);
+  if (!filters.ok) {
+    if ('result' in filters) return fail(filters.result);
+    return { state: 'error', directory, reason: REASON_UNSAFE_FILTERS, checkedAt: now() };
+  }
+  const status = await run(
+    root,
+    [
+      ...filterNeutralizationArgs(filters.names),
+      'status',
+      '--porcelain=v2',
+      '--branch',
+      '-z',
+      '--untracked-files=normal',
+      '--ignore-submodules=all',
+    ],
+    options.maxBuffer ?? GIT_MAX_STDOUT,
+  );
   const checkedAt = now();
   if (!status.ok) return fail(status);
 
@@ -129,6 +146,32 @@ export async function readGitStatus(directory: string, options: ReadGitStatusOpt
     }
     throw error;
   }
+}
+
+/** Fixed reason when the configured filter drivers cannot be safely disabled (never runs `status`). */
+export const REASON_UNSAFE_FILTERS =
+  'This repository configures Git content filters that TermHub cannot safely disable; the status is not read.';
+
+type FilterDrivers =
+  | { ok: true; names: string[] }
+  | { ok: false; result: Exclude<RunResult, { ok: true }> }
+  | { ok: false; unsafe: true };
+
+/**
+ * Every configured `filter.<name>.*` key, all scopes and includes (reading
+ * config executes nothing). Exit code 1 with no output means "no match".
+ */
+async function readFilterDrivers(
+  root: string,
+  run: (cwd: string, args: string[], maxBuffer?: number) => Promise<RunResult>,
+): Promise<FilterDrivers> {
+  const result = await run(root, ['config', '-z', '--get-regexp', '^filter\\.']);
+  if (!result.ok) {
+    if (result.reason === 'exit-code' && result.code === 1 && result.stderr.length === 0) return { ok: true, names: [] };
+    return { ok: false, result };
+  }
+  const parsed = parseFilterDrivers(result.stdout);
+  return parsed.ok ? { ok: true, names: parsed.names } : { ok: false, unsafe: true };
 }
 
 /** origin/HEAD target (without "origin/"), else local main, else local master, else null. */

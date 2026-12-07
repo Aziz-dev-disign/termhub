@@ -479,7 +479,7 @@ test('project without sessions: empty sessions view; delete keeps the folder on 
   expect(ws.selectedProjectId).not.toBe(proj.id);
 
   // Deleting an unknown id -> PROJECT_NOT_FOUND. Re-adding the folder works.
-  expectErrorCode(await projectsApi.delete(p, { id: proj.id }), 'PROJECT_NOT_FOUND', 'delete twice');
+  expectErrorCode(await projectsApi.delete(p, { id: proj.id, confirm: true }), 'PROJECT_NOT_FOUND', 'delete twice');
   const again = await createProjectApi(p, { path: dir });
   expect(again.id).not.toBe(proj.id);
   await quitAndWait(current);
@@ -627,7 +627,7 @@ test('projects with several sessions: counts, metadata-only delete needs confirm
   await expect(p.getByTestId('project-sessions-empty')).toBeVisible();
 
   // Non-live metadata only: refused without confirmation...
-  expectErrorCode(await projectsApi.delete(p, { id: dead.id }), 'PROJECT_HAS_SESSIONS', 'delete w/o confirm');
+  expectErrorCode(await projectsApi.delete(p, { id: dead.id, confirm: true }), 'PROJECT_HAS_SESSIONS', 'delete w/o confirm');
   await projectMenu(p, dead.id, 'project-menu-remove');
   await expect(p.getByTestId('delete-project-dialog')).toBeVisible();
   // The checkbox may be shown up front or only after Main refuses the first
@@ -657,7 +657,7 @@ test('projects with several sessions: counts, metadata-only delete needs confirm
 
   // Live session: always refused, even with the metadata confirmation.
   expectErrorCode(
-    await projectsApi.delete(p, { id: live.id, confirmDeleteSessionMetadata: true }),
+    await projectsApi.delete(p, { id: live.id, confirm: true, confirmDeleteSessionMetadata: true }),
     'PROJECT_HAS_LIVE_SESSIONS',
     'delete live with confirm',
   );

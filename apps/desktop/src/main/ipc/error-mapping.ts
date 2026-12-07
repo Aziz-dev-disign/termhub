@@ -21,6 +21,7 @@ import {
   SessionAlreadyLinkedError,
   SessionIsLiveError,
   SessionRecordNotFoundError,
+  TooManyClientsError,
   UnreadableProjectInUseError,
   WorkingDirectoryInvalidError,
 } from '../services/errors';
@@ -75,6 +76,8 @@ const MAPPINGS: ReadonlyArray<readonly [ErrorClass, string, IpcErrorCode, string
   [RecordUnreadableConflictError, 'RecordUnreadableConflictError', 'RECORD_UNREADABLE_CONFLICT'],
   [RecordNotUnreadableError, 'RecordNotUnreadableError', 'RECORD_NOT_UNREADABLE'],
   [UnreadableProjectInUseError, 'UnreadableProjectInUseError', 'PROJECT_HAS_SESSIONS'],
+  // Phase 9 — per-renderer terminal client cap.
+  [TooManyClientsError, 'TooManyClientsError', 'TOO_MANY_CLIENTS'],
 ];
 
 /**

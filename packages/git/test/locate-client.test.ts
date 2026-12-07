@@ -109,6 +109,8 @@ describe('buildGitEnv', () => {
       GIT_PAGER: 'cat',
       PAGER: 'cat',
       GIT_EDITOR: ':',
+      GIT_ALLOW_PROTOCOL: '',
+      GIT_NO_LAZY_FETCH: '1',
       GIT_CONFIG_GLOBAL: '/dev/null',
     });
   });

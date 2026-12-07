@@ -584,11 +584,13 @@ test('read-only: .git untouched (stale index included), no lock, no FETCH_HEAD; 
   expect(lines.length, 'the app ran git through TERMHUB_GIT_PATH').toBeGreaterThan(0);
   const allowed = [
     /^rev-parse --show-toplevel$/,
-    /^status --porcelain=v2 --branch -z --untracked-files=normal$/,
+    // M1: configured filter drivers are listed (reading config runs nothing) so status can disable them.
+    /^config -z --get-regexp \^filter\\\.$/,
+    /^status --porcelain=v2 --branch -z --untracked-files=normal --ignore-submodules=all$/,
     /^symbolic-ref --quiet --short refs\/remotes\/origin\/HEAD$/,
     /^rev-parse --verify --quiet refs\/heads\/(main|master)$/,
   ];
-  const prefix = /^--no-optional-locks -c core\.fsmonitor=false -C (\/\S.*?) (rev-parse|status|symbolic-ref)( .*)?$/;
+  const prefix = /^--no-optional-locks -c core\.fsmonitor=false -C (\/\S.*?) (rev-parse|config|status|symbolic-ref)( .*)?$/;
   const seen = new Set<string>();
   for (const line of lines) {
     const m = prefix.exec(line);
@@ -600,7 +602,7 @@ test('read-only: .git untouched (stale index included), no lock, no FETCH_HEAD; 
     seen.add(m![2]!);
     expect(line).not.toMatch(/\b(fetch|pull|push|commit|checkout|switch|reset|add|merge|rebase|gc|update-index|stash)\b/);
   }
-  expect([...seen].sort()).toEqual(['rev-parse', 'status', 'symbolic-ref']);
+  expect([...seen].sort()).toEqual(['config', 'rev-parse', 'status', 'symbolic-ref']);
 });
 
 // ---------------------------------------------------------------------------

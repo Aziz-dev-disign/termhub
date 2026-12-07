@@ -32,14 +32,15 @@ export function buildAppMenuTemplate({ appName, isDev, sendCommand }: AppMenuOpt
     {
       label: appName,
       submenu: [
-        { role: 'about' },
+        // Explicit labels: role defaults use the bundle name ("Electron" in dev).
+        { role: 'about', label: `About ${appName}` },
         { type: 'separator' },
-        { role: 'hide' },
+        { role: 'hide', label: `Hide ${appName}` },
         { role: 'hideOthers' },
         { role: 'unhide' },
         { type: 'separator' },
         // Goes through `before-quit`: clients detached, tmux sessions kept.
-        { role: 'quit' },
+        { role: 'quit', label: `Quit ${appName}` },
       ],
     },
     {

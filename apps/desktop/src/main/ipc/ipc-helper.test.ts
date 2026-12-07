@@ -172,3 +172,76 @@ describe('onSend', () => {
     expect(logger.warn).toHaveBeenCalledWith('message handler failed', expect.anything());
   });
 });
+
+describe('payload bounds and throwing validation (Phase 9, L1)', () => {
+  function nestedLayout(depth: number): unknown {
+    let node: unknown = { type: 'pane', paneId: 'p', target: { kind: 'empty' } };
+    for (let i = 0; i < depth; i += 1) {
+      node = { type: 'split', direction: 'row', ratio: 0.5, first: node, second: { type: 'pane', paneId: `q${i}`, target: { kind: 'empty' } } };
+    }
+    return { layout: { version: 1, tabs: [{ id: 't', root: node, activePaneId: 'p' }], activeTabId: 't' } };
+  }
+
+  it('checkPayloadBounds: depth and node count, iterative (no stack overflow)', async () => {
+    const { checkPayloadBounds } = await import('./ipc-helper');
+    expect(checkPayloadBounds({ a: [1, { b: 'x' }] })).toBeNull();
+    expect(checkPayloadBounds('x'.repeat(1024 * 1024))).toBeNull();
+    let deep: unknown = 1;
+    for (let i = 0; i < 100_000; i += 1) deep = [deep];
+    expect(checkPayloadBounds(deep)).toBe('Payload too deeply nested');
+    expect(checkPayloadBounds(new Array(50_000).fill(0))).toBe('Payload too large');
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    expect(checkPayloadBounds(cyclic)).not.toBeNull();
+    expect(checkPayloadBounds({ a: { b: 1 } }, { maxDepth: 1, maxNodes: 10 })).toBe('Payload too deeply nested');
+  });
+
+  it('a deeply nested workspace layout is a VALIDATION_ERROR IpcResult (real schema, no throw)', async () => {
+    const { SaveWorkspaceLayoutRequestSchema } = await import('@termhub/shared');
+    const { ipc, invoke, logger } = setup();
+    const handler = vi.fn();
+    ipc.handleInvoke(InvokeChannel.WorkspaceSaveLayout, SaveWorkspaceLayoutRequestSchema, handler);
+    for (const depth of [1_000, 20_000]) {
+      await expect(invoke(InvokeChannel.WorkspaceSaveLayout, trusted, nestedLayout(depth))).resolves.toEqual({
+        ok: false,
+        error: { code: 'VALIDATION_ERROR', message: 'Payload too deeply nested' },
+      });
+    }
+    // A legitimate (small) layout still goes through.
+    await expect(invoke(InvokeChannel.WorkspaceSaveLayout, trusted, nestedLayout(1))).resolves.toEqual({ ok: true, data: undefined });
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('a throwing schema becomes VALIDATION_ERROR, logged with the channel only (never the payload)', async () => {
+    const { ipc, invoke, send, logger } = setup();
+    const throwing = z.unknown().superRefine(() => {
+      throw new RangeError('Maximum call stack size exceeded');
+    });
+    const handler = vi.fn();
+    ipc.handleInvoke(InvokeChannel.WorkspaceSaveLayout, throwing, handler);
+    ipc.onSend(SendChannel.TerminalWrite, throwing, handler);
+    await expect(invoke(InvokeChannel.WorkspaceSaveLayout, trusted, { secret: 'TOKEN-123' })).resolves.toEqual({
+      ok: false,
+      error: { code: 'VALIDATION_ERROR', message: 'Invalid payload' },
+    });
+    send(SendChannel.TerminalWrite, trusted, { secret: 'TOKEN-123' });
+    expect(handler).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith('payload validation threw', { channel: InvokeChannel.WorkspaceSaveLayout, error: 'RangeError' });
+    expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain('TOKEN-123');
+  });
+
+  it('drops a too deeply nested send payload', async () => {
+    const { ipc, send, logger } = setup();
+    const handler = vi.fn();
+    ipc.onSend(SendChannel.TerminalAck, z.unknown(), handler);
+    let deep: unknown = 1;
+    for (let i = 0; i < 10_000; i += 1) deep = { d: deep };
+    send(SendChannel.TerminalAck, trusted, deep);
+    expect(handler).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith('ignored invalid message', {
+      channel: SendChannel.TerminalAck,
+      issues: 'Payload too deeply nested',
+    });
+  });
+});

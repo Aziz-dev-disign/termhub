@@ -52,11 +52,16 @@ describe('agents:* IPC', () => {
     expect(agents.openDocs).not.toHaveBeenCalled();
   });
 
-  it('open-docs forwards only the agent type (extra keys stripped)', async () => {
+  it('open-docs refuses a renderer-supplied URL (strict schema, Phase 9) and forwards only the agent type', async () => {
     const { agents, invoke } = setup();
     await expect(
       invoke(InvokeChannel.AgentsOpenDocs, { agentType: 'codex', url: 'https://evil.example' }),
-    ).resolves.toEqual({ ok: true, data: undefined });
+    ).resolves.toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
+    expect(agents.openDocs).not.toHaveBeenCalled();
+    await expect(invoke(InvokeChannel.AgentsOpenDocs, { agentType: 'codex' })).resolves.toEqual({
+      ok: true,
+      data: undefined,
+    });
     expect(agents.openDocs).toHaveBeenCalledWith('codex');
   });
 

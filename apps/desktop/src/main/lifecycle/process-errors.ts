@@ -1,12 +1,12 @@
 import { app } from 'electron';
-import { describeError, type Logger } from '../logger';
+import { describeError, stackFrames, type Logger } from '../logger';
 
 let installed = false;
 
 /**
  * Last-resort error handlers for the Main process.
  *
- * Errors are logged (message + stack, Main-side only; never terminal data or
+ * Errors are logged (name + redacted message + stack frames, Main-side only; never terminal data or
  * environment) and the app keeps running: every service guards its own
  * resources, and a crash would detach all terminals for no benefit. tmux
  * sessions are unaffected either way.
@@ -16,11 +16,11 @@ export function installProcessErrorHandlers(logger: Logger): void {
   installed = true;
 
   process.on('uncaughtException', (err, origin) => {
-    logger.error('uncaught exception', { origin, error: describeError(err), stack: stackOf(err) });
+    logger.error('uncaught exception', { origin, error: describeError(err), stack: stackFrames(err) });
   });
 
   process.on('unhandledRejection', (reason) => {
-    logger.error('unhandled promise rejection', { error: describeError(reason), stack: stackOf(reason) });
+    logger.error('unhandled promise rejection', { error: describeError(reason), stack: stackFrames(reason) });
   });
 
   app.on('child-process-gone', (_event, details) => {
@@ -34,8 +34,4 @@ export function installProcessErrorHandlers(logger: Logger): void {
       name: details.name,
     });
   });
-}
-
-function stackOf(err: unknown): string | undefined {
-  return err instanceof Error ? err.stack : undefined;
 }
