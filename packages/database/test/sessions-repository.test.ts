@@ -69,6 +69,7 @@ describe('sessions: create / getById / getByTmuxName', () => {
       tmuxSessionName: 'termhub_s1',
       status: 'detached',
       startupConfig: { version: 1, mode: 'shell' },
+      startupConfigUnreadable: false,
       createdAt: 5_000,
       updatedAt: 5_000,
       lastActiveAt: null,

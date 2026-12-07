@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  ExternalSessionIdSchema,
   LIVE_SESSION_STATUSES,
   SessionStartupSchema,
   type AdoptSessionRequest,
@@ -14,7 +15,7 @@ import {
   type TmuxSessionDetails,
   type TmuxSessionInfo,
 } from '@termhub/shared';
-import { AgentUnavailableError } from '@termhub/agents';
+import { AgentResumeUnsupportedError, AgentUnavailableError } from '@termhub/agents';
 import {
   SessionTmuxNameConflictError,
   type JsonValue,
@@ -120,6 +121,10 @@ export class SessionService {
   private readonly terminalSubscription: Disposable;
   /** Session ids whose unreadable startup config was already logged. */
   private readonly loggedBadStartup = new Set<string>();
+  /** Session ids whose invalid recorded conversation id was already logged. */
+  private readonly loggedBadExternalId = new Set<string>();
+  /** Last logged number of unreadable session rows (logged on change only). */
+  private loggedUnreadableRecords = 0;
 
   constructor(private readonly deps: SessionServiceDeps) {
     this.canonicalizeDirectory = deps.canonicalizeDirectory ?? canonicalizeWorkingDirectory;
@@ -151,12 +156,15 @@ export class SessionService {
       const outcome = await this.reconcileLocked();
       this.broadcastChanges(outcome.changedSessionIds);
       const db = this.deps.database.database;
-      const records = db ? db.sessions.list() : [];
+      const report = db ? db.sessions.listWithReport() : { records: [], unreadable: 0 };
+      this.logUnreadableRecords(report.unreadable);
+      const records = report.records;
       return {
         sessions: records.map((record) => this.toSession(record)),
         unlinked: unlinkedOf(outcome.tmux ?? [], db ? records : null),
         reconciled: outcome.reconciled,
         databaseAvailable: db !== null,
+        unreadableRecords: report.unreadable,
       };
     });
   }
@@ -191,6 +199,14 @@ export class SessionService {
    */
   notifyChanged(sessionIds: string[] = []): void {
     this.broadcastChanges(sessionIds, { force: true });
+  }
+
+  /**
+   * Runs `fn` alone in the queue (Phase 8: the database swap of a recovery,
+   * so that no session operation observes it half-way). No reconciliation.
+   */
+  runExclusive<T>(fn: () => T | Promise<T>): Promise<T> {
+    return this.enqueue(fn);
   }
 
   /**
@@ -346,8 +362,15 @@ export class SessionService {
       if (isLaunchableAgent(agentType) && agentAction && agentAction !== 'none') {
         const agents = this.requireAgents(agentType);
         const installation = await agents.requireAvailable(agentType);
-        const recorded = this.db().agentSessions.getBySession(record.id)?.externalSessionId ?? null;
-        plan = agents.planRestart(installation, agentAction, recorded);
+        // Only a recorded id that passes the IPC rule (ExternalSessionIdSchema)
+        // ever reaches a CLI; an invalid one is treated as "none recorded".
+        const recorded = this.readRecordedConversation(record);
+        if (agentAction === 'resume' && recorded.invalid) {
+          throw new AgentResumeUnsupportedError(
+            'The conversation id recorded for this session is invalid and cannot be resumed. Use "Continue last conversation" or the conversation picker.',
+          );
+        }
+        plan = agents.planRestart(installation, agentAction, recorded.id);
       }
 
       let tmuxName: string;
@@ -428,6 +451,7 @@ export class SessionService {
       if (isLiveStatus(record.status)) throw new SessionIsLiveError('delete');
       if (!db.sessions.delete(id)) throw new SessionRecordNotFoundError();
       this.loggedBadStartup.delete(id);
+      this.loggedBadExternalId.delete(id);
       this.log.info('session metadata deleted (explicit user request)', { sessionId: id });
       this.broadcastChanges([id]);
     });
@@ -692,14 +716,47 @@ export class SessionService {
     });
   }
 
+  /**
+   * The recorded conversation id, only if it is valid for the IPC contract
+   * (ExternalSessionIdSchema, unchanged by trimming). An invalid stored id
+   * (corrupted / altered row) is reported as null and never passed to the
+   * UI or to a CLI. Never logs the id.
+   */
   private externalSessionIdOf(record: SessionRecord): string | null {
-    if (!isLaunchableAgent(record.agentType)) return null;
+    return this.readRecordedConversation(record).id;
+  }
+
+  /** `invalid`: a row exists but its id is unusable (malformed in the database, or rejected on read). */
+  private readRecordedConversation(record: SessionRecord): { id: string | null; invalid: boolean } {
+    const none = { id: null, invalid: false };
+    if (!isLaunchableAgent(record.agentType)) return none;
+    let stored: string | null;
     try {
-      return this.deps.database.database?.agentSessions.getBySession(record.id)?.externalSessionId ?? null;
+      const row = this.deps.database.database?.agentSessions.getBySession(record.id) ?? null;
+      if (!row) return none;
+      stored = row.externalSessionId;
+      if (stored === null && !row.externalSessionIdMalformed) return none;
     } catch (err) {
       this.log.warn('agent session lookup failed', { sessionId: record.id, error: describeError(err) });
-      return null;
+      return none;
     }
+    if (stored !== null) {
+      const parsed = ExternalSessionIdSchema.safeParse(stored);
+      if (parsed.success && parsed.data === stored) return { id: stored, invalid: false };
+    }
+    if (!this.loggedBadExternalId.has(record.id)) {
+      this.loggedBadExternalId.add(record.id);
+      this.log.warn('invalid recorded agent conversation id: ignored', { sessionId: record.id });
+    }
+    return { id: null, invalid: true };
+  }
+
+  private logUnreadableRecords(count: number): void {
+    if (count === this.loggedUnreadableRecords) return;
+    this.loggedUnreadableRecords = count;
+    // Counts only: row contents are never logged.
+    if (count > 0) this.log.error('unreadable session records skipped (not deleted)', { count });
+    else this.log.info('no unreadable session records anymore');
   }
 
   private async killCreatedSession(tmuxName: string): Promise<void> {
@@ -724,8 +781,14 @@ export class SessionService {
     }
   }
 
+  /** The stored startup config, or null when it is unreadable (corrupted JSON or invalid shape). */
+  private parseStoredStartup(record: SessionRecord): SessionStartup | null {
+    return record.startupConfigUnreadable ? null : parseStartupConfig(record.startupConfig);
+  }
+
+  /** Unreadable -> plain shell (never a guessed command); logged once per session, without content. */
   private readStartup(record: SessionRecord): SessionStartup {
-    const parsed = parseStartupConfig(record.startupConfig);
+    const parsed = this.parseStoredStartup(record);
     if (parsed) return parsed;
     if (!this.loggedBadStartup.has(record.id)) {
       this.loggedBadStartup.add(record.id);
@@ -745,6 +808,7 @@ export class SessionService {
       tmuxSessionName: record.tmuxSessionName,
       status: record.status,
       startup: this.readStartup(record),
+      startupUnreadable: this.parseStoredStartup(record) === null,
       externalSessionId: this.externalSessionIdOf(record),
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,

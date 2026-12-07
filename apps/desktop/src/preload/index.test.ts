@@ -53,3 +53,11 @@ describe('preload Phase 7 API', () => {
     expect(invoke).toHaveBeenLastCalledWith('git:status', req);
   });
 });
+
+describe('preload Phase 8 API', () => {
+  it('system.recoverDatabase invokes system:recover-database with the request only', async () => {
+    const req = { confirm: true as const };
+    await api.system.recoverDatabase(req);
+    expect(invoke).toHaveBeenLastCalledWith('system:recover-database', req);
+  });
+});

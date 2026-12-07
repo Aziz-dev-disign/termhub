@@ -135,6 +135,11 @@ export interface SessionRecord {
   status: SessionStatusValue;
   /** Opaque JSON owned by Main (startup mode/command). Never secrets by design; see SECURITY.md. */
   startupConfig: JsonValue | null;
+  /**
+   * Phase 8: the stored startup_config is not readable JSON (corrupted value;
+   * `startupConfig` is then null). Never throws, never echoes the content.
+   */
+  startupConfigUnreadable: boolean;
   createdAt: number;
   updatedAt: number;
   /** Last time the session was seen alive / used (epoch ms). Used by reconciliation. */
@@ -203,9 +208,25 @@ export class SessionProjectNotFoundError extends Error {
   override readonly name = 'SessionProjectNotFoundError';
 }
 
+/** Phase 8: a session listing that also reports rows it could not read. */
+export interface SessionListReport {
+  records: SessionRecord[];
+  /** Rows skipped because they could not be mapped/validated (never deleted, never rewritten). */
+  unreadable: number;
+}
+
+/**
+ * Phase 8 — robustness against a partially corrupted database: every read
+ * validates each row. A row that cannot be mapped (wrong type, value outside
+ * an enum, ...) is invisible to every read method (`list*` skip it, `get*`
+ * return null) and is never deleted or rewritten automatically. Only an
+ * unreadable startup_config keeps the row readable (`startupConfigUnreadable`).
+ */
 export interface SessionsRepository {
-  /** All sessions, ordered by project_id, created_at, id. */
+  /** All readable sessions, ordered by project_id, created_at, id. */
   list(): SessionRecord[];
+  /** Same as list(), plus the number of skipped unreadable rows. */
+  listWithReport(): SessionListReport;
   /** Ordered by created_at ascending. */
   listByProject(projectId: string): SessionRecord[];
   getById(id: string): SessionRecord | null;
@@ -233,7 +254,7 @@ export interface SessionsRepository {
   deleteByProject(projectId: string): number;
   /** Appends a lifecycle event (createdAt = now). Throws if the session does not exist. */
   appendEvent(sessionId: string, eventType: SessionEventType, payload?: JsonValue | null): SessionEventRecord;
-  /** Newest first. `limit` defaults to 100 (max 1000). */
+  /** Newest first. `limit` defaults to 100 (max 1000). Unreadable event rows are skipped. */
   listEvents(sessionId: string, limit?: number): SessionEventRecord[];
 }
 
@@ -256,6 +277,11 @@ export interface AgentSessionRecord {
   sessionId: string;
   provider: AgentProviderValue;
   externalSessionId: string | null;
+  /**
+   * Phase 8: a value IS stored but breaks the write rules (externalSessionId
+   * is then null). Lets Main say "invalid id" rather than "no id recorded".
+   */
+  externalSessionIdMalformed: boolean;
   /** Opaque JSON owned by Main (e.g. launch mode). Never secrets, prompts or output. */
   metadata: JsonValue | null;
 }
@@ -268,6 +294,12 @@ export interface AgentSessionInput {
 }
 
 export interface AgentSessionsRepository {
+  /**
+   * Phase 8: rows are validated on read. An unreadable provider makes the row
+   * invisible (null); an unreadable metadata is reported as null; a stored
+   * externalSessionId breaking the write rules (length, control characters,
+   * surrounding spaces, non-text) is reported as null (never passed on).
+   */
   getBySession(sessionId: string): AgentSessionRecord | null;
   /**
    * Inserts or replaces the row of `sessionId` (keeps the row id on replace).
@@ -293,11 +325,36 @@ export interface TermHubDatabase {
   close(): void;
 }
 
+/**
+ * Phase 8: why opening failed.
+ * - `content`: the file exists but its CONTENT is not a valid/usable SQLite
+ *   database (not a database, corrupted, integrity check failed, a migration
+ *   failed on the existing schema/data). A new file would fix it.
+ * - `environment`: anything a new file would not fix (path, permissions,
+ *   disk full, I/O, locked/busy, missing or unreadable migrations, ...).
+ *   This is the default: when in doubt, nothing is offered.
+ */
+export type DatabaseFailureKind = 'content' | 'environment';
+
+export interface DatabaseErrorOptions extends ErrorOptions {
+  kind?: DatabaseFailureKind;
+}
+
 /** File could not be opened / is not a SQLite database / failed integrity check. */
 export class DatabaseOpenError extends Error {
   override readonly name = 'DatabaseOpenError';
+  readonly kind: DatabaseFailureKind;
+  constructor(message: string, options: DatabaseErrorOptions = {}) {
+    super(message, options.cause === undefined ? undefined : { cause: options.cause });
+    this.kind = options.kind ?? 'environment';
+  }
 }
 /** A migration failed; the database was left at the previous schema version. */
 export class DatabaseMigrationError extends Error {
   override readonly name = 'DatabaseMigrationError';
+  readonly kind: DatabaseFailureKind;
+  constructor(message: string, options: DatabaseErrorOptions = {}) {
+    super(message, options.cause === undefined ? undefined : { cause: options.cause });
+    this.kind = options.kind ?? 'environment';
+  }
 }

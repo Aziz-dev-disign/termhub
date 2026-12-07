@@ -1,6 +1,7 @@
 import { asc, eq, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { assertJsonValue } from './json';
+import { isTimestamp, mapRows, rawColumns, readJsonText, type RawRow } from './raw-rows';
 import * as schema from './schema';
 import type {
   JsonValue,
@@ -34,8 +35,20 @@ function jsonParam(value: JsonValue) {
   return value === null ? sql`'null'` : value;
 }
 
-function toPreferenceEntry(row: schema.PreferenceRow): PreferenceEntry {
-  return { key: row.key, value: row.value, updatedAt: row.updatedAt };
+const PREFERENCE_COLUMNS = rawColumns({ key: 'key', value: 'value', updatedAt: 'updated_at' });
+type RawPreferenceRow = RawRow<keyof typeof PREFERENCE_COLUMNS>;
+
+/**
+ * null when the row cannot be read (Phase 8): value missing or not valid
+ * JSON, wrong types. Such a row is invisible (get -> undefined, list skips
+ * it) and is only replaced by an explicit `set`.
+ */
+function toPreferenceEntry(row: RawPreferenceRow): PreferenceEntry | null {
+  // SQL NULL is never written (JSON null is the text 'null').
+  if (typeof row.key !== 'string' || row.value === null || !isTimestamp(row.updatedAt)) return null;
+  const value = readJsonText(row.value);
+  if (!value.ok) return null;
+  return { key: row.key, value: value.value, updatedAt: row.updatedAt };
 }
 
 export function createPreferencesRepository(getDb: DbAccessor): PreferencesRepository {
@@ -43,11 +56,12 @@ export function createPreferencesRepository(getDb: DbAccessor): PreferencesRepos
   return {
     get(key) {
       assertPreferenceKey(key);
-      const row = getDb().select().from(preferences).where(eq(preferences.key, key)).get();
-      return row ? toPreferenceEntry(row) : undefined;
+      const row = getDb().select(PREFERENCE_COLUMNS).from(preferences).where(eq(preferences.key, key)).get();
+      return (row && toPreferenceEntry(row)) ?? undefined;
     },
     list() {
-      return getDb().select().from(preferences).orderBy(asc(preferences.key)).all().map(toPreferenceEntry);
+      const rows = getDb().select(PREFERENCE_COLUMNS).from(preferences).orderBy(asc(preferences.key)).all();
+      return mapRows(rows, toPreferenceEntry).records;
     },
     set(key, value) {
       assertPreferenceKey(key);
@@ -57,9 +71,11 @@ export function createPreferencesRepository(getDb: DbAccessor): PreferencesRepos
         .insert(preferences)
         .values({ key, value: jsonParam(value), updatedAt })
         .onConflictDoUpdate({ target: preferences.key, set: { value: jsonParam(value), updatedAt } })
-        .returning()
+        .returning(PREFERENCE_COLUMNS)
         .get();
-      return toPreferenceEntry(row);
+      const entry = toPreferenceEntry(row);
+      if (!entry) throw new Error('The preference row written could not be read back');
+      return entry;
     },
     delete(key) {
       assertPreferenceKey(key);

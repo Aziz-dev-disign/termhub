@@ -250,6 +250,27 @@ describe('ProjectService.relocate', () => {
     expect(db.projects.get(project.id)?.path).toBe(moved);
   });
 
+  it('rebases session working directories under the old folder (Phase 8); others untouched', async () => {
+    const project = await service.create({ path: folder('proj') });
+    const setDir = (id: string, wd: string) => raw.prepare('UPDATE sessions SET working_directory = ? WHERE id = ?').run(wd, id);
+    const root = insertSession(project.id, 'recovery_required');
+    const sub = insertSession(project.id, 'recovery_required');
+    const sibling = insertSession(project.id, 'recovery_required');
+    const outside = insertSession(project.id, 'recovery_required');
+    setDir(root, project.path);
+    setDir(sub, `${project.path}/pkg/a`);
+    setDir(sibling, `${project.path}-other`);
+    setDir(outside, '/var/elsewhere');
+    rmSync(project.path, { recursive: true });
+    const moved = folder('proj-moved');
+    await service.relocate({ id: project.id, path: moved });
+    const wd = (id: string) => db.sessions.getById(id)?.workingDirectory;
+    expect(wd(root)).toBe(moved);
+    expect(wd(sub)).toBe(`${moved}/pkg/a`);
+    expect(wd(sibling)).toBe(`${project.path}-other`);
+    expect(wd(outside)).toBe('/var/elsewhere');
+  });
+
   it('same project, same canonical path -> no-op success', async () => {
     const project = await service.create({ path: folder('same') });
     const result = await service.relocate({ id: project.id, path: `${project.path}/` });

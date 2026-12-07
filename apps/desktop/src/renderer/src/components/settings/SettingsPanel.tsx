@@ -3,6 +3,7 @@ import { AlertTriangle, BookOpen, RefreshCw, X } from 'lucide-react';
 import type { AgentInfo, DatabaseStatus, SystemInfo } from '@termhub/shared';
 
 import { AgentIcon } from '@renderer/components/agents/AgentIcon';
+import { DatabaseErrorDetails, DatabaseRecoveredDetails } from '@renderer/components/recovery/DatabaseNotice';
 import { Badge } from '@renderer/components/ui/badge';
 import { Button } from '@renderer/components/ui/button';
 import { EmptyState } from '@renderer/components/ui/empty-state';
@@ -15,6 +16,7 @@ import { AGENT_STATUS_LABEL } from '@renderer/lib/agents';
 import type { AppError } from '@renderer/lib/app-error';
 import { cn } from '@renderer/lib/utils';
 import { useAgentsStore } from '@renderer/stores/agents-store';
+import { useRecoveryStore } from '@renderer/stores/recovery-store';
 import { useSystemStore } from '@renderer/stores/system-store';
 import { useUiStore } from '@renderer/stores/ui-store';
 
@@ -144,6 +146,7 @@ function SystemSections({ info }: { info: SystemInfo }) {
 }
 
 function DatabaseSection({ database }: { database: DatabaseStatus }) {
+  const recovery = useRecoveryStore((s) => s.databaseRecovery);
   return (
     <Panel>
       <PanelHeader
@@ -184,6 +187,15 @@ function DatabaseSection({ database }: { database: DatabaseStatus }) {
             </Row>
           )}
         </dl>
+        {database.status === 'error' ? (
+          <div className="border-t border-border-subtle/70 py-2.5">
+            <DatabaseErrorDetails database={database} showPath={false} />
+          </div>
+        ) : recovery.phase === 'done' ? (
+          <div className="border-t border-border-subtle/70 py-2.5">
+            <DatabaseRecoveredDetails backupPath={recovery.backupPath} />
+          </div>
+        ) : null}
       </PanelContent>
     </Panel>
   );

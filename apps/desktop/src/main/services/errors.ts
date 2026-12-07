@@ -129,3 +129,18 @@ export class WorkingDirectoryInvalidError extends Error {
     super(WORKING_DIRECTORY_MESSAGES[reason]);
   }
 }
+
+// ---------------------------------------------------------------------------
+// Phase 8 — restoration. Same rule: user-safe messages only.
+// ---------------------------------------------------------------------------
+
+export const DATABASE_NOT_RECOVERABLE_MESSAGE =
+  'The database cannot be set aside: it is readable, or its problem would not be fixed by a new database.';
+
+/** `system:recover-database` refused (status not `error` + `recoverable`, or the rename failed). */
+export class DatabaseNotRecoverableError extends Error {
+  override readonly name = 'DatabaseNotRecoverableError';
+  constructor(message: string = DATABASE_NOT_RECOVERABLE_MESSAGE) {
+    super(message);
+  }
+}

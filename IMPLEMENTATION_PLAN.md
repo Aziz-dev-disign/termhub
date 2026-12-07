@@ -599,6 +599,11 @@ Cas à traiter :
 - Distinguer les sessions récupérables des sessions interrompues.
 - Permettre une reprise manuelle si nécessaire.
 
+### Résultat Phase 8 (2026-12-06)
+
+Statut : **en validation** — voir [`docs/PHASE8_REPORT.md`](docs/PHASE8_REPORT.md).
+Panneau de reprise après redémarrage du Mac (rien n'est relancé sans clic, relance groupée en shell seul confirmée), lecture ligne par ligne robuste aux corruptions partielles (rien n'est supprimé), récupération confirmée d'une base illisible (fichier mis de côté, jamais supprimé), « Locate… » met à jour les dossiers de travail des sessions.
+
 ### Critères d'acceptation
 
 L'utilisateur retrouve son espace de travail après fermeture de l'application et dispose d'une procédure claire après redémarrage du Mac.
@@ -712,7 +717,7 @@ Maintenir ce tableau à jour :
 | 5 | Agent Manager | Terminé |
 | 6 | Workspace et interface | Terminé |
 | 7 | Git Integration | Terminé |
-| 8 | Restauration | À faire |
+| 8 | Restauration | En validation |
 | 9 | Sécurité et tests | À faire |
 | 10 | Packaging macOS | À faire |
 

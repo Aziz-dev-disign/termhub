@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import { assertJsonValue } from './json';
+import { isNonEmptyString, isOneOf, rawColumns, readJsonText, type RawRow } from './raw-rows';
 import type { DbAccessor } from './repositories';
 import * as schema from './schema';
 import type {
@@ -8,7 +9,6 @@ import type {
   AgentSessionInput,
   AgentSessionRecord,
   AgentSessionsRepository,
-  JsonValue,
 } from './types';
 
 export const AGENT_PROVIDERS: readonly AgentProviderValue[] = ['claude-code', 'codex'];
@@ -61,15 +61,50 @@ function sqliteErrorCode(error: unknown): string | undefined {
   return undefined;
 }
 
-function toRecord(row: schema.AgentSessionRow): AgentSessionRecord {
+const AGENT_SESSION_COLUMNS = rawColumns({
+  id: 'id',
+  sessionId: 'session_id',
+  provider: 'provider',
+  externalSessionId: 'external_session_id',
+  metadata: 'metadata',
+});
+type RawAgentSessionRow = RawRow<keyof typeof AGENT_SESSION_COLUMNS>;
+
+/** The write rules of upsert, applied again on read (a stored value may have been altered). */
+function isWellFormedExternalId(value: unknown): value is string {
+  return (
+    isNonEmptyString(value) &&
+    value.length <= MAX_EXTERNAL_SESSION_ID_LENGTH &&
+    !CONTROL_CHARS.test(value) &&
+    value.trim() === value
+  );
+}
+
+/**
+ * null when the row cannot be mapped (unknown provider, wrong types): the
+ * session then has no known conversation. A malformed external id or an
+ * unreadable metadata is reported as null, never passed on.
+ */
+function toRecord(row: RawAgentSessionRow): AgentSessionRecord | null {
+  if (!isNonEmptyString(row.id) || !isNonEmptyString(row.sessionId) || !isOneOf(row.provider, AGENT_PROVIDERS)) {
+    return null;
+  }
+  const metadata = readJsonText(row.metadata);
+  const external = row.externalSessionId;
+  const wellFormed = isWellFormedExternalId(external);
   return {
     id: row.id,
     sessionId: row.sessionId,
-    // Rows are only written through upsert (validated).
-    provider: row.provider as AgentProviderValue,
-    externalSessionId: row.externalSessionId,
-    metadata: (row.metadata ?? null) as JsonValue | null,
+    provider: row.provider,
+    externalSessionId: wellFormed ? external : null,
+    externalSessionIdMalformed: !wellFormed && external !== null,
+    metadata: metadata.ok ? metadata.value : null,
   };
+}
+
+function requireMapped(record: AgentSessionRecord | null): AgentSessionRecord {
+  if (record === null) throw new Error('The agent session row written could not be read back');
+  return record;
 }
 
 /**
@@ -82,9 +117,9 @@ function toRecord(row: schema.AgentSessionRow): AgentSessionRecord {
 export function createAgentSessionsRepository(getDb: DbAccessor): AgentSessionsRepository {
   const { agentSessions } = schema;
 
-  const firstRow = (sessionId: string): schema.AgentSessionRow | undefined =>
+  const firstRow = (sessionId: string): RawAgentSessionRow | undefined =>
     getDb()
-      .select()
+      .select(AGENT_SESSION_COLUMNS)
       .from(agentSessions)
       .where(eq(agentSessions.sessionId, sessionId))
       .orderBy(asc(sql`rowid`))
@@ -103,7 +138,7 @@ export function createAgentSessionsRepository(getDb: DbAccessor): AgentSessionsR
       try {
         return db.transaction((tx) => {
           const existing = tx
-            .select()
+            .select({ id: agentSessions.id })
             .from(agentSessions)
             .where(eq(agentSessions.sessionId, input.sessionId))
             .orderBy(asc(sql`rowid`))
@@ -118,15 +153,20 @@ export function createAgentSessionsRepository(getDb: DbAccessor): AgentSessionsR
             const row = tx
               .insert(agentSessions)
               .values({ id: randomUUID(), sessionId: input.sessionId, ...values })
-              .returning()
+              .returning(AGENT_SESSION_COLUMNS)
               .get();
-            return toRecord(row);
+            return requireMapped(toRecord(row));
           }
           tx.delete(agentSessions)
             .where(and(eq(agentSessions.sessionId, input.sessionId), ne(agentSessions.id, existing.id)))
             .run();
-          const row = tx.update(agentSessions).set(values).where(eq(agentSessions.id, existing.id)).returning().get();
-          return toRecord(row);
+          const row = tx
+            .update(agentSessions)
+            .set(values)
+            .where(eq(agentSessions.id, existing.id))
+            .returning(AGENT_SESSION_COLUMNS)
+            .get();
+          return requireMapped(toRecord(row));
         });
       } catch (error) {
         if (sqliteErrorCode(error) === SQLITE_CONSTRAINT_FOREIGNKEY) {

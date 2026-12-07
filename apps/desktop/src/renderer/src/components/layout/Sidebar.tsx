@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
-import { Search, Settings, SquareTerminal } from 'lucide-react';
+import { AlertTriangle, Search, Settings, SquareTerminal } from 'lucide-react';
 
 import { ProjectList } from '@renderer/components/projects/ProjectList';
 import { ProjectSearch } from '@renderer/components/projects/ProjectSearch';
 import { SessionList } from '@renderer/components/sessions/SessionList';
 import { Kbd } from '@renderer/components/ui/kbd';
 import { cn } from '@renderer/lib/utils';
+import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useUiStore, type View } from '@renderer/stores/ui-store';
 
 import { Logo } from './Logo';
@@ -32,6 +33,8 @@ export function Sidebar() {
 
       <ProjectList />
 
+      <UnreadableRecordsWarning />
+
       <SessionList />
 
       <div className="shrink-0 border-t border-sidebar-border px-2 py-2">
@@ -45,6 +48,26 @@ export function Sidebar() {
         </NavItem>
       </div>
     </aside>
+  );
+}
+
+/** Phase 8: session rows Main could not read (partially corrupted database). Non-blocking. */
+function UnreadableRecordsWarning() {
+  const count = useSessionsStore((s) => s.unreadableRecords);
+  if (count <= 0) return null;
+  return (
+    <p
+      role="status"
+      data-testid="unreadable-records-warning"
+      data-count={count}
+      className="mx-2 mb-2 flex shrink-0 gap-2 rounded-md border border-warning/30 bg-warning/8 px-2.5 py-1.5 text-2xs text-foreground/85"
+    >
+      <AlertTriangle className="mt-px size-3 shrink-0 text-warning" />
+      <span>
+        {count} session {count === 1 ? 'record' : 'records'} could not be read and{' '}
+        {count === 1 ? 'is' : 'are'} hidden; {count === 1 ? 'it was' : 'they were'} not deleted.
+      </span>
+    </p>
   );
 }
 

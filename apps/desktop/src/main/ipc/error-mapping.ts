@@ -8,6 +8,7 @@ import { AgentResumeUnsupportedError, AgentUnavailableError } from '@termhub/age
 import { ProjectPathConflictError, SessionProjectNotFoundError, SessionTmuxNameConflictError } from '@termhub/database';
 import {
   ClientNotFoundError,
+  DatabaseNotRecoverableError,
   DatabaseUnavailableError,
   InvalidRequestError,
   ProjectHasLiveSessionsError,
@@ -65,6 +66,8 @@ const MAPPINGS: ReadonlyArray<readonly [ErrorClass, string, IpcErrorCode, string
   // user-safe messages (agent name + status; no path, no CLI output, no id).
   [AgentUnavailableError, 'AgentUnavailableError', 'AGENT_UNAVAILABLE'],
   [AgentResumeUnsupportedError, 'AgentResumeUnsupportedError', 'AGENT_RESUME_UNSUPPORTED'],
+  // Phase 8 — restoration.
+  [DatabaseNotRecoverableError, 'DatabaseNotRecoverableError', 'DATABASE_NOT_RECOVERABLE'],
 ];
 
 /**

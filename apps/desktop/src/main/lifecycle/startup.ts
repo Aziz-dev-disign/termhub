@@ -20,6 +20,7 @@ import { denyAllPermissions } from '../security/hardening';
 import { SenderValidator } from '../security/sender';
 import { AgentService } from '../services/agent-service';
 import type { AppContext } from '../services/app-context';
+import { DatabaseRecovery } from '../services/database-recovery';
 import { DATABASE_FILE_NAME, DatabaseService } from '../services/database-service';
 import { GitService } from '../services/git-service';
 import { ProjectService } from '../services/project-service';
@@ -182,6 +183,8 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     projects: new ProjectService({ database }),
     workspace: new WorkspaceService({ database, logger: createLogger('workspace') }),
     sessions,
+    // Phase 8: explicit, confirmed recovery of an unreadable database (never touches tmux).
+    recovery: new DatabaseRecovery({ database, sessions, logger: createLogger('database') }),
     agents,
     git: new GitService({
       database,

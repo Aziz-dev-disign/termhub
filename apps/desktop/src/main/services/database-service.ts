@@ -1,19 +1,25 @@
-import { chmodSync, existsSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
-import type { DatabaseStatus } from '@termhub/shared';
+import type { DatabaseStatus, RecoverDatabaseResult } from '@termhub/shared';
 import type { OpenDatabaseOptions, TermHubDatabase } from '@termhub/database';
 import { describeError, type Logger } from '../logger';
+import { DatabaseNotRecoverableError } from './errors';
 
 /** File name of the metadata store inside Electron's userData directory. */
 export const DATABASE_FILE_NAME = 'termhub.db';
 /** Owner read/write only: the DB holds project paths and workspace state. */
 export const DATABASE_FILE_MODE = 0o600;
 
-/** SQLite side files that must get the same restrictive mode. */
+/** The database file and its SQLite side files (same restrictive mode; set aside together). */
 const SIDE_FILE_SUFFIXES = ['', '-wal', '-shm', '-journal'];
+
+/** Infix of a set-aside database: `<file>.corrupt-<timestamp>` (+ `-1`, `-2`... if taken). */
+export const CORRUPT_BACKUP_INFIX = '.corrupt-';
 
 export const DATABASE_MESSAGES = {
   open: 'The TermHub database could not be opened. The file was left untouched; terminal features remain available.',
+  unreadable:
+    'The TermHub database file is damaged or is not a valid database. The file was left untouched; terminal features remain available.',
   migration:
     'The TermHub database could not be upgraded to the current schema. The file was left untouched; terminal features remain available.',
   migrationsMissing: 'The database migrations bundled with TermHub are missing. Terminal features remain available.',
@@ -29,6 +35,8 @@ export interface DatabaseServiceOptions {
   /** `openDatabase` from @termhub/database (injected for tests). */
   openDatabase: (options: OpenDatabaseOptions) => TermHubDatabase;
   logger: Logger;
+  /** Clock for backup names (tests). */
+  now?: () => number;
 }
 
 /**
@@ -44,7 +52,7 @@ export class DatabaseService {
   private currentStatus: DatabaseStatus;
 
   constructor(private readonly options: DatabaseServiceOptions) {
-    this.currentStatus = { status: 'error', path: options.filePath, message: DATABASE_MESSAGES.notOpened };
+    this.currentStatus = notOpenedStatus(options.filePath);
   }
 
   /** Opens the database and applies pending migrations. Never throws. */
@@ -62,7 +70,8 @@ export class DatabaseService {
       db = this.options.openDatabase({ filePath, migrationsFolder });
     } catch (err) {
       logger.error('database open failed', { path: filePath, error: describeError(err) });
-      return this.setError(messageForOpenError(err));
+      const recoverable = isContentFailure(err) && isRegularFile(filePath);
+      return this.setError(recoverable ? DATABASE_MESSAGES.unreadable : messageForOpenError(err), recoverable);
     }
 
     try {
@@ -105,13 +114,123 @@ export class DatabaseService {
     if (!db) return;
     this.db = null;
     safeClose(db, this.options.logger);
-    this.currentStatus = { status: 'error', path: this.options.filePath, message: DATABASE_MESSAGES.notOpened };
+    this.currentStatus = notOpenedStatus(this.options.filePath);
     this.options.logger.info('database closed');
   }
 
-  private setError(message: string): DatabaseStatus {
-    this.currentStatus = { status: 'error', path: this.options.filePath, message };
+  /**
+   * Phase 8 — explicit, confirmed recovery of an unreadable database.
+   * Synchronous (atomic with respect to every other Main operation).
+   *
+   * Refused (DatabaseNotRecoverableError) unless the status is `error` with
+   * `recoverable: true`. Renames the file and its existing -wal/-shm/-journal
+   * to `<file>.corrupt-<timestamp>[-wal|-shm|-journal]` (NEVER deletes, never
+   * overwrites an existing file), then opens a NEW database (migrations,
+   * 0600). If a rename fails, the renames already done are rolled back and
+   * nothing else changes. The returned status may be `error` if the new
+   * database itself cannot be created (the backup is kept either way).
+   */
+  recover(): RecoverDatabaseResult {
+    const { filePath, logger } = this.options;
+    const status = this.currentStatus;
+    if (this.db || status.status !== 'error' || !status.recoverable) throw new DatabaseNotRecoverableError();
+    if (!isRegularFile(filePath)) {
+      logger.warn('database recovery refused: the file is gone or not a regular file', { path: filePath });
+      throw new DatabaseNotRecoverableError();
+    }
+
+    const backupPath = this.freeBackupPath();
+    const done: Array<{ from: string; to: string }> = [];
+    try {
+      for (const suffix of SIDE_FILE_SUFFIXES) {
+        const from = filePath + suffix;
+        if (!pathExists(from)) continue;
+        const to = backupPath + suffix;
+        renameSync(from, to);
+        done.push({ from, to });
+      }
+      // A leftover side file next to the new database would be replayed into it.
+      if (SIDE_FILE_SUFFIXES.some((suffix) => pathExists(filePath + suffix))) {
+        throw new Error('a database file reappeared while it was being set aside');
+      }
+    } catch (err) {
+      logger.error('database recovery failed: files restored', { path: filePath, error: describeError(err) });
+      this.rollback(done);
+      throw new DatabaseNotRecoverableError(
+        'The database file could not be set aside (nothing was changed). Check the permissions of the TermHub data folder.',
+      );
+    }
+    logger.warn('unreadable database set aside (explicit user request)', {
+      path: filePath,
+      backupPath,
+      files: done.length,
+    });
+
+    const database = this.open();
+    logger.info('database recovery finished', { status: database.status });
+    return { backupPath, database };
+  }
+
+  /** `<file>.corrupt-<timestamp>` such that none of its side-file names exists either. */
+  private freeBackupPath(): string {
+    const stamp = new Date((this.options.now ?? Date.now)()).toISOString().replace(/[:.]/g, '-');
+    const base = `${this.options.filePath}${CORRUPT_BACKUP_INFIX}${stamp}`;
+    for (let n = 0; n < 1000; n += 1) {
+      const candidate = n === 0 ? base : `${base}-${n}`;
+      if (!SIDE_FILE_SUFFIXES.some((suffix) => pathExists(candidate + suffix))) return candidate;
+    }
+    throw new DatabaseNotRecoverableError();
+  }
+
+  private rollback(done: ReadonlyArray<{ from: string; to: string }>): void {
+    for (const { from, to } of [...done].reverse()) {
+      try {
+        if (!pathExists(from)) renameSync(to, from);
+        else this.options.logger.error('database recovery rollback skipped: target exists', { from, to });
+      } catch (err) {
+        this.options.logger.error('database recovery rollback failed', { from, to, error: describeError(err) });
+      }
+    }
+  }
+
+  private setError(message: string, recoverable = false): DatabaseStatus {
+    this.currentStatus = { status: 'error', path: this.options.filePath, message, recoverable };
     return this.currentStatus;
+  }
+}
+
+function notOpenedStatus(path: string): DatabaseStatus {
+  return { status: 'error', path, message: DATABASE_MESSAGES.notOpened, recoverable: false };
+}
+
+/**
+ * true when @termhub/database classified the failure as `content` (not a
+ * database, corrupted, integrity or migration failure on the content).
+ * Duck-typed on `name` + `kind`; anything else is not recoverable.
+ */
+export function isContentFailure(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  if (err.name !== 'DatabaseOpenError' && err.name !== 'DatabaseMigrationError') return false;
+  return (err as { kind?: unknown }).kind === 'content';
+}
+
+/** Regular file (not a directory, not a symlink): only such a file is ever set aside. */
+function isRegularFile(path: string): boolean {
+  if (path === ':memory:') return false;
+  try {
+    return lstatSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** Exists, including a dangling symlink (never overwritten by a rename). */
+function pathExists(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
   }
 }
 

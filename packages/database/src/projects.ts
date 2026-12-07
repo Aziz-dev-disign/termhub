@@ -1,4 +1,13 @@
 import { asc, desc, eq, sql } from 'drizzle-orm';
+import {
+  isNonEmptyString,
+  isNullableString,
+  isSafeInteger,
+  isTimestamp,
+  mapRows,
+  rawColumns,
+  type RawRow,
+} from './raw-rows';
 import type { DbAccessor } from './repositories';
 import * as schema from './schema';
 import {
@@ -89,40 +98,76 @@ function withPathConflict<T>(path: string, write: () => T): T {
   }
 }
 
-function toProjectRecord(row: schema.ProjectRow): ProjectRecord {
+const PROJECT_COLUMNS = rawColumns({
+  id: 'id',
+  name: 'name',
+  path: 'path',
+  color: 'color',
+  icon: 'icon',
+  isFavorite: 'is_favorite',
+  sortOrder: 'sort_order',
+  createdAt: 'created_at',
+  updatedAt: 'updated_at',
+});
+type RawProjectRow = RawRow<keyof typeof PROJECT_COLUMNS>;
+
+/**
+ * null when the row cannot be mapped (Phase 8, partially corrupted database):
+ * the project is invisible (list skips it, get/findByPath return undefined)
+ * and is never deleted or rewritten automatically.
+ */
+function toProjectRecord(row: RawProjectRow): ProjectRecord | null {
+  if (
+    !isNonEmptyString(row.id) ||
+    !isNonEmptyString(row.name) ||
+    !isNonEmptyString(row.path) ||
+    !isNullableString(row.color) ||
+    !isNullableString(row.icon) ||
+    (row.isFavorite !== 0 && row.isFavorite !== 1) ||
+    !isSafeInteger(row.sortOrder) ||
+    !isTimestamp(row.createdAt) ||
+    !isTimestamp(row.updatedAt)
+  ) {
+    return null;
+  }
   return {
     id: row.id,
     name: row.name,
     path: row.path,
     color: row.color,
     icon: row.icon,
-    isFavorite: row.isFavorite,
+    isFavorite: row.isFavorite === 1,
     sortOrder: row.sortOrder,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
 }
 
+function requireMapped(record: ProjectRecord | null): ProjectRecord {
+  if (record === null) throw new Error('The project row written could not be read back');
+  return record;
+}
+
 export function createProjectsRepository(getDb: DbAccessor): ProjectsRepository {
   const { projects } = schema;
   return {
     list() {
-      return getDb()
-        .select()
+      const rows = getDb()
+        .select(PROJECT_COLUMNS)
         .from(projects)
         .orderBy(desc(projects.isFavorite), asc(projects.sortOrder), sql`${projects.name} COLLATE NOCASE`, asc(projects.id))
-        .all()
-        .map(toProjectRecord);
+        .all();
+      return mapRows(rows, toProjectRecord).records;
     },
     get(id) {
       assertNonEmptyString(id, 'Project id');
-      const row = getDb().select().from(projects).where(eq(projects.id, id)).get();
-      return row ? toProjectRecord(row) : undefined;
+      const row = getDb().select(PROJECT_COLUMNS).from(projects).where(eq(projects.id, id)).get();
+      return (row && toProjectRecord(row)) ?? undefined;
     },
     findByPath(path) {
       assertNonEmptyString(path, 'Project path');
-      const row = getDb().select().from(projects).where(eq(projects.path, path)).get();
-      return row ? toProjectRecord(row) : undefined;
+      const row = getDb().select(PROJECT_COLUMNS).from(projects).where(eq(projects.path, path)).get();
+      return (row && toProjectRecord(row)) ?? undefined;
     },
     create(input) {
       assertNewProjectInput(input);
@@ -143,10 +188,10 @@ export function createProjectsRepository(getDb: DbAccessor): ProjectsRepository 
             createdAt: now,
             updatedAt: now,
           })
-          .returning()
+          .returning(PROJECT_COLUMNS)
           .get(),
       );
-      return toProjectRecord(row);
+      return requireMapped(toProjectRecord(row));
     },
     update(id, patch) {
       assertNonEmptyString(id, 'Project id');
@@ -160,10 +205,13 @@ export function createProjectsRepository(getDb: DbAccessor): ProjectsRepository 
       if (patch.isFavorite !== undefined) set.isFavorite = patch.isFavorite;
       if (patch.sortOrder !== undefined) set.sortOrder = patch.sortOrder;
       const db = getDb();
+      // An unreadable row is invisible: never rewritten (as if it did not exist).
+      const existing = db.select(PROJECT_COLUMNS).from(projects).where(eq(projects.id, id)).get();
+      if (!existing || toProjectRecord(existing) === null) return undefined;
       const row = withPathConflict(patch.path ?? '', () =>
-        db.update(projects).set(set).where(eq(projects.id, id)).returning().get(),
+        db.update(projects).set(set).where(eq(projects.id, id)).returning(PROJECT_COLUMNS).get(),
       );
-      return row ? toProjectRecord(row) : undefined;
+      return row ? requireMapped(toProjectRecord(row)) : undefined;
     },
     delete(id) {
       assertNonEmptyString(id, 'Project id');

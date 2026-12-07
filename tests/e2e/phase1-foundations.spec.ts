@@ -493,6 +493,7 @@ test('renderer isolation still holds with the Phase 1 UI', async () => {
     // Phase 2 added the `projects` and `workspace` namespaces, Phase 4 `sessions`, Phase 5 `agents`,
     // Phase 6 `edit` (paste through Main) and `menu` (native menu commands), Phase 7 `git`.
     expect(probe.apiKeys, view).toEqual(['agents', 'edit', 'git', 'menu', 'projects', 'sessions', 'system', 'terminal', 'workspace']);
-    expect(probe.systemKeys, view).toEqual(['getInfo']);
+    // Phase 8 added system.recoverDatabase.
+    expect(probe.systemKeys, view).toEqual(['getInfo', 'recoverDatabase']);
   }
 });

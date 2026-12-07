@@ -249,3 +249,105 @@ describe('close()', () => {
     expect(() => db.transaction(() => 1)).toThrow(/closed/);
   });
 });
+
+/** Runs fn, expects it to throw, returns the error. */
+function thrown(fn: () => unknown): Error & { kind?: unknown } {
+  try {
+    fn();
+  } catch (error) {
+    return error as Error & { kind?: unknown };
+  }
+  throw new Error('expected an error');
+}
+
+describe('openDatabase: failure kind (Phase 8 recoverable flag)', () => {
+  it('a non-SQLite file -> DatabaseOpenError kind "content"', () => {
+    const file = path.join(makeTmpDir(), 'termhub.db');
+    fs.writeFileSync(file, 'garbage '.repeat(500));
+    const error = thrown(() => openDatabase({ filePath: file, migrationsFolder: MIGRATIONS_FOLDER }));
+    expect(error).toBeInstanceOf(DatabaseOpenError);
+    expect(error.kind).toBe('content');
+  });
+
+  it('a truncated real SQLite file -> kind "content", file untouched', () => {
+    const file = path.join(makeTmpDir(), 'termhub.db');
+    const db = openDatabase({ filePath: file, migrationsFolder: MIGRATIONS_FOLDER });
+    db.transaction(() => {
+      for (let i = 0; i < 300; i++) db.preferences.set(`key-${i}`, { i, padding: 'x'.repeat(300) });
+    });
+    db.close();
+    const full = fs.readFileSync(file);
+    const truncated = full.subarray(0, Math.floor(full.length / 3));
+    fs.writeFileSync(file, truncated);
+    const error = thrown(() => openDatabase({ filePath: file, migrationsFolder: MIGRATIONS_FOLDER }));
+    expect(error).toBeInstanceOf(DatabaseOpenError);
+    expect(error.kind).toBe('content');
+    expect(fs.readFileSync(file).equals(truncated)).toBe(true);
+  });
+
+  it('a path that is a directory -> kind "environment"', () => {
+    const error = thrown(() => openDatabase({ filePath: makeTmpDir(), migrationsFolder: MIGRATIONS_FOLDER }));
+    expect(error).toBeInstanceOf(DatabaseOpenError);
+    expect(error.kind).toBe('environment');
+  });
+
+  it('an unreadable file (mode 000) -> kind "environment"', () => {
+    if (process.getuid?.() === 0) return; // root ignores permissions
+    const file = path.join(makeTmpDir(), 'termhub.db');
+    openDatabase({ filePath: file, migrationsFolder: MIGRATIONS_FOLDER }).close();
+    fs.chmodSync(file, 0o000);
+    try {
+      const error = thrown(() => openDatabase({ filePath: file, migrationsFolder: MIGRATIONS_FOLDER }));
+      expect(error.kind).toBe('environment');
+    } finally {
+      fs.chmodSync(file, 0o600);
+    }
+  });
+
+  it('missing migrations -> DatabaseMigrationError kind "environment"', () => {
+    const file = path.join(makeTmpDir(), 'termhub.db');
+    const error = thrown(() => openDatabase({ filePath: file, migrationsFolder: path.join(makeTmpDir(), 'nope') }));
+    expect(error).toBeInstanceOf(DatabaseMigrationError);
+    expect(error.kind).toBe('environment');
+  });
+
+  it('a bundled migration that fails even on an empty database -> kind "environment"', () => {
+    const file = path.join(makeTmpDir(), 'termhub.db');
+    const bad = migrationsWithExtra('0002_broken', 'THIS IS NOT SQL;');
+    const error = thrown(() => openDatabase({ filePath: file, migrationsFolder: bad }));
+    expect(error).toBeInstanceOf(DatabaseMigrationError);
+    expect(error.kind).toBe('environment');
+  });
+
+  it('migrations failing on the existing content (conflicting schema) -> kind "content", data kept', () => {
+    const file = path.join(makeTmpDir(), 'termhub.db');
+    const raw = new Database(file);
+    raw.exec('CREATE TABLE projects (something_else TEXT); INSERT INTO projects VALUES (1);');
+    raw.close();
+    const error = thrown(() => openDatabase({ filePath: file, migrationsFolder: MIGRATIONS_FOLDER }));
+    expect(error).toBeInstanceOf(DatabaseMigrationError);
+    expect(error.kind).toBe('content');
+    const check = new Database(file, { readonly: true });
+    try {
+      expect(check.prepare('SELECT count(*) FROM projects').pluck().get()).toBe(1);
+    } finally {
+      check.close();
+    }
+  });
+});
+
+describe('openDatabase: a failed open keeps the side files (Phase 8)', () => {
+  it('a corrupted file keeps its -wal byte-identical (read-only integrity probe)', () => {
+    const file = path.join(makeTmpDir(), 'termhub.db');
+    const db = openDatabase({ filePath: file, migrationsFolder: MIGRATIONS_FOLDER });
+    db.transaction(() => {
+      for (let i = 0; i < 300; i++) db.preferences.set(`key-${i}`, { i, padding: 'x'.repeat(300) });
+    });
+    db.close();
+    const full = fs.readFileSync(file);
+    fs.writeFileSync(file, full.subarray(0, Math.floor(full.length / 3)));
+    fs.writeFileSync(`${file}-wal`, 'wal bytes');
+    expect(() => openDatabase({ filePath: file, migrationsFolder: MIGRATIONS_FOLDER })).toThrow(DatabaseOpenError);
+    expect(fs.readFileSync(`${file}-wal`, 'utf8')).toBe('wal bytes');
+  });
+});

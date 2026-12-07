@@ -29,6 +29,9 @@ export type IpcErrorCode =
   | 'AGENT_UNAVAILABLE'
   /** The requested resume mode is not supported by this agent, or no conversation id is recorded. */
   | 'AGENT_RESUME_UNSUPPORTED'
+  // Phase 8 — restoration
+  /** recoverDatabase refused: the database is readable, or its failure is not fixed by a new file. */
+  | 'DATABASE_NOT_RECOVERABLE'
   | 'INTERNAL_ERROR';
 
 export interface IpcError {

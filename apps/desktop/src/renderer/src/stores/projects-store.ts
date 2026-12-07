@@ -113,7 +113,12 @@ export const useProjectsStore = create<ProjectsState>()((set, get) => ({
     if (selectedProjectId === null) return;
     if (!get().projects.some((p) => p.id === selectedProjectId)) return;
     set({ selectedProjectId });
-    // Restore the project view, unless the user already moved elsewhere.
+    // Phase 8: when a workspace is restored (saved tabs, or the Phase 4 last
+    // active session that opens a tab), stay on the Workspace so the restored
+    // terminals are visible. Otherwise restore the project view, unless the
+    // user already moved elsewhere.
+    const restoresWorkspace = (snapshot.data.layout?.tabs.length ?? 0) > 0 || snapshot.data.activeSessionId !== null;
+    if (restoresWorkspace) return;
     const ui = useUiStore.getState();
     if (ui.view === 'workspace') ui.navigate('project');
   },

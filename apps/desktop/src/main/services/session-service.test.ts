@@ -545,6 +545,7 @@ describe('database unavailable', () => {
       unlinked: [expect.objectContaining({ name: session.tmuxSessionName })],
       reconciled: true,
       databaseAvailable: false,
+      unreadableRecords: 0,
     });
     const id = session.id;
     await expectCode(service.create(createReq()), 'DATABASE_UNAVAILABLE');
