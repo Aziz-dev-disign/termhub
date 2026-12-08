@@ -1,6 +1,12 @@
 import { create } from 'zustand';
 import type { Unsubscribe, WorkspaceLayout } from '@termhub/shared';
-import { MAX_PANES_PER_TAB, MAX_WORKSPACE_TABS, layoutPanes, type PaneTarget } from '@termhub/shared/constants';
+import {
+  LIVE_WORKSPACE_TABS,
+  MAX_PANES_PER_TAB,
+  MAX_WORKSPACE_TABS,
+  layoutPanes,
+  type PaneTarget,
+} from '@termhub/shared/constants';
 
 import { getTermHubApi } from '@renderer/lib/termhub-api';
 import { resolvePaneTarget, shouldAttach } from '@renderer/lib/pane-state';
@@ -13,6 +19,7 @@ import {
   findPane,
   findTargetPane,
   firstPaneId,
+  liveTabIds,
   makePane,
   makeTab,
   neighborPane,
@@ -25,6 +32,7 @@ import {
   steppedTabId,
   tabAfterClose,
   toSerializedLayout,
+  touchRecentTabs,
   type FocusDirection,
   type LayoutState,
   type LayoutTab,
@@ -41,9 +49,11 @@ import { useUiStore } from '@renderer/stores/ui-store';
  * panes; one active tab, one active pane per tab.
  *
  * Terminal rules applied here:
- * - Only the panes of the VISIBLE tab have a tmux control client. Switching
- *   tabs suspends (detaches) the hidden tab's clients and attaches the shown
- *   tab's panes; the attach snapshot restores history + screen losslessly.
+ * - The LIVE tabs (the LIVE_WORKSPACE_TABS most recently shown) keep their
+ *   tmux control clients and their (hidden) xterms: switching between them
+ *   is a visibility toggle, nothing is re-attached. Older tabs are suspended
+ *   (detached) and re-attached when shown; the attach snapshot restores
+ *   history + screen losslessly.
  * - Closing a pane or a tab DETACHES its client; nothing is ever killed.
  * - Restoring the layout only attaches tmux sessions that are live per the
  *   listing; it never creates, restarts or relaunches anything.
@@ -63,9 +73,16 @@ interface WorkspaceState extends LayoutState {
   createTargetPaneId: string | null;
   /** Bumped when the active pane's terminal should take keyboard focus. */
   focusRequest: number;
+  /** Tab ids, most recently shown first (not persisted). The first LIVE_WORKSPACE_TABS are live. */
+  recentTabIds: string[];
 
   /** Loads the saved layout, keeps panes in line with the listing, saves changes. */
   init: () => Unsubscribe;
+  /**
+   * Phase 10: reads the saved layout again (after the dev data import
+   * replaced the database). Current tabs, if any, win over the saved ones.
+   */
+  reloadSaved: () => Promise<void>;
   /**
    * Shows `target`. Already in a pane: activates that tab + pane (no
    * duplicate). Else 'active-pane' (default, creates the first tab if none),
@@ -100,6 +117,8 @@ interface WorkspaceState extends LayoutState {
   startCreateInPane: (paneId: string) => void;
   /** Called by the sessions store after a create succeeded. */
   openCreatedSession: (sessionId: string) => Promise<void>;
+  /** Where a session opened from the sidebar / palette / a create goes: a new tab, else the active pane. */
+  defaultPlacement: () => Placement;
   requestFocus: () => void;
 }
 
@@ -118,7 +137,12 @@ function refuse(message: string, code: string): void {
 export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
   /** Applies a new layout and keeps the terminal layer's active pane in sync. */
   function apply(next: LayoutState, extra: Partial<WorkspaceState> = {}): void {
-    set({ tabs: next.tabs, activeTabId: next.activeTabId, ...extra });
+    set({
+      tabs: next.tabs,
+      activeTabId: next.activeTabId,
+      recentTabIds: touchRecentTabs(get().recentTabIds, next),
+      ...extra,
+    });
     useTerminalStore.getState().setActivePane(activePane(next)?.pane.paneId ?? null);
   }
 
@@ -134,8 +158,8 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
     if (!state.ready) return;
     const terminal = useTerminalStore.getState();
     const existing = allPaneIds(state);
-    const visibleTab = state.tabs.find((t) => t.id === state.activeTabId);
-    const visible = visibleTab ? layoutPanes(visibleTab.root) : [];
+    const live = liveTabIds(state.recentTabIds, state, LIVE_WORKSPACE_TABS);
+    const visible = state.tabs.filter((t) => live.has(t.id)).flatMap((t) => layoutPanes(t.root));
     const visibleIds = new Set(visible.map((p) => p.paneId));
     const forced = new Set(force);
     const ops: Promise<void>[] = [];
@@ -306,6 +330,9 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
     ready: false,
     createTargetPaneId: null,
     focusRequest: 0,
+    recentTabIds: [],
+
+    reloadSaved: () => restore(),
 
     init: () => {
       let disposed = false;
@@ -512,13 +539,17 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
         await syncClients([found.pane.paneId]);
         return;
       }
-      // A NEW session opens in a new tab (it does not replace what the active
+      await get().openSession(target, { placement: get().defaultPlacement() });
+    },
+
+    defaultPlacement: () => {
+      // A session opens in a new tab (it does not replace what the active
       // pane shows), unless the workspace is empty, the active pane is empty,
       // or the tab limit is reached.
       const current = activePane(layoutOf(get()));
       const newTab =
         current !== null && current.pane.target.kind !== 'empty' && get().tabs.length < MAX_WORKSPACE_TABS;
-      await get().openSession(target, { placement: newTab ? 'new-tab' : 'active-pane' });
+      return newTab ? 'new-tab' : 'active-pane';
     },
 
     requestFocus: () => set({ focusRequest: get().focusRequest + 1 }),

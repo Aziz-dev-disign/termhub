@@ -80,8 +80,21 @@ export async function closeApp(launched: LaunchedApp | undefined): Promise<void>
   }
 }
 
+/**
+ * Terminal(s) of the SHOWN tab. Live tabs keep hidden xterms mounted, so a bare
+ * `getByTestId('terminal-container')` also matches hidden tabs' terminals.
+ */
+export function shownTerminal(page: Page) {
+  return page.locator('[data-testid="tab-panel"][data-shown="true"] [data-testid="terminal-container"]');
+}
+
+/** Element with `testId` inside the SHOWN tab panel (pane content: ended panel, restart button, picker...). */
+export function inShownTab(page: Page, testId: string) {
+  return page.locator(`[data-testid="tab-panel"][data-shown="true"] [data-testid="${testId}"]`);
+}
+
 export function terminalRows(page: Page) {
-  return page.getByTestId('terminal-container').locator('.xterm-rows');
+  return shownTerminal(page).locator('.xterm-rows');
 }
 
 /** Wait for the UI to report a usable tmux (status pill shows the version). */
@@ -103,7 +116,7 @@ export async function waitForShell(tmux: TmuxHelper, session: string): Promise<v
 
 /** Focus the terminal and type a command followed by Enter. */
 export async function runInTerminal(page: Page, command: string): Promise<void> {
-  await page.getByTestId('terminal-container').click();
+  await shownTerminal(page).click();
   await page.keyboard.type(command, { delay: 5 });
   await page.keyboard.press('Enter');
 }

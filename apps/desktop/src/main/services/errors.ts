@@ -192,3 +192,28 @@ export class UnreadableProjectInUseError extends Error {
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// Phase 10 — import of the development build's data. User-safe messages only
+// (no path: the source location is decided by Main and never shown).
+// ---------------------------------------------------------------------------
+
+export const IMPORT_NOT_AVAILABLE_MESSAGES = {
+  noSource: 'No data from the development version of TermHub was found.',
+  notEmpty: 'TermHub already has projects or sessions: the development data can only be imported into an empty TermHub.',
+  databaseUnavailable: 'The TermHub database is unavailable: nothing can be imported.',
+  empty: 'The development version of TermHub has no project or session to import.',
+  busy: 'The development version of TermHub is writing to its data. Quit it, then try again.',
+  unreadable: 'The data of the development version of TermHub could not be read. Nothing was changed.',
+  newerSchema:
+    'The data of the development version was created by a newer version of TermHub and cannot be imported by this one. Nothing was changed.',
+  failed: 'The import failed. Your TermHub data was left unchanged.',
+} as const;
+
+/** `system:import-dev-data` refused or failed (nothing was changed). */
+export class ImportNotAvailableError extends Error {
+  override readonly name = 'ImportNotAvailableError';
+  constructor(message: string = IMPORT_NOT_AVAILABLE_MESSAGES.noSource) {
+    super(message);
+  }
+}

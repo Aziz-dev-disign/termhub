@@ -376,8 +376,19 @@ export interface TermHubDatabase {
   readonly agentSessions: AgentSessionsRepository;
   /** Runs fn inside a SQLite transaction (rolled back if fn throws). */
   transaction<T>(fn: () => T): T;
+  /**
+   * Phase 10: number of rows of the projects / sessions tables, readable or
+   * not (raw `count(*)`, no row is mapped). Used to decide "empty database".
+   */
+  rowCounts(): DatabaseRowCounts;
   /** Idempotent. */
   close(): void;
+}
+
+/** Phase 10: raw row counts (readable and unreadable rows alike). */
+export interface DatabaseRowCounts {
+  projects: number;
+  sessions: number;
 }
 
 /**

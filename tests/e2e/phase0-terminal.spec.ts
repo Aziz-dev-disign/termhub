@@ -172,10 +172,10 @@ test('renderer is sandboxed: no Node, minimal window.termhub API', async () => {
   expect(probe.bufferType).toBe('undefined');
   // Phase 2 added the `projects` and `workspace` namespaces, Phase 4 `sessions`, Phase 5 `agents`,
   // Phase 6 `edit` (paste through Main) and `menu` (native menu commands), Phase 7 `git` (read-only status).
-  expect(probe.apiKeys).toEqual(['agents', 'edit', 'git', 'menu', 'projects', 'records', 'sessions', 'system', 'terminal', 'workspace']);
+  expect(probe.apiKeys).toEqual(['agents', 'edit', 'git', 'menu', 'projects', 'records', 'sessions', 'system', 'terminal', 'updates', 'workspace']);
   // Phase 8 added system.recoverDatabase (explicit, confirmed, Zod-validated in Main)
   // and `records` (list / confirmed removal of unreadable rows).
-  expect(probe.systemKeys).toEqual(['getInfo', 'recoverDatabase']);
+  expect(probe.systemKeys).toEqual(['getImportCandidate', 'getInfo', 'importDevData', 'recheckTmux', 'recoverDatabase']);
   expect(probe.terminalKeys).toEqual(
     [
       // Phase 3 added ack (flow control), getSessionInfo and killSession.
@@ -190,6 +190,8 @@ test('renderer is sandboxed: no Node, minimal window.termhub API', async () => {
       'onDetached',
       'onError',
       'onExited',
+      // Post-MVP: path of a file dropped on a terminal (preload webUtils, no IPC).
+      'pathForDroppedFile',
       'resize',
       'write',
     ].sort(),

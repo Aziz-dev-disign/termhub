@@ -27,3 +27,26 @@ describe('DeleteUnreadableRecordRequestSchema (Phase 8 review fix)', () => {
     }
   });
 });
+
+import { ImportDevDataRequestSchema } from '../../packages/shared/src';
+
+describe('ImportDevDataRequestSchema (Phase 10)', () => {
+  it('requires confirm: true only; never a path', () => {
+    expect(ImportDevDataRequestSchema.safeParse({ confirm: true }).success).toBe(true);
+    for (const bad of [{}, { confirm: false }, { confirm: true, path: '/tmp/x.db' }, null]) {
+      expect(ImportDevDataRequestSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+});
+
+import { SetUpdatesEnabledRequestSchema } from '../../packages/shared/src';
+
+describe('SetUpdatesEnabledRequestSchema (post-MVP update notice)', () => {
+  it('accepts only { enabled: boolean }', () => {
+    expect(SetUpdatesEnabledRequestSchema.safeParse({ enabled: true }).success).toBe(true);
+    expect(SetUpdatesEnabledRequestSchema.safeParse({ enabled: false }).success).toBe(true);
+    for (const bad of [{}, { enabled: 'yes' }, { enabled: true, url: 'https://x' }, null]) {
+      expect(SetUpdatesEnabledRequestSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+});

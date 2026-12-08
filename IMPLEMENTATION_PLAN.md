@@ -660,7 +660,7 @@ L'utilisateur retrouve son espace de travail après fermeture de l'application e
 
 ### Résultat Phase 9 (2026-12-07)
 
-Statut : **en validation** — voir [`docs/PHASE9_REPORT.md`](docs/PHASE9_REPORT.md) et [`docs/TEST_MATRIX.md`](docs/TEST_MATRIX.md).
+Statut : **terminé** (validé par l'utilisateur) — voir [`docs/PHASE9_REPORT.md`](docs/PHASE9_REPORT.md) et [`docs/TEST_MATRIX.md`](docs/TEST_MATRIX.md).
 Audit de sécurité : aucun constat critique ni élevé ; le constat moyen (filtres Git) et 7 faibles corrigés ; L5, L7 et les fuses reportés en Phase 10. Reprise automatique après un plantage de l'interface ; tests de SIGKILL de Main, d'une rafale de 50 Mo et de tmux indisponible. Tests e2e en parallèle (`workers: 3`, environ 5 min par passe).
 
 ---
@@ -673,18 +673,30 @@ Produire une application installable.
 
 ### Tâches
 
-- [ ] Configurer le packaging Electron.
-- [ ] Vérifier les dépendances natives.
-- [ ] Reconstruire les modules natifs (better-sqlite3) pour la version Electron ciblée. *(node-pty supprimé en Phase 4, décision utilisateur)*
-- [ ] Générer le bundle macOS.
-- [ ] Générer le DMG.
-- [ ] Tester l'installation.
-- [ ] Tester le lancement depuis Applications.
-- [ ] Tester les permissions.
-- [ ] Tester la persistance après fermeture.
-- [ ] Préparer la signature et la notarisation Apple.
+- [x] Configurer le packaging Electron.
+- [x] Vérifier les dépendances natives.
+- [x] Reconstruire les modules natifs (better-sqlite3) pour la version Electron ciblée. *(node-pty supprimé en Phase 4, décision utilisateur)*
+- [x] Générer le bundle macOS.
+- [x] Générer le DMG.
+- [x] Tester l'installation.
+- [x] Tester le lancement depuis Applications.
+- [x] Tester les permissions.
+- [x] Tester la persistance après fermeture.
+- [x] Préparer la signature et la notarisation Apple.
 
 La signature et la notarisation nécessitent les certificats et comptes développeur appropriés.
+
+**Résultat :** DMG arm64 `TermHub-0.1.0-arm64.dmg` (signature ad hoc, sans
+hardened runtime — exception documentée dans `docs/SECURITY.md` §18b), fuses
+vérifiés, écran « tmux manquant » avec « Check again », import unique des
+données de développement, socket `termhub-dev` pour le développement.
+Developer ID et notarisation activables par variables d'environnement
+(`docs/INSTALL.md` §9). Compléments livrés sur la même branche : onglets
+vivants (6) avec chargeur et dépôt de fichiers (0.1.1), avis « nouvelle
+version disponible », DMG Intel (x64) séparé, identité de signature
+auto-signée stable, script de release et cask Homebrew
+(`docs/RELEASING.md`). Statut : **en validation** — voir
+[`docs/PHASE10_REPORT.md`](docs/PHASE10_REPORT.md).
 
 ### Critères d'acceptation
 
@@ -723,8 +735,8 @@ Maintenir ce tableau à jour :
 | 6 | Workspace et interface | Terminé |
 | 7 | Git Integration | Terminé |
 | 8 | Restauration | Terminé |
-| 9 | Sécurité et tests | En validation |
-| 10 | Packaging macOS | À faire |
+| 9 | Sécurité et tests | Terminé |
+| 10 | Packaging macOS | En validation |
 
 Statuts autorisés :
 - À faire.

@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import os from 'node:os';
 import path from 'node:path';
 import type { SessionStatus } from '../../packages/shared/src/ipc';
-import { launchApp, runInTerminal, terminalRows, waitForReady, waitForShell, type LaunchedApp } from '../helpers/app';
+import { launchApp, inShownTab, runInTerminal, shownTerminal, terminalRows, waitForReady, waitForShell, type LaunchedApp } from '../helpers/app';
 import {
   createProjectViaUi,
   expectErrorCode,
@@ -165,7 +165,7 @@ async function waitAttached(page: Page, s: CreatedSession | { id: string; tmuxNa
   await expect(sessionItemById(page, s.id)).toHaveAttribute('aria-current', 'true', { timeout: 15_000 });
   await expect(page.getByTestId('terminal-status')).toHaveAttribute('data-status', 'attached', { timeout: 15_000 });
   await expect.poll(() => tmux.clientCount(s.tmuxName), { message: `${s.tmuxName} should have 1 client` }).toBe(1);
-  await expect(page.getByTestId('terminal-container')).toBeVisible();
+  await expect(shownTerminal(page)).toBeVisible();
 }
 
 /** Status of a session as shown in the sidebar (item + badge) and as reported by Main. */
@@ -292,7 +292,7 @@ test('several independent sessions in one project: shell + command mode, Ctrl+C 
   await waitAttached(page, long);
   const longShell = await tmux.panePid(long.tmuxName);
   await expect.poll(() => paneFormat(long.tmuxName, '#{pane_current_command}'), { timeout: 15_000 }).toBe('sleep');
-  await page.getByTestId('terminal-container').click();
+  await shownTerminal(page).click();
   await page.keyboard.press('Control+c');
   await expect.poll(() => paneFormat(long.tmuxName, '#{pane_current_command}')).not.toBe('sleep');
   expect(await tmux.panePid(long.tmuxName), 'same shell after Ctrl+C').toBe(longShell);
@@ -317,10 +317,12 @@ test('several independent sessions in one project: shell + command mode, Ctrl+C 
   expect(await paneLineCount(shell.tmuxName, 'P4_CMD_42')).toBe(0);
   expect(await paneLineCount(long.tmuxName, 'P4_CMD_42')).toBe(0);
   expect(await paneLineCount(withCmd.tmuxName, 'P4_SHELL_5')).toBe(0);
-  // Only the shown session is running; the others are detached.
+  // Live tabs: each session opened in its own tab and the (<= 6) live tabs stay
+  // attached, so all three are running (before: only the shown one).
   await expectStatus(page, long.id, 'running');
-  await expectStatus(page, shell.id, 'detached');
-  await expectStatus(page, withCmd.id, 'detached');
+  await expectStatus(page, shell.id, 'running');
+  await expectStatus(page, withCmd.id, 'running');
+  for (const s of all) expect(await tmux.clientCount(s.tmuxName), `${s.tmuxName}: one client`).toBe(1);
   // The sidebar lists the project's sessions in creation order.
   expect(await sidebarTmuxOrder(page)).toEqual(all.map((s) => s.tmuxName));
 
@@ -466,7 +468,7 @@ test('Cmd+N opens the dialog with the project preselected and types nothing into
   await waitForShell(tmux, s.tmuxName);
   const countBefore = (await listing(page)).sessions.length;
 
-  await page.getByTestId('terminal-container').click();
+  await shownTerminal(page).click();
   await page.keyboard.type('echo CN_A', { delay: 5 });
   await expect.poll(() => tmux.capturePane(s.tmuxName)).toContain('echo CN_A');
   await page.keyboard.press('Meta+n');
@@ -487,6 +489,9 @@ test('Cmd+N opens the dialog with the project preselected and types nothing into
   expect(viaShortcut.session.projectId).toBe(other.id);
 });
 
+// Live tabs: every session here has its own (live) tab, so all three keep one
+// client each; the guarantees are "the shown terminal only shows its session",
+// "one client per session, never a duplicate" and "input never leaks".
 test('Cmd+1..9 and clicks switch sessions reliably: only the shown session, input never leaks', async () => {
   test.setTimeout(180_000);
   const { page } = await launch();
@@ -513,7 +518,7 @@ test('Cmd+1..9 and clicks switch sessions reliably: only the shown session, inpu
       expect(text).not.toMatch(new RegExp(`K\\d+_${o}_`));
     }
     const clients = (await tmux.run(['list-clients', '-F', '#{session_name}'])).stdout.split('\n').filter(Boolean);
-    expect(clients, 'exactly one client, on the shown session').toEqual([s[n]!.tmuxName]);
+    expect(clients.sort(), 'exactly one client per session (live tabs)').toEqual(names.map((x) => s[x]!.tmuxName).sort());
     await expect(activeSessionItem(page)).toHaveCount(1);
   };
 
@@ -533,14 +538,14 @@ test('Cmd+1..9 and clicks switch sessions reliably: only the shown session, inpu
   // Keyboard: Cmd+<index> from a focused terminal.
   for (const idx of [0, 2, 1, 2, 0, 1]) {
     const n = byTmux[order[idx]!]!;
-    await page.getByTestId('terminal-container').click();
+    await shownTerminal(page).click();
     await page.keyboard.press(`Meta+${idx + 1}`);
     await checkShown(n);
     await typeIn(n);
   }
   // Cmd+9 / Cmd+4 beyond the list: nothing changes, nothing typed.
   const shownBefore = await activeSessionItem(page).getAttribute('data-session-id');
-  await page.getByTestId('terminal-container').click();
+  await shownTerminal(page).click();
   await page.keyboard.press('Meta+4');
   await page.keyboard.press('Meta+9');
   await sleep(500);
@@ -584,16 +589,18 @@ test('detach / re-attach: session-status running <-> detached; selection persist
   await expectStatus(page, a.id, 'running');
   expect(await tmux.panePid(a.tmuxName)).toBe(shellPid);
 
-  // Switching to another session detaches the first one (single client).
+  // Switching to another session keeps the first one attached: B opens in a new
+  // tab and A's tab stays live (live tabs; before, the switch detached A).
   const b = await create({ project: project.id, name: 'B' });
   await waitAttached(page, b);
   await expectStatus(page, b.id, 'running');
-  await expectStatus(page, a.id, 'detached');
+  await expectStatus(page, a.id, 'running');
   expect(unwrap(await workspaceApi.get(page), 'workspace.get').activeSessionId).toBe(b.id);
   await sessionItemById(page, a.id).click();
   await waitAttached(page, a);
   await expectStatus(page, a.id, 'running');
-  await expectStatus(page, b.id, 'detached');
+  await expectStatus(page, b.id, 'running');
+  expect(await tmux.clientCount(b.tmuxName)).toBe(1);
   await expectTickerAlive(ticker);
 
   // workspace.selectSession is persisted. Since Phase 6 the saved layout is restored and its
@@ -640,9 +647,9 @@ test('stop (confirmed), shell exit and external kill end in process_exited; othe
   await expect.poll(() => isPidAlive(victimTicker.pid), { timeout: 10_000 }).toBe(false);
   await expect.poll(() => isPidAlive(victimShell), { timeout: 10_000 }).toBe(false);
   await expectStatus(page, victim.id, 'process_exited');
-  await expect(page.getByTestId('session-ended-panel')).toHaveAttribute('data-status', 'process_exited');
-  await expect(page.getByTestId('session-ended-panel')).toContainText(MSG_EXITED);
-  await expect(page.getByTestId('session-restart-btn')).toBeVisible();
+  await expect(inShownTab(page, 'session-ended-panel')).toHaveAttribute('data-status', 'process_exited');
+  await expect(inShownTab(page, 'session-ended-panel')).toContainText(MSG_EXITED);
+  await expect(inShownTab(page, 'session-restart-btn')).toBeVisible();
   // Menu: stop only for live sessions, restart only for non-live.
   await sessionItemById(page, victim.id).hover();
   await sessionItemById(page, victim.id).getByTestId('session-menu-trigger').click();
@@ -654,7 +661,8 @@ test('stop (confirmed), shell exit and external kill end in process_exited; othe
   expect(await tmux.hasSession(keep.tmuxName)).toBe(true);
   expect(isPidAlive(keepShell)).toBe(true);
   await expectTickerAlive(keepTicker);
-  await expectStatus(page, keep.id, 'detached');
+  // Live tabs: keep's tab stays attached while victim's tab is shown.
+  await expectStatus(page, keep.id, 'running');
 
   // Shell exit -> process_exited.
   const exiting = await create({ project: project.id, name: 'exiting' });
@@ -663,8 +671,8 @@ test('stop (confirmed), shell exit and external kill end in process_exited; othe
   await runInTerminal(page, 'exit');
   await expect.poll(() => tmux.hasSession(exiting.tmuxName)).toBe(false);
   await expectStatus(page, exiting.id, 'process_exited');
-  await expect(page.getByTestId('session-ended-panel')).toHaveAttribute('data-status', 'process_exited');
-  await expect(page.getByTestId('session-ended-panel')).toContainText(MSG_EXITED);
+  await expect(inShownTab(page, 'session-ended-panel')).toHaveAttribute('data-status', 'process_exited');
+  await expect(inShownTab(page, 'session-ended-panel')).toContainText(MSG_EXITED);
 
   // External kill of the pane process while the app runs (session not shown).
   const killed = await create({ project: project.id, name: 'killed' });
@@ -673,7 +681,7 @@ test('stop (confirmed), shell exit and external kill end in process_exited; othe
   const killedPid = await tmux.panePid(killed.tmuxName);
   await sessionItemById(page, keep.id).click();
   await waitAttached(page, keep);
-  await expectStatus(page, killed.id, 'detached');
+  await expectStatus(page, killed.id, 'running'); // live tab, hidden
   process.kill(killedPid, 'SIGKILL');
   await expect.poll(() => tmux.hasSession(killed.tmuxName)).toBe(false);
   // sessions.list reconciles; the change is broadcast to the sidebar (no reload).
@@ -875,17 +883,17 @@ test('lost with the tmux server: recovery_required, honest panel, explicit resta
   await expectStatus(page, s.id, 'recovery_required');
   // Selecting it shows the honest panel; nothing is created or re-run.
   await sessionItemById(page, s.id).click();
-  const panel = page.getByTestId('session-ended-panel');
+  const panel = inShownTab(page, 'session-ended-panel');
   await expect(panel).toHaveAttribute('data-status', 'recovery_required');
   await expect(panel).toContainText(MSG_LOST_1);
   await expect(panel).toContainText(MSG_LOST_2);
-  await expect(page.getByTestId('session-restart-btn')).toBeVisible();
+  await expect(inShownTab(page, 'session-restart-btn')).toBeVisible();
   await sleep(1500);
   expect(await tmux.listSessions(), 'no tmux session created automatically').toEqual([]);
   expect(lineCount(marker), 'startup command not re-run automatically').toBe(1);
 
   // Restart WITHOUT the command (checkbox unchecked by default).
-  await page.getByTestId('session-restart-btn').click();
+  await inShownTab(page, 'session-restart-btn').click();
   await expect(page.getByTestId('restart-session-dialog')).toBeVisible();
   const runCmd = page.getByTestId('restart-session-run-command');
   await expect(runCmd).toBeVisible();
@@ -908,7 +916,7 @@ test('lost with the tmux server: recovery_required, honest panel, explicit resta
   // Stop, then restart WITH the command: runs exactly once.
   await stopViaMenu(page, s.id);
   await expectStatus(page, s.id, 'process_exited');
-  await page.getByTestId('session-restart-btn').click();
+  await inShownTab(page, 'session-restart-btn').click();
   await expect(page.getByTestId('restart-session-dialog')).toBeVisible();
   await page.getByTestId('restart-session-run-command').check();
   await page.getByTestId('restart-session-confirm').click();

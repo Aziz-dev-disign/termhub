@@ -62,6 +62,21 @@ describe('preload Phase 8 API', () => {
   });
 });
 
+describe('preload Phase 10 API', () => {
+  it('system.recheckTmux / getImportCandidate invoke their channel without payload', async () => {
+    await api.system.recheckTmux();
+    expect(invoke).toHaveBeenLastCalledWith('system:recheck-tmux');
+    await api.system.getImportCandidate();
+    expect(invoke).toHaveBeenLastCalledWith('system:get-import-candidate');
+  });
+
+  it('system.importDevData invokes system:import-dev-data with the request only', async () => {
+    const req = { confirm: true as const };
+    await api.system.importDevData(req);
+    expect(invoke).toHaveBeenLastCalledWith('system:import-dev-data', req);
+  });
+});
+
 describe('preload Phase 8 review fix API', () => {
   it('records.listUnreadable invokes records:list-unreadable without payload', async () => {
     await api.records.listUnreadable();
@@ -72,5 +87,31 @@ describe('preload Phase 8 review fix API', () => {
     const req = { table: 'sessions' as const, id: 's1', confirm: true as const };
     await api.records.deleteUnreadable(req);
     expect(invoke).toHaveBeenLastCalledWith('records:delete-unreadable', req);
+  });
+});
+
+describe('preload update notice API (post-MVP)', () => {
+  it('updates.getStatus / checkNow invoke their channel without payload', async () => {
+    await api.updates.getStatus();
+    expect(invoke).toHaveBeenLastCalledWith('updates:get-status');
+    await api.updates.checkNow();
+    expect(invoke).toHaveBeenLastCalledWith('updates:check-now');
+  });
+
+  it('updates.setEnabled invokes updates:set-enabled with the request only', async () => {
+    const req = { enabled: false };
+    await api.updates.setEnabled(req);
+    expect(invoke).toHaveBeenLastCalledWith('updates:set-enabled', req);
+  });
+
+  it('updates.onChanged forwards the payload only and removes its listener on unsubscribe', () => {
+    const received: unknown[] = [];
+    const unsubscribe = api.updates.onChanged((status) => received.push(status));
+    const handlers = listeners.get('updates:changed')!;
+    expect(handlers.size).toBe(1);
+    for (const handler of handlers) handler({ sender: 'ipc-event' }, { state: 'idle' });
+    expect(received).toEqual([{ state: 'idle' }]);
+    unsubscribe();
+    expect(handlers.size).toBe(0);
   });
 });

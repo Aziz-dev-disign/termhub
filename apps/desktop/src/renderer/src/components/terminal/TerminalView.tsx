@@ -8,8 +8,9 @@ import { ArrowDownToLine } from 'lucide-react';
 
 import { isAppShortcut } from '@renderer/lib/shortcuts';
 import { getTermHubApi } from '@renderer/lib/termhub-api';
+import { dropText } from '@renderer/lib/shell-quote';
 import { subscribeTerminalData } from '@renderer/lib/terminal-data-bus';
-import { registerTerminal, setCellSize } from '@renderer/lib/terminal-registry';
+import { registerTerminal, rememberFit, setCellSize } from '@renderer/lib/terminal-registry';
 import { cn } from '@renderer/lib/utils';
 import { useTerminalStore } from '@renderer/stores/terminal-store';
 
@@ -69,6 +70,17 @@ interface TerminalViewProps {
   initialSize: { cols: number; rows: number };
   /** Take keyboard focus once opened (the active pane). */
   autoFocus?: boolean;
+  /**
+   * Called once, on the frame after xterm rendered the first output of this
+   * client (the attach snapshot). The pane hides its loader then.
+   */
+  onFirstOutput?: () => void;
+  /**
+   * Called once when the FIRST fit gives a size different from `initialSize`:
+   * the attach snapshot was drawn for another size, so the screen may be off
+   * by the difference. The pane re-attaches at the fitted size.
+   */
+  onAttachSizeMismatch?: () => void;
   className?: string;
 }
 
@@ -138,7 +150,15 @@ const EMPTY_QUERY: SearchQuery = { text: '', caseSensitive: false, regex: false 
  *
  * Right click opens a context menu: Copy, Paste, Select all, Clear, Find.
  */
-export function TerminalView({ paneId, clientId, initialSize, autoFocus = true, className }: TerminalViewProps) {
+export function TerminalView({
+  paneId,
+  clientId,
+  initialSize,
+  autoFocus = true,
+  onFirstOutput,
+  onAttachSizeMismatch,
+  className,
+}: TerminalViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const searchAddonRef = useRef<SearchAddon | null>(null);
@@ -150,9 +170,14 @@ export function TerminalView({ paneId, clientId, initialSize, autoFocus = true, 
   const [focusSignal, setFocusSignal] = useState(0);
   const [atBottom, setAtBottom] = useState(true);
   const [focused, setFocused] = useState(false);
+  const [dropActive, setDropActive] = useState(false);
 
   const autoFocusRef = useRef(autoFocus);
   autoFocusRef.current = autoFocus;
+  const onFirstOutputRef = useRef(onFirstOutput);
+  onFirstOutputRef.current = onFirstOutput;
+  const onMismatchRef = useRef(onAttachSizeMismatch);
+  onMismatchRef.current = onAttachSizeMismatch;
   const queryRef = useRef(query);
   const searchOpenRef = useRef(searchOpen);
   searchOpenRef.current = searchOpen;
@@ -363,9 +388,33 @@ export function TerminalView({ paneId, clientId, initialSize, autoFocus = true, 
 
     // PTY -> screen. Buffered output is flushed on subscribe; the bus acks
     // each chunk once xterm has processed it (flow control).
-    cleanups.push(subscribeTerminalData(clientId, (data, onProcessed) => term.write(data, onProcessed)));
+    // The pane's loader is lifted once the first output is rendered AND the
+    // first fit confirmed the attach size (else the pane re-attaches and the
+    // loader stays: a mis-sized snapshot is never shown).
+    let firstOutputSeen = false;
+    let revealState: 'pending' | 'fit-ok' | 'mismatch' = 'pending';
+    let revealed = false;
+    const maybeReveal = (): void => {
+      if (revealed || !firstOutputSeen || revealState !== 'fit-ok') return;
+      revealed = true;
+      // xterm paints on the next frame: reveal the terminal after it.
+      requestAnimationFrame(() => {
+        if (!disposed) onFirstOutputRef.current?.();
+      });
+    };
+    cleanups.push(
+      subscribeTerminalData(clientId, (data, onProcessed) =>
+        term.write(data, () => {
+          onProcessed();
+          if (firstOutputSeen) return;
+          firstOutputSeen = true;
+          maybeReveal();
+        }),
+      ),
+    );
 
     let lastSent: { cols: number; rows: number } | null = null;
+    let firstFitChecked = false;
     const fitAndResize = (): void => {
       if (disposed) return;
       // Skip while hidden / zero-sized: fitting would produce bogus dims.
@@ -377,6 +426,17 @@ export function TerminalView({ paneId, clientId, initialSize, autoFocus = true, 
       }
       const { cols, rows } = term;
       setCellSize(container.clientWidth / cols, container.clientHeight / rows);
+      rememberFit(container.clientWidth, container.clientHeight, { cols, rows });
+      if (!firstFitChecked) {
+        firstFitChecked = true;
+        if (cols !== initialSize.cols || rows !== initialSize.rows) {
+          revealState = 'mismatch';
+          onMismatchRef.current?.();
+        } else {
+          revealState = 'fit-ok';
+          maybeReveal();
+        }
+      }
       useTerminalStore.getState().setPaneSize(paneId, { cols, rows });
       if (lastSent && lastSent.cols === cols && lastSent.rows === rows) return;
       lastSent = { cols, rows };
@@ -409,6 +469,50 @@ export function TerminalView({ paneId, clientId, initialSize, autoFocus = true, 
       fitAndResize();
       resizeObserver.observe(container);
       if (autoFocusRef.current) term.focus();
+    });
+
+    // Files dropped from the Finder: their quoted paths are TYPED at the
+    // prompt (like Terminal.app), never run. term.paste honours bracketed
+    // paste, so a shell or an agent sees a paste, not keystrokes.
+    const hasFiles = (event: DragEvent): boolean => event.dataTransfer?.types.includes('Files') ?? false;
+    let dragDepth = 0;
+    const onDragEnter = (event: DragEvent): void => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepth += 1;
+      setDropActive(true);
+    };
+    const onDragOver = (event: DragEvent): void => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    };
+    const onDragLeave = (event: DragEvent): void => {
+      if (!hasFiles(event)) return;
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) setDropActive(false);
+    };
+    const onDrop = (event: DragEvent): void => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dragDepth = 0;
+      setDropActive(false);
+      const files = Array.from(event.dataTransfer?.files ?? []);
+      const text = dropText(files.map((file) => api.terminal.pathForDroppedFile(file)));
+      if (text === '') return;
+      term.paste(text);
+      term.focus();
+    };
+    container.addEventListener('dragenter', onDragEnter);
+    container.addEventListener('dragover', onDragOver);
+    container.addEventListener('dragleave', onDragLeave);
+    container.addEventListener('drop', onDrop);
+    cleanups.push(() => {
+      container.removeEventListener('dragenter', onDragEnter);
+      container.removeEventListener('dragover', onDragOver);
+      container.removeEventListener('dragleave', onDragLeave);
+      container.removeEventListener('drop', onDrop);
     });
 
     const clear = (): void => {
@@ -468,6 +572,7 @@ export function TerminalView({ paneId, clientId, initialSize, autoFocus = true, 
           ref={containerRef}
           data-testid="terminal-container"
           data-client-id={clientId}
+          data-drop-active={dropActive ? 'true' : 'false'}
           className="h-full w-full overflow-hidden"
         />
       </TerminalContextMenu>
@@ -495,6 +600,16 @@ export function TerminalView({ paneId, clientId, initialSize, autoFocus = true, 
           <ArrowDownToLine />
           Bottom
         </button>
+      ) : null}
+      {dropActive ? (
+        <div
+          data-testid="terminal-drop-hint"
+          className="pointer-events-none absolute inset-0 z-10 flex items-end justify-center rounded-sm pb-4 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_70%,transparent)]"
+        >
+          <span className="rounded-full border border-border-strong bg-surface/95 px-2.5 py-1 text-xs text-muted-foreground shadow-[0_6px_18px_rgba(0,0,0,0.45)]">
+            Drop to insert the path — it is not run
+          </span>
+        </div>
       ) : null}
     </div>
   );

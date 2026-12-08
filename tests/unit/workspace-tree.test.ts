@@ -30,6 +30,8 @@ import {
   tabAfterClose,
   toSerializedLayout,
   type LayoutState,
+  liveTabIds,
+  touchRecentTabs,
 } from '../../apps/desktop/src/renderer/src/lib/workspace-layout';
 import { paneViewState, resolvePaneTarget, shouldAttach, type PaneClientView } from '../../apps/desktop/src/renderer/src/lib/pane-state';
 import { matchShortcut, type ShortcutEvent } from '../../apps/desktop/src/renderer/src/lib/shortcuts';
@@ -350,5 +352,33 @@ describe('shortcuts', () => {
     expect(matchShortcut(key('KeyK', { metaKey: false, ctrlKey: true }))).toBeNull();
     expect(matchShortcut(key('KeyD', { metaKey: false }))).toBeNull();
     expect(matchShortcut(key('KeyW', { shiftKey: true }))).toBeNull(); // Close Window (menu role)
+  });
+});
+
+describe('live tabs (most recently shown)', () => {
+  const state = (ids: string[], active: string | null) =>
+    ({ tabs: ids.map((id) => ({ id })), activeTabId: active }) as unknown as Parameters<typeof touchRecentTabs>[1];
+
+  it('puts the active tab first, keeps the previous order, drops closed tabs', () => {
+    expect(touchRecentTabs([], state(['a', 'b'], 'a'))).toEqual(['a']);
+    expect(touchRecentTabs(['a'], state(['a', 'b'], 'b'))).toEqual(['b', 'a']);
+    expect(touchRecentTabs(['b', 'a'], state(['a', 'b'], 'a'))).toEqual(['a', 'b']);
+    expect(touchRecentTabs(['c', 'b', 'a'], state(['a', 'c'], 'c'))).toEqual(['c', 'a']);
+    expect(touchRecentTabs(['a'], state([], null))).toEqual([]);
+  });
+
+  it('never makes a tab live that was never shown (restored layout)', () => {
+    expect([...liveTabIds([], state(['a', 'b', 'c'], 'b'), 6)]).toEqual(['b']);
+  });
+
+  it('keeps the N most recent tabs, always including the active one', () => {
+    const ids = ['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8'];
+    let recent: string[] = [];
+    for (const id of ids) recent = touchRecentTabs(recent, state(ids, id));
+    expect([...liveTabIds(recent, state(ids, 't8'), 6)].sort()).toEqual(['t3', 't4', 't5', 't6', 't7', 't8']);
+    // Showing t1 again evicts the least recently shown (t3).
+    recent = touchRecentTabs(recent, state(ids, 't1'));
+    expect([...liveTabIds(recent, state(ids, 't1'), 6)].sort()).toEqual(['t1', 't4', 't5', 't6', 't7', 't8']);
+    expect([...liveTabIds(recent, state(ids, 't1'), 0)]).toEqual(['t1']);
   });
 });

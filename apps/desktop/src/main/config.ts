@@ -2,6 +2,13 @@ import { TMUX_SESSION_PREFIX, TMUX_SOCKET_NAME } from '@termhub/shared';
 
 const SOCKET_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
+/**
+ * Phase 10: tmux socket of development (unpackaged) builds. The installed
+ * app uses TMUX_SOCKET_NAME (`termhub`); a development build never manages
+ * the same tmux sessions as the installed app.
+ */
+export const DEV_TMUX_SOCKET_NAME = 'termhub-dev';
+
 export class InvalidConfigError extends Error {
   override readonly name = 'InvalidConfigError';
 }
@@ -15,13 +22,16 @@ export interface AppConfig {
 }
 
 /**
- * `TERMHUB_TMUX_SOCKET` lets e2e tests isolate themselves from the real
- * socket. An invalid value is a hard error: silently falling back to the
- * real socket could let tests touch the user's sessions.
+ * Default: `termhub` when packaged, `termhub-dev` otherwise.
+ * `TERMHUB_TMUX_SOCKET` lets e2e tests (and packaged smoke tests) isolate
+ * themselves from the real socket: it is honoured in BOTH builds (it can
+ * only narrow what TermHub touches). An invalid value is a hard error:
+ * silently falling back to the real socket could let tests touch the user's
+ * sessions.
  */
-function resolveSocketName(env: NodeJS.ProcessEnv): string {
+function resolveSocketName(isPackaged: boolean, env: NodeJS.ProcessEnv): string {
   const override = env['TERMHUB_TMUX_SOCKET'];
-  if (override === undefined || override === '') return TMUX_SOCKET_NAME;
+  if (override === undefined || override === '') return isPackaged ? TMUX_SOCKET_NAME : DEV_TMUX_SOCKET_NAME;
   if (!SOCKET_NAME_PATTERN.test(override)) {
     throw new InvalidConfigError('TERMHUB_TMUX_SOCKET must match ^[A-Za-z0-9_-]{1,64}$');
   }
@@ -47,7 +57,7 @@ function resolveDevServerUrl(isPackaged: boolean, env: NodeJS.ProcessEnv): URL |
 
 export function loadAppConfig(isPackaged: boolean, env: NodeJS.ProcessEnv = process.env): AppConfig {
   return {
-    socketName: resolveSocketName(env),
+    socketName: resolveSocketName(isPackaged, env),
     sessionPrefix: TMUX_SESSION_PREFIX,
     devServerUrl: resolveDevServerUrl(isPackaged, env),
   };

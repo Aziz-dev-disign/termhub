@@ -106,6 +106,14 @@ export const InvokeChannel = {
   SystemRecoverDatabase: 'system:recover-database',
   RecordsListUnreadable: 'records:list-unreadable',
   RecordsDeleteUnreadable: 'records:delete-unreadable',
+  // Phase 10 — packaged app onboarding
+  SystemRecheckTmux: 'system:recheck-tmux',
+  SystemGetImportCandidate: 'system:get-import-candidate',
+  SystemImportDevData: 'system:import-dev-data',
+  // Post-MVP — "new version available" notice
+  UpdatesGetStatus: 'updates:get-status',
+  UpdatesCheckNow: 'updates:check-now',
+  UpdatesSetEnabled: 'updates:set-enabled',
 } as const;
 
 /** Renderer -> Main, fire-and-forget (ipcRenderer.send / ipcMain.on). */
@@ -127,6 +135,8 @@ export const EventChannel = {
   SessionsChanged: 'sessions:changed',
   /** Phase 6: a native menu item was chosen (payload: MenuCommandEvent). */
   MenuCommand: 'menu:command',
+  /** Post-MVP: the update check status changed (payload: UpdateStatus). */
+  UpdatesChanged: 'updates:changed',
 } as const;
 
 export type InvokeChannelName = (typeof InvokeChannel)[keyof typeof InvokeChannel];
@@ -536,6 +546,72 @@ export interface RecoverDatabaseResult {
 }
 
 // ---------------------------------------------------------------------------
+// Post-MVP — "new version available" notice (no auto-update: TermHub only
+// tells the user; updating stays `brew upgrade --cask termhub` or the DMG)
+// ---------------------------------------------------------------------------
+
+/**
+ * Update check status. Main asks ONLY the GitHub "latest release" endpoint of
+ * the TermHub repository (no data sent besides a generic User-Agent), at
+ * startup then every 24 h, only in the packaged app and only when enabled
+ * (preference, default ON, switchable in Settings).
+ * - disabled: the user turned checks off.
+ * - unsupported: development build (no check; enabled flag still stored).
+ * - idle: enabled, not checked yet in this run.
+ * - checking / up-to-date / available / error (errorCode: stable code, never a raw message with URLs or tokens).
+ */
+export type UpdateState = 'disabled' | 'unsupported' | 'idle' | 'checking' | 'up-to-date' | 'available' | 'error';
+export interface UpdateRelease {
+  /** Semver without a leading 'v' (e.g. "0.1.2"). */
+  version: string;
+  /** Release page (always https://github.com/<owner>/<repo>/releases/...; validated in Main). */
+  url: string;
+  /** ISO timestamp, when GitHub gives one. */
+  publishedAt: string | null;
+}
+export interface UpdateStatus {
+  enabled: boolean;
+  state: UpdateState;
+  currentVersion: string;
+  /** Set when state is 'available' (newer than currentVersion). */
+  latest: UpdateRelease | null;
+  /** ISO timestamp of the last finished check, if any. */
+  checkedAt: string | null;
+  errorCode: string | null;
+  /** Command shown to the user to update (copy only, never run by TermHub). */
+  upgradeCommand: string;
+}
+export const SetUpdatesEnabledRequestSchema = z.object({ enabled: z.boolean() }).strict();
+export type SetUpdatesEnabledRequest = z.infer<typeof SetUpdatesEnabledRequestSchema>;
+
+// ---------------------------------------------------------------------------
+// Phase 10 — packaged app onboarding (tmux prerequisite, import of dev data)
+// ---------------------------------------------------------------------------
+
+/**
+ * Data of a development build that the installed app can import once.
+ * The source location is decided by Main only (never sent by the renderer).
+ * Offered only when this app's own database is ready and EMPTY (no project,
+ * no session) and a readable source database exists.
+ */
+export type ImportCandidate =
+  | { available: false }
+  | { available: true; projects: number; sessions: number };
+
+/**
+ * Copies the development database into this app's (empty) database: a
+ * consistent snapshot (SQLite backup), the source is NEVER modified nor
+ * moved. Then reconciliation runs: tmux sessions recorded there re-attach.
+ * Refused with IMPORT_NOT_AVAILABLE when the candidate is not available.
+ */
+export const ImportDevDataRequestSchema = z.object({ confirm: z.literal(true) }).strict();
+export type ImportDevDataRequest = z.infer<typeof ImportDevDataRequestSchema>;
+export interface ImportDevDataResult {
+  imported: { projects: number; sessions: number };
+  database: DatabaseStatus;
+}
+
+// ---------------------------------------------------------------------------
 // Phase 8 (review fix) — unreadable records: listed, explicitly deletable
 // ---------------------------------------------------------------------------
 
@@ -934,6 +1010,22 @@ export interface TermHubApi {
     getInfo(): Promise<IpcResult<SystemInfo>>;
     /** Phase 8: destructive-safe recovery of an unreadable database; requires prior user confirmation. */
     recoverDatabase(req: RecoverDatabaseRequest): Promise<IpcResult<RecoverDatabaseResult>>;
+    /**
+     * Phase 10: re-resolves the tmux executable (e.g. after the user ran
+     * `brew install tmux`), starts the engine and reconciles if found.
+     * Returns the updated SystemInfo (tmux.available tells the outcome).
+     */
+    recheckTmux(): Promise<IpcResult<SystemInfo>>;
+    getImportCandidate(): Promise<IpcResult<ImportCandidate>>;
+    importDevData(req: ImportDevDataRequest): Promise<IpcResult<ImportDevDataResult>>;
+  };
+  /** Post-MVP: "new version available" notice. */
+  updates: {
+    getStatus(): Promise<IpcResult<UpdateStatus>>;
+    /** Explicit "Check now" (Settings). Refused (state unchanged) while disabled. */
+    checkNow(): Promise<IpcResult<UpdateStatus>>;
+    setEnabled(req: SetUpdatesEnabledRequest): Promise<IpcResult<UpdateStatus>>;
+    onChanged(listener: (status: UpdateStatus) => void): Unsubscribe;
   };
   /** Phase 8 (review fix): unreadable rows that still hold a unique key. */
   records: {
@@ -1003,6 +1095,13 @@ export interface TermHubApi {
      * process_exited if this is used).
      */
     killSession(req: KillSessionRequest): Promise<IpcResult<void>>;
+    /**
+     * Absolute path of a file the user dropped on a terminal (Electron
+     * `webUtils.getPathForFile`, preload only, no IPC, no file access).
+     * '' when the object is not a dropped file. The renderer only TYPES the
+     * quoted path into the prompt (never runs it).
+     */
+    pathForDroppedFile(file: File): string;
     onData(listener: (event: TerminalDataEvent) => void): Unsubscribe;
     onAttached(listener: (event: TerminalAttachedEvent) => void): Unsubscribe;
     onDetached(listener: (event: TerminalDetachedEvent) => void): Unsubscribe;

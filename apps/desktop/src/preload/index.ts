@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type {
   EventChannel as EventChannelMap,
   InvokeChannel as InvokeChannelMap,
@@ -42,8 +42,14 @@ const InvokeChannel = {
   WorkspaceSaveLayout: 'workspace:save-layout',
   GitStatus: 'git:status',
   SystemRecoverDatabase: 'system:recover-database',
+  SystemRecheckTmux: 'system:recheck-tmux',
+  SystemGetImportCandidate: 'system:get-import-candidate',
+  SystemImportDevData: 'system:import-dev-data',
   RecordsListUnreadable: 'records:list-unreadable',
   RecordsDeleteUnreadable: 'records:delete-unreadable',
+  UpdatesGetStatus: 'updates:get-status',
+  UpdatesCheckNow: 'updates:check-now',
+  UpdatesSetEnabled: 'updates:set-enabled',
 } as const satisfies typeof InvokeChannelMap;
 
 const SendChannel = {
@@ -60,6 +66,7 @@ const EventChannel = {
   TerminalError: 'terminal:error',
   SessionsChanged: 'sessions:changed',
   MenuCommand: 'menu:command',
+  UpdatesChanged: 'updates:changed',
 } as const satisfies typeof EventChannelMap;
 
 type EventChannelName = (typeof EventChannel)[keyof typeof EventChannel];
@@ -77,6 +84,15 @@ const api: TermHubApi = {
   system: {
     getInfo: () => ipcRenderer.invoke(InvokeChannel.SystemGetInfo),
     recoverDatabase: (req) => ipcRenderer.invoke(InvokeChannel.SystemRecoverDatabase, req),
+    recheckTmux: () => ipcRenderer.invoke(InvokeChannel.SystemRecheckTmux),
+    getImportCandidate: () => ipcRenderer.invoke(InvokeChannel.SystemGetImportCandidate),
+    importDevData: (req) => ipcRenderer.invoke(InvokeChannel.SystemImportDevData, req),
+  },
+  updates: {
+    getStatus: () => ipcRenderer.invoke(InvokeChannel.UpdatesGetStatus),
+    checkNow: () => ipcRenderer.invoke(InvokeChannel.UpdatesCheckNow),
+    setEnabled: (req) => ipcRenderer.invoke(InvokeChannel.UpdatesSetEnabled, req),
+    onChanged: (listener) => subscribe(EventChannel.UpdatesChanged, listener),
   },
   records: {
     listUnreadable: () => ipcRenderer.invoke(InvokeChannel.RecordsListUnreadable),
@@ -128,6 +144,14 @@ const api: TermHubApi = {
     ack: (req) => ipcRenderer.send(SendChannel.TerminalAck, req),
     getSessionInfo: (req) => ipcRenderer.invoke(InvokeChannel.TerminalGetSessionInfo, req),
     killSession: (req) => ipcRenderer.invoke(InvokeChannel.TerminalKillSession, req),
+    pathForDroppedFile: (file) => {
+      if (!(file instanceof File)) return '';
+      try {
+        return webUtils.getPathForFile(file);
+      } catch {
+        return '';
+      }
+    },
     onData: (listener) => subscribe(EventChannel.TerminalData, listener),
     onAttached: (listener) => subscribe(EventChannel.TerminalAttached, listener),
     onDetached: (listener) => subscribe(EventChannel.TerminalDetached, listener),

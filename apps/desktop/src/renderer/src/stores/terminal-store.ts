@@ -86,6 +86,14 @@ interface TerminalState {
   attachPane: (paneId: string, sessionName: string) => Promise<void>;
   /** User "Detach": the pane keeps its session and shows "Not attached". */
   detachPane: (paneId: string) => Promise<void>;
+  /**
+   * Replaces the pane's client with a new one attached at the pane's current
+   * (measured) size: the attach snapshot is then drawn for exactly the size
+   * the terminal shows. Used when the terminal fitted to a size different
+   * from its attach size. Detach + attach only: tmux and the processes are
+   * untouched.
+   */
+  reattachPane: (paneId: string) => Promise<void>;
   /** The pane's tab is hidden: detach, remember to re-attach when shown. */
   suspendPane: (paneId: string) => Promise<void>;
   /** The pane closed or changed target: detach and forget its state. */
@@ -443,6 +451,22 @@ export const useTerminalStore = create<TerminalState>()((set, get) => {
       await enqueue(paneId, async () => {
         if (isStale(paneId, token)) return;
         if (await detachClient(paneId)) patchPane(paneId, { status: 'detached', suspended: false });
+      });
+      get().refreshSessions();
+    },
+
+    reattachPane: async (paneId) => {
+      const sessionName = get().panes[paneId]?.client?.sessionName;
+      if (!sessionName) return;
+      const token = nextToken(paneId);
+      patchPane(paneId, { status: 'attaching' });
+      await enqueue(paneId, async () => {
+        if (isStale(paneId, token)) return;
+        if (!(await detachClient(paneId))) {
+          if (!isStale(paneId, token)) patchPane(paneId, { status: get().panes[paneId]?.client ? 'attached' : 'error' });
+          return;
+        }
+        await runAttach(paneId, sessionName, token);
       });
       get().refreshSessions();
     },

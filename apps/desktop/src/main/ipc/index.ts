@@ -8,6 +8,7 @@ import { registerRecordHandlers } from './records';
 import { registerSessionHandlers } from './sessions';
 import { registerSystemHandlers } from './system';
 import { registerTerminalHandlers } from './terminal';
+import { registerUpdateHandlers } from './updates';
 import { registerWorkspaceHandlers } from './workspace';
 
 export type MainIpcRegistrar = IpcRegistrar<IpcMainInvokeEvent, IpcMainEvent>;
@@ -33,4 +34,5 @@ export function registerIpcHandlers(ctx: AppContext): void {
   registerAgentHandlers(ipc, ctx);
   registerGitHandlers(ipc, ctx);
   registerRecordHandlers(ipc, ctx);
+  registerUpdateHandlers(ipc, ctx);
 }

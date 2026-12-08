@@ -1,9 +1,9 @@
-import { chmodSync, existsSync, lstatSync, renameSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { chmodSync, existsSync, lstatSync, renameSync, rmSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import type { DatabaseStatus, RecoverDatabaseResult } from '@termhub/shared';
 import type { OpenDatabaseOptions, TermHubDatabase } from '@termhub/database';
 import { describeError, type Logger } from '../logger';
-import { DatabaseNotRecoverableError } from './errors';
+import { DatabaseNotRecoverableError, IMPORT_NOT_AVAILABLE_MESSAGES, ImportNotAvailableError } from './errors';
 
 /** File name of the metadata store inside Electron's userData directory. */
 export const DATABASE_FILE_NAME = 'termhub.db';
@@ -15,6 +15,15 @@ const SIDE_FILE_SUFFIXES = ['', '-wal', '-shm', '-journal'];
 
 /** Infix of a set-aside database: `<file>.corrupt-<timestamp>` (+ `-1`, `-2`... if taken). */
 export const CORRUPT_BACKUP_INFIX = '.corrupt-';
+/** Phase 10: infix of the (empty) database set aside by an import: `<file>.pre-import-<timestamp>`. */
+export const PRE_IMPORT_BACKUP_INFIX = '.pre-import-';
+
+/** Phase 10: outcome of a successful database swap (import). */
+export interface ReplaceDatabaseResult {
+  database: DatabaseStatus;
+  /** Where the previous (empty) database was set aside. */
+  backupPath: string;
+}
 
 export const DATABASE_MESSAGES = {
   open: 'The TermHub database could not be opened. The file was left untouched; terminal features remain available.',
@@ -103,6 +112,11 @@ export class DatabaseService {
     return this.currentStatus;
   }
 
+  /** Absolute path of the database file (Main only; never sent to the renderer by this service). */
+  get filePath(): string {
+    return this.options.filePath;
+  }
+
   /** The open database, or null when unavailable (callers must handle it). */
   get database(): TermHubDatabase | null {
     return this.db;
@@ -171,10 +185,77 @@ export class DatabaseService {
     return { backupPath, database };
   }
 
-  /** `<file>.corrupt-<timestamp>` such that none of its side-file names exists either. */
-  private freeBackupPath(): string {
+  /**
+   * Phase 10 — import: replaces the open, EMPTY database by `preparedPath`
+   * (a migrated snapshot in the same directory, see snapshotDatabase).
+   * Synchronous: atomic with respect to every other Main operation.
+   *
+   * Refused (ImportNotAvailableError, nothing changed) unless the database is
+   * open and holds no project and no session row (readable or not). Then:
+   * close -> rename the database and its side files to
+   * `<file>.pre-import-<timestamp>[-wal|-shm|-journal]` (never deleted) ->
+   * rename `preparedPath` into place -> open (migrations, 0600). Any failure
+   * moves everything back and reopens the previous database: the prepared
+   * file is back at `preparedPath` (the caller removes it), nothing is lost.
+   */
+  replaceWith(preparedPath: string): ReplaceDatabaseResult {
+    const { filePath, logger } = this.options;
+    const db = this.db;
+    if (!db) throw new ImportNotAvailableError(IMPORT_NOT_AVAILABLE_MESSAGES.databaseUnavailable);
+    const counts = db.rowCounts();
+    if (counts.projects > 0 || counts.sessions > 0) throw new ImportNotAvailableError(IMPORT_NOT_AVAILABLE_MESSAGES.notEmpty);
+    if (dirname(preparedPath) !== dirname(filePath) || preparedPath === filePath || !isRegularFile(preparedPath)) {
+      throw new TypeError('replaceWith: the prepared database must be a regular file next to the database');
+    }
+
+    const backupPath = this.freeBackupPath(PRE_IMPORT_BACKUP_INFIX);
+    this.close();
+    const done: Array<{ from: string; to: string }> = [];
+    try {
+      for (const suffix of SIDE_FILE_SUFFIXES) {
+        const from = filePath + suffix;
+        if (!pathExists(from)) continue;
+        renameSync(from, backupPath + suffix);
+        done.push({ from, to: backupPath + suffix });
+      }
+      if (SIDE_FILE_SUFFIXES.some((suffix) => pathExists(filePath + suffix))) {
+        throw new Error('a database file reappeared while it was being set aside');
+      }
+      renameSync(preparedPath, filePath);
+      done.push({ from: preparedPath, to: filePath });
+    } catch (err) {
+      logger.error('database import swap failed: files restored', { file: basename(filePath), error: describeError(err) });
+      this.rollback(done);
+      this.open();
+      throw new ImportNotAvailableError(IMPORT_NOT_AVAILABLE_MESSAGES.failed);
+    }
+
+    const database = this.open();
+    if (database.status !== 'ready') {
+      logger.error('imported database could not be opened: previous database restored', { file: basename(filePath) });
+      this.close();
+      // Side files left by the failed open belong to the imported copy (the
+      // previous ones were all set aside above): they must not be replayed
+      // into the restored database.
+      for (const suffix of SIDE_FILE_SUFFIXES.slice(1)) {
+        if (pathExists(filePath + suffix)) rmSync(filePath + suffix, { force: true });
+      }
+      this.rollback(done);
+      this.open();
+      throw new ImportNotAvailableError(IMPORT_NOT_AVAILABLE_MESSAGES.failed);
+    }
+    logger.info('database imported; previous empty database set aside', {
+      file: basename(filePath),
+      backup: basename(backupPath),
+      files: done.length - 1,
+    });
+    return { database, backupPath };
+  }
+
+  /** `<file><infix><timestamp>` such that none of its side-file names exists either. */
+  private freeBackupPath(infix: string = CORRUPT_BACKUP_INFIX): string {
     const stamp = new Date((this.options.now ?? Date.now)()).toISOString().replace(/[:.]/g, '-');
-    const base = `${this.options.filePath}${CORRUPT_BACKUP_INFIX}${stamp}`;
+    const base = `${this.options.filePath}${infix}${stamp}`;
     for (let n = 0; n < 1000; n += 1) {
       const candidate = n === 0 ? base : `${base}-${n}`;
       if (!SIDE_FILE_SUFFIXES.some((suffix) => pathExists(candidate + suffix))) return candidate;

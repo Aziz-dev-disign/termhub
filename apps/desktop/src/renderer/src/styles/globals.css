@@ -208,3 +208,13 @@
   border: 2px solid transparent;
   background-clip: padding-box;
 }
+
+/* Pane loader (PaneLoader.tsx): delayed fade-in, so a fast attach shows nothing. */
+@keyframes th-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

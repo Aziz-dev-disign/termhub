@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { copyText } from '@renderer/lib/clipboard';
 import type { TmuxSessionDetails } from '@termhub/shared';
 import { Activity, Check, Copy, Folder, Hash, Maximize2, RotateCcw, Square, SquareTerminal, Unplug } from 'lucide-react';
 
@@ -126,15 +127,10 @@ function SessionDetailsRow({ details }: { details: TmuxSessionDetails | null }) 
 function ExternalSessionId({ id }: { id: string }) {
   const [copied, setCopied] = useState(false);
   const copy = (): void => {
-    navigator.clipboard
-      .writeText(id)
-      .then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      })
-      .catch(() => {
-        // Clipboard refused (rare): the id stays selectable in the tooltip / text.
-      });
+    // Copy refused (rare): the id stays selectable in the tooltip / text.
+    if (!copyText(id)) return;
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
   };
   return (
     <button

@@ -61,6 +61,8 @@ export function createMainWindow(ctx: Pick<AppContext, 'config' | 'senderValidat
       allowRunningInsecureContent: false,
       webviewTag: false,
       spellcheck: false,
+      // Phase 10 (L7): no DevTools at all in the packaged app.
+      devTools: !app.isPackaged,
     },
   });
 

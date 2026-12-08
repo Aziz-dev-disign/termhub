@@ -82,8 +82,8 @@ const KIND_LABEL: Record<Item['kind'], string> = {
 
 /**
  * Global search (Cmd+K, CDC §14): projects, TermHub sessions, unlinked tmux
- * sessions and actions. Up/Down to move, Enter to open, Option+Enter to open
- * a session in a new tab, Esc to close. Opening only shows / attaches: it
+ * sessions and actions. Up/Down to move, Enter to open (a session opens in a new
+ * tab), Option+Enter to show it in the current pane, Esc to close. Opening only shows / attaches: it
  * never starts or restarts a session.
  */
 export function CommandPalette() {
@@ -232,7 +232,7 @@ function PaletteContent({ onDone }: { onDone: () => void }) {
         </span>
         <span className="flex items-center gap-1">
           <Kbd>⌥↵</Kbd>
-          open in new tab
+          open in current pane
         </span>
       </div>
     </DialogContent>

@@ -18,14 +18,22 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "npm run build && playwright test",
-    "rebuild:native": "electron-rebuild -f -w better-sqlite3 -m apps/desktop"
+    "rebuild:native": "electron-rebuild -f -w better-sqlite3 -m apps/desktop",
+    "dist": "npm run build && node scripts/packaging/dist.mjs --arch all",
+    "dist:arm64": "npm run build && node scripts/packaging/dist.mjs --arch arm64",
+    "dist:x64": "npm run build && node scripts/packaging/dist.mjs --arch x64",
+    "dist:package": "node scripts/packaging/dist.mjs --arch all --no-verify",
+    "dist:verify": "node scripts/packaging/verify-app.mjs",
+    "release": "node scripts/release/release.mjs"
   },
   "devDependencies": {
+    "@electron/fuses": "^1.8.0",
     "@electron/rebuild": "^4.2.1",
     "@playwright/test": "1.65",
     "@types/node": "^24.19.4",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "typescript": "^5.9.3",
     "vite": "^8.4.1",

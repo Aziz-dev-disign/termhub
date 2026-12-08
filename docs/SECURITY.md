@@ -596,3 +596,110 @@ signing and notarization; entitlements limited to
 every `TERMHUB_*` test hook ignored when `app.isPackaged` (L5), and the
 crash-dump check (L9b) on the packaged app. App icon:
 `apps/desktop/build/icon.icns`.
+
+### 18b. Phase 10 status (verified on the packaged app)
+
+- **Fuses**: all eight values above, set by electron-builder's `electronFuses`
+  before signing; verified with `npx @electron/fuses read` and in practice
+  (`ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS=--require`, `--inspect` all
+  ineffective; a tampered `app.asar` aborts with an integrity failure).
+  `npm run dist:verify` (`scripts/packaging/verify-app.mjs`) re-checks them.
+- **Remote debugging**: no fuse covers `--remote-debugging-port` /
+  `--remote-debugging-pipe`; the packaged app exits at startup when either
+  switch is present (`lifecycle/startup.ts`).
+- **L5 done**: `main/test-hooks.ts` reads every `TERMHUB_*` hook once at
+  startup and returns none when packaged; agent detection drops `TERMHUB_*`
+  from its env when packaged. `TERMHUB_TMUX_SOCKET` stays honoured (it only
+  isolates; validated).
+- **L7 done**: `webPreferences.devTools: !app.isPackaged`; the devtools and
+  reload menu items exist only with a dev server URL.
+- **L9b verified**: after a renderer crash of the packaged app, no
+  `Crashpad` directory and no `.dmp` file under userData.
+- **Signing — accepted exception (no Apple Developer account yet)**: the
+  shared build is **ad-hoc** signed and therefore built **without hardened
+  runtime**. Evidence: hardened runtime + ad-hoc signature fails at launch
+  (`dyld: Library not loaded: @rpath/Electron Framework.framework … mapping
+  process and mapped file (non-platform) have different Team IDs`); the only
+  workaround, `disable-library-validation`, stays forbidden. Fuses, ASAR
+  integrity, sandbox, CSP and IPC validation are unaffected. Setting
+  `CSC_NAME`/`CSC_LINK` switches to Developer ID **with** hardened runtime
+  (`allow-jit` only) and `forceCodeSigning`; `APPLE_KEYCHAIN_PROFILE` adds
+  notarization (refused without an identity). No secret in the repo.
+- **Open decision for Developer ID builds**: hardened runtime blocks Apple
+  Events sent from TermHub shells (`osascript`) unless
+  `com.apple.security.automation.apple-events` is added; decide when signing
+  goes live.
+- **Data separation**: the packaged app uses `~/Library/Application
+  Support/TermHub` and tmux socket `termhub`; development builds use
+  `@termhub/desktop` and socket `termhub-dev`. The one-time dev-data import
+  only byte-copies the source (db, `-wal`, `-journal`; stable inode/size/mtime
+  checked), never opens it in place, sets the previous own database aside
+  (`.pre-import-<ts>`, never deleted) and rolls back on any failure. Work files
+  of an interrupted import are removed at the next startup.
+- **Dependencies**: `npm audit --omit=dev` → 0. electron-builder 26 adds
+  build-time-only advisories (glob, minimatch, @electron/asar,
+  electron-winstaller chain); none ships in the app (the staged app only
+  contains `better-sqlite3`, `zod` and their production dependencies).
+
+### 18c. Distribution: architectures, stable self-signed identity, Homebrew
+
+- **Architectures**: one DMG per architecture (`arm64`, `x64`; not universal).
+  `stage-app.mjs --arch` keeps only `better-sqlite3/prebuilds/darwin-<arch>.node`
+  and the builder `files` filter excludes the others again; `verify-app.mjs`
+  checks that it is the only native module (none inside `app.asar`) and that
+  every Mach-O file of the bundle is of the target architecture only. Fuses
+  and ASAR integrity are identical for both. The x64 build was run under
+  Rosetta 2 with an isolated userData and tmux socket (database created,
+  control-mode client attached, session kept after quit).
+- **Stable self-signed signing** (`TERMHUB_SIGNING_IDENTITY`,
+  `scripts/packaging/signing.mjs`): a self-signed certificate (EKU
+  codeSigning only, not a CA, RSA 3072, 10 years) created once by
+  `scripts/release/create-signing-identity.sh` in the maintainer's keychain;
+  `codesign` may use the key (`-T /usr/bin/codesign`). **No trust setting** is
+  added (codesign signs with an untrusted certificate; users' Macs never need
+  it). Designated requirement of every build:
+  `identifier "app.termhub.desktop" and certificate leaf = H"<sha1>"` (helpers:
+  their own identifier, same certificate), instead of an ad-hoc `cdhash`.
+  Verified: two builds with different contents have different CDHashes and
+  the same requirement; one satisfies the other's requirement
+  (`codesign --verify -R=…`), an ad-hoc build does not.
+- **What it does not give**: no Team ID, so still **no hardened runtime**
+  (same library-validation reason as §18b; `disable-library-validation`
+  stays forbidden), no notarization, `spctl --assess` still rejects the app.
+  The certificate proves continuity between TermHub releases, not identity:
+  anyone can create a certificate with the same name, but not with the same
+  key (the requirement pins the certificate hash). The private key must stay
+  private and backed up offline; losing it means a new identity (one more
+  round of macOS prompts for every user).
+- **Explicit identity**: for ad-hoc and self-signed builds the identity is set
+  explicitly through a custom `mac.sign` (electron-builder's own lookup only
+  lists trusted identities and, for the ad-hoc qualifier `-`, would pick any
+  trusted non-Apple identity whose name contains a hyphen). `--timestamp=none`
+  (no Apple timestamp server for non-Developer-ID builds). Developer ID builds
+  keep electron-builder's signing, hardened runtime and notarization.
+- **Homebrew (7.0.19, verified with a local tap)**: casks from third-party
+  taps require tap trust (Homebrew ≥ 6); installing the fully-qualified name
+  trusts that cask only. Homebrew installs the unnotarized app **with**
+  quarantine (`com.apple.quarantine` flags `0381`), so Gatekeeper blocks the
+  first launch until the user approves it once. On `brew upgrade`, Homebrew
+  carries the approval (flag `0x40`) to the new version only if the old app
+  was approved/unquarantined **and** the new app satisfies the old designated
+  requirement: verified with the stable identity (no warning, new app
+  approved, launches); with ad-hoc builds it prints `termhub's signer changed
+  so macOS may prompt at next launch` and the new app is unapproved.
+- **No quarantine removal in the cask**: a `postflight` running
+  `xattr -dr com.apple.quarantine` does execute on this Homebrew (verified) and
+  removes every Gatekeeper check for TermHub. The cask deliberately does not
+  do it: the one-time "Open Anyway" approval keeps Gatekeeper (and its
+  malware scan) in the loop, and the stable identity makes it a one-time
+  step. Users who want to skip it can run the documented `xattr` command
+  themselves (INSTALL.md §3, method 2).
+- **Zap** removes only TermHub's own files (userData, preferences, saved
+  state) and only with `brew uninstall --zap`; Homebrew never stops tmux
+  sessions. `uninstall quit:` quits TermHub before upgrade/uninstall, which
+  detaches clients and keeps sessions (§12).
+- **Releases**: `scripts/release/release.mjs` is a dry run by default; with
+  `--publish` it refuses a dirty tree, an existing tag, an unpushed HEAD or a
+  missing stable identity (unless `--allow-ad-hoc`), and creates the release
+  with `gh` (arguments, no shell). No token or secret is stored in the
+  repository.

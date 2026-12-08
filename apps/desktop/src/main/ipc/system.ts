@@ -1,4 +1,4 @@
-import { InvokeChannel, RecoverDatabaseRequestSchema } from '@termhub/shared';
+import { ImportDevDataRequestSchema, InvokeChannel, RecoverDatabaseRequestSchema } from '@termhub/shared';
 import type { AppContext } from '../services/app-context';
 import type { MainIpcRegistrar } from './index';
 
@@ -13,4 +13,11 @@ export function registerSystemHandlers(ipc: MainIpcRegistrar, ctx: AppContext): 
   // (`confirm: true`, strict schema). Refused unless the database status is
   // `error` + `recoverable` (DATABASE_NOT_RECOVERABLE).
   ipc.handleInvoke(InvokeChannel.SystemRecoverDatabase, RecoverDatabaseRequestSchema, () => ctx.recovery.recover());
+  // Phase 10: "Check again" on the tmux onboarding screen. No payload.
+  ipc.handleInvoke(InvokeChannel.SystemRecheckTmux, null, () => ctx.tmuxRecheck.recheck());
+  // Phase 10: the source location is decided by Main only; the renderer only
+  // learns whether an import is possible and the counts.
+  ipc.handleInvoke(InvokeChannel.SystemGetImportCandidate, null, () => ctx.devImport.getCandidate());
+  // Phase 10: `confirm: true` only (strict): the user confirmed in the dialog.
+  ipc.handleInvoke(InvokeChannel.SystemImportDevData, ImportDevDataRequestSchema, () => ctx.devImport.importDevData());
 }
