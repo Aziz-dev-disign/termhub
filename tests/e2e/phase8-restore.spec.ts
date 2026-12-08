@@ -923,9 +923,10 @@ test('unreadable database: degraded mode, terminal usable; confirmed recovery ke
   expect(sha256(dbFile)).toBe(hash);
   expect(sha256(`${dbFile}-wal`)).toBe(walHash);
 
-  // Settings shows the same block; the floating notice is hidden there.
+  // Settings > Diagnostics shows the same block; the floating notice is hidden there.
   await page.getByTestId('nav-settings').click();
   await expect(page.getByTestId('view-settings')).toBeVisible();
+  await page.getByTestId('settings-nav-diagnostics').click();
   await expect(page.getByTestId('database-error')).toHaveCount(1);
   await page.getByTestId('nav-workspace').click();
   await expect(page.getByTestId('database-error')).toHaveCount(1);

@@ -240,6 +240,7 @@ async function expectDbReady(page: Page, expectedDbPath: string): Promise<DbStat
   expect(info.database.appliedMigrations).toBeGreaterThanOrEqual(1);
 
   await openSettings(page);
+  await page.getByTestId('settings-nav-diagnostics').click();
   await expect(page.getByTestId('settings-db-path')).toContainText(expectedDbPath);
   const migrationsText = (await page.getByTestId('settings-db-migrations').textContent()) ?? '';
   const numbers = (migrationsText.match(/\d+/g) ?? []).map(Number);
@@ -356,6 +357,7 @@ test('database is initialized: ready, shown in settings, schema on disk, mode 06
   const info = await getSystemInfo(page);
   expect(info.appVersion).toMatch(/\S/);
   await openSettings(page);
+  await page.getByTestId('settings-nav-diagnostics').click();
   await expect(page.getByTestId('settings-app-version')).toContainText(info.appVersion);
   await openWorkspace(page);
 
@@ -492,7 +494,7 @@ test('renderer isolation still holds with the Phase 1 UI', async () => {
     expect(probe.bufferType, view).toBe('undefined');
     // Phase 2 added the `projects` and `workspace` namespaces, Phase 4 `sessions`, Phase 5 `agents`,
     // Phase 6 `edit` (paste through Main) and `menu` (native menu commands), Phase 7 `git`.
-    expect(probe.apiKeys, view).toEqual(['agents', 'edit', 'git', 'menu', 'projects', 'records', 'sessions', 'system', 'terminal', 'updates', 'workspace']);
+    expect(probe.apiKeys, view).toEqual(['agents', 'edit', 'git', 'menu', 'projects', 'records', 'sessions', 'system', 'terminal', 'terminalArt', 'updates', 'workspace']);
     // Phase 8 added system.recoverDatabase.
     expect(probe.systemKeys, view).toEqual(['getImportCandidate', 'getInfo', 'importDevData', 'recheckTmux', 'recoverDatabase']);
   }

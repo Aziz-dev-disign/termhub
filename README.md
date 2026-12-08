@@ -162,6 +162,7 @@ Installation pour les utilisateurs : `brew install --cask aziz-dev-disign/termhu
 - [`docs/SECURITY.md`](docs/SECURITY.md) : règles de sécurité.
 - [`docs/INSTALL.md`](docs/INSTALL.md) : installation (Homebrew ou DMG), premier lancement, mises à jour, désinstallation.
 - [`docs/RELEASING.md`](docs/RELEASING.md) : identité de signature stable, build, publication d'une version et du cask Homebrew, Developer ID.
+- [`TERMHUB_SETTINGS_PREFERENCES.md`](TERMHUB_SETTINGS_PREFERENCES.md) et [`docs/SETTINGS_PLAN.md`](docs/SETTINGS_PLAN.md) : spécification des Réglages, décisions validées et avancement par lot.
 - [`tests/README.md`](tests/README.md) : stratégie de tests.
 
 ## Identité visuelle

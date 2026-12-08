@@ -51,10 +51,10 @@ function Item({
   );
 }
 
-/** Opens Settings, where the full details live. */
+/** Opens Settings > Diagnostics, where the full engine and database details live. */
 function useOpenSettings(): () => void {
-  const navigate = useUiStore((s) => s.navigate);
-  return () => navigate('settings');
+  const openSettings = useUiStore((s) => s.openSettings);
+  return () => openSettings('diagnostics');
 }
 
 function EngineItem() {

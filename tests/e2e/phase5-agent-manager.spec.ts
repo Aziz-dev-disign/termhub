@@ -303,8 +303,9 @@ test('detection: real Claude available with its version, real Codex missing (doc
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('new-session-dialog')).toBeHidden();
 
-  // Settings > Agents.
+  // Settings > Agents & CLI.
   await page.getByTestId('nav-settings').click();
+  await page.getByTestId('settings-nav-agents').click();
   const panel = page.getByTestId('agents-panel');
   await expect(panel).toBeVisible();
   const claudeRow = panel.locator('[data-testid="agent-row"][data-agent-type="claude-code"]');

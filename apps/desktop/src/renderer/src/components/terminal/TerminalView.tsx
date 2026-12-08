@@ -10,6 +10,12 @@ import { isAppShortcut } from '@renderer/lib/shortcuts';
 import { getTermHubApi } from '@renderer/lib/termhub-api';
 import { dropText } from '@renderer/lib/shell-quote';
 import { subscribeTerminalData } from '@renderer/lib/terminal-data-bus';
+import {
+  SCROLLBACK_LINES,
+  TERMINAL_FONT_FAMILY,
+  TERMINAL_FONT_SIZE,
+  TERMINAL_LINE_HEIGHT,
+} from '@renderer/lib/terminal-defaults';
 import { registerTerminal, rememberFit, setCellSize } from '@renderer/lib/terminal-registry';
 import { cn } from '@renderer/lib/utils';
 import { useTerminalArtStore } from '@renderer/stores/terminal-art-store';
@@ -18,13 +24,9 @@ import { useTerminalStore } from '@renderer/stores/terminal-store';
 import { TerminalContextMenu } from './TerminalContextMenu';
 import { TerminalSearchOverlay, type SearchQuery, type SearchResults } from './TerminalSearchOverlay';
 
-const TERMINAL_FONT_FAMILY = '"JetBrains Mono", ui-monospace, Menlo, monospace';
-const TERMINAL_FONT_SIZE = 13;
 const RESIZE_DEBOUNCE_MS = 50;
 /** Keep each IPC write well under MAX_WRITE_LENGTH (large pastes are chunked). */
 const WRITE_CHUNK_SIZE = 64 * 1024;
-/** Lines kept by xterm. tmux pushes scrolled-off lines here (native scrollback). */
-const SCROLLBACK_LINES = 10_000;
 /** Max length of a selection used to prefill the search field. */
 const SEARCH_PREFILL_MAX = 200;
 
@@ -275,7 +277,7 @@ export function TerminalView({
       rows: initialSize.rows,
       fontFamily: TERMINAL_FONT_FAMILY,
       fontSize: TERMINAL_FONT_SIZE,
-      lineHeight: 1.15,
+      lineHeight: TERMINAL_LINE_HEIGHT,
       cursorBlink: true,
       cursorStyle: 'block',
       // Required by `term.unicode` (Unicode11Addon) and by the decorations
