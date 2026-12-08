@@ -12,6 +12,7 @@ import { dropText } from '@renderer/lib/shell-quote';
 import { subscribeTerminalData } from '@renderer/lib/terminal-data-bus';
 import { registerTerminal, rememberFit, setCellSize } from '@renderer/lib/terminal-registry';
 import { cn } from '@renderer/lib/utils';
+import { useTerminalArtStore } from '@renderer/stores/terminal-art-store';
 import { useTerminalStore } from '@renderer/stores/terminal-store';
 
 import { TerminalContextMenu } from './TerminalContextMenu';
@@ -37,8 +38,9 @@ const SEARCH_DECORATIONS: NonNullable<ISearchOptions['decorations']> = {
   activeMatchColorOverviewRuler: '#E5B567',
 };
 
-const TERMINAL_THEME: ITheme = {
-  background: '#171719',
+const TERMINAL_BACKGROUND = '#171719';
+
+const BASE_TERMINAL_THEME: Omit<ITheme, 'background'> = {
   foreground: '#F4F4F5',
   cursor: '#9B80F5',
   cursorAccent: '#171719',
@@ -61,6 +63,17 @@ const TERMINAL_THEME: ITheme = {
   brightCyan: '#86D7E0',
   brightWhite: '#F4F4F5',
 };
+
+/**
+ * Phase 12 (accepted extension, 2026-12-08): when Terminal Art is enabled
+ * and has a rendered image, xterm's OWN background becomes transparent so
+ * the independent CSS layer behind it (TerminalArtBackdrop, in PaneView)
+ * shows through untouched cells. This only changes a theme color — no data
+ * ever crosses into or out of the tmux/xterm data stream because of it.
+ */
+function terminalTheme(transparentBackground: boolean): ITheme {
+  return { ...BASE_TERMINAL_THEME, background: transparentBackground ? 'rgba(0, 0, 0, 0)' : TERMINAL_BACKGROUND };
+}
 
 interface TerminalViewProps {
   /** Workspace pane owning this terminal (size reporting, action registry). */
@@ -172,6 +185,10 @@ export function TerminalView({
   const [focused, setFocused] = useState(false);
   const [dropActive, setDropActive] = useState(false);
 
+  const terminalArtActive = useTerminalArtStore((s) => Boolean(s.preferences?.enabled && s.rendered?.available));
+  const terminalArtActiveRef = useRef(terminalArtActive);
+  terminalArtActiveRef.current = terminalArtActive;
+
   const autoFocusRef = useRef(autoFocus);
   autoFocusRef.current = autoFocus;
   const onFirstOutputRef = useRef(onFirstOutput);
@@ -266,7 +283,7 @@ export function TerminalView({
       allowProposedApi: true,
       scrollback: SCROLLBACK_LINES,
       macOptionIsMeta: true,
-      theme: TERMINAL_THEME,
+      theme: terminalTheme(terminalArtActiveRef.current),
     });
     termRef.current = term;
     const fitAddon = new FitAddon();
@@ -537,6 +554,12 @@ export function TerminalView({
     };
   // initialSize is fixed for a given client (the view is keyed by clientId).
   }, [clientId, paneId]);
+
+  // Toggling Terminal Art on/off while this terminal is already open updates
+  // its background live, without recreating the instance.
+  useEffect(() => {
+    if (termRef.current) termRef.current.options.theme = terminalTheme(terminalArtActive);
+  }, [terminalArtActive]);
 
   const scrollToBottom = (): void => {
     termRef.current?.scrollToBottom();

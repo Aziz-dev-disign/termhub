@@ -217,3 +217,22 @@ export class ImportNotAvailableError extends Error {
     super(message);
   }
 }
+
+// ---------------------------------------------------------------------------
+// Phase 12 — Terminal Art (background ASCII art). Same rule: user-safe
+// messages only.
+// ---------------------------------------------------------------------------
+
+export class TerminalArtImageNotFoundError extends Error {
+  override readonly name = 'TerminalArtImageNotFoundError';
+  constructor() {
+    super('This image no longer exists.');
+  }
+}
+
+export class TerminalArtImageLimitError extends Error {
+  override readonly name = 'TerminalArtImageLimitError';
+  constructor(readonly max: number) {
+    super(`At most ${max} imported images are kept. Remove one before importing another.`);
+  }
+}

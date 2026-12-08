@@ -16,6 +16,7 @@ import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 import { PaneLoader } from './PaneLoader';
 import { PaneSessionPicker } from './PaneSessionPicker';
 import { SessionEndedPanel } from './SessionEndedPanel';
+import { TerminalArtBackdrop } from './TerminalArtBackdrop';
 import { TerminalEmptyState } from './TerminalEmptyState';
 
 /** The loader gives up waiting for the first output after this delay (an idle client may send nothing). */
@@ -160,6 +161,8 @@ export function PaneView({ paneId, target, active, split, visible }: PaneViewPro
     >
       {split ? <PaneHeader pane={pane} active={active} /> : null}
       <div ref={hostRef} className="relative min-h-0 flex-1">
+        {/* Behind everything, including an attached xterm.js instance made transparent for it (TerminalView). */}
+        <TerminalArtBackdrop />
         {client ? (
           <div
             // Subtle focus indicator: a faint inset ring while the terminal has focus.
@@ -179,11 +182,17 @@ export function PaneView({ paneId, target, active, split, visible }: PaneViewPro
         ) : pane.state === 'attaching' ? (
           <PaneLoader label={paneLabel(pane)} />
         ) : target.kind === 'empty' ? (
-          <PaneSessionPicker paneId={paneId} />
+          <div className="relative h-full">
+            <PaneSessionPicker paneId={paneId} />
+          </div>
         ) : pane.state === 'ended' && pane.record ? (
-          <SessionEndedPanel session={pane.record} lastExit={pane.client?.lastExit ?? null} />
+          <div className="relative h-full">
+            <SessionEndedPanel session={pane.record} lastExit={pane.client?.lastExit ?? null} />
+          </div>
         ) : (
-          <TerminalEmptyState pane={pane} />
+          <div className="relative h-full">
+            <TerminalEmptyState pane={pane} />
+          </div>
         )}
       </div>
     </div>

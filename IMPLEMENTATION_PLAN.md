@@ -704,6 +704,119 @@ TermHub peut être installé et utilisé comme une application macOS indépendan
 
 ---
 
+# 13bis. Phase 11 — Onglet Accueil (vue d'ensemble des projets)
+
+**Statut : implémentée (2026-12-08), avec une extension à risque accepté (voir ci-dessous).**
+Demandée après la Phase 9, sur le modèle visuel d'une maquette externe ("Track Your Shit"). Décisions déjà tranchées avec l'utilisateur (2026-12-08) :
+
+- **Pas de comptabilité tokens/coûts.** `CAHIER_DES_CHARGES.md` §16 l'exclut explicitement du MVP. On n'ajoute aucun calcul, agrégation ou stockage de tokens côté TermHub.
+- **Pas d'historique de conversation agent.** Également exclu du MVP (§16).
+- **"Sessions Claude"** = les sessions TermHub déjà suivies en base dont `agentType = 'claude-code'` (table `sessions` + `agentSessions`), filtrées sur l'Accueil — aucune nouvelle donnée à collecter.
+- **Avertissement de décalage avec la maquette fournie** : son modèle (phases, todos, blockers, % d'avancement) appartient à un outil de suivi de tâches différent de TermHub. TermHub n'a pas aujourd'hui de phases/todos par projet en base (`projects` ne contient que `name`, `path`, `color`, `icon`, `isFavorite`, `sortOrder`). L'onglet Accueil reprendra la mise en page en cartes de la maquette mais avec les données réelles de TermHub (ci-dessous), pas les concepts de la maquette.
+
+## Objectif
+
+Donner une vue d'ensemble de tous les projets et de leurs sessions actives, sans avoir à ouvrir chaque projet.
+
+### Contenu de chaque carte projet
+
+- Nom, couleur/icône, favori (`isFavorite`).
+- Branche Git courante et statut (propre/modifié) — via le service Git en lecture seule existant (Phase 7).
+- Nombre de sessions par statut (`running`, `detached`, `process_exited`, `recovery_required`, `error`).
+- Agents actifs sur ce projet (quels `agentType` ont une session non terminée).
+- Date de dernière activité (`max(sessions.lastActiveAt)` du projet).
+
+### Section globale (au-dessus ou à côté des cartes)
+
+- Nombre total de projets, de sessions actives, de sessions en `recovery_required` (à signaler, pas une notification bloquante).
+- Liste des sessions Claude Code actives tous projets confondus (nom de session, projet, statut) — simple filtre sur les données déjà en mémoire/store, pas une nouvelle requête lourde.
+
+### Hors périmètre de cette phase
+
+- Phases/todos/blockers par projet (n'existe pas dans le modèle TermHub).
+
+### Extension à risque accepté (2026-12-08) — barre d'usage de contexte Claude Code
+
+Décision explicite de l'utilisateur, après avertissement des risques : remplacer la ligne de branche Git de la carte projet par une barre de progression de l'usage du contexte de la session Claude Code la plus récemment active du projet. Contrairement à la limite initialement posée ci-dessus, ceci **lit le fichier de transcript interne de Claude Code** (`~/.claude/projects/<slug>/<uuid>.jsonl`), un format non documenté et non stable :
+
+- Risque assumé : un changement de format Claude Code peut faire disparaître la fonctionnalité silencieusement (elle retombe alors sur `available: false`, jamais sur un chiffre faux présenté comme réel).
+- Toujours en lecture seule ; Main résout seul le chemin (jamais depuis le Renderer) et le valide avant ouverture.
+- Implémenté : `packages/agents/src/claude-usage.ts` (parsing), `ClaudeUsageService` (Main), IPC `agents:claude-usage`, `ProjectOverviewCard.tsx` (barre).
+
+### Tâches
+
+- [ ] Valider la maquette d'écran avec l'utilisateur avant de coder (fidélité cartes/disposition, pas le contenu phases/todos).
+- [ ] Nouvelle vue renderer `Home` + entrée de navigation dans `Sidebar.tsx`.
+- [ ] Sélecteur Zustand agrégeant projets + sessions + statut Git par projet (lecture seule, pas de nouvel IPC si les données existent déjà côté store).
+- [ ] Carte projet (composant) réutilisable.
+- [ ] Liste des sessions Claude Code actives (filtrage simple).
+- [ ] Tests unitaires du sélecteur d'agrégation.
+- [ ] Tests UI/e2e de l'onglet Accueil (affichage correct, navigation vers un projet au clic).
+
+### Critères d'acceptation
+
+1. L'onglet Accueil affiche tous les projets avec leurs vraies données (Git, sessions, agents) sans halluciner de champ absent du modèle.
+2. Aucune donnée de tokens/coûts n'est calculée ou stockée par TermHub.
+3. Cliquer une carte projet navigue vers ce projet.
+4. Les tests passent.
+
+---
+
+# 13ter. Phase 12 — Terminal Art Engine (v1 réduite)
+
+**Statut : proposée et validée par l'utilisateur pour une v1 réduite (2026-12-08).**
+Demandée par l'utilisateur sous forme d'un cahier des charges complet (moteur de rendu ASCII/ANSI/Unicode en arrière-plan, configurable, galerie d'images, 4 modes de rendu, surcharge par projet). Ce périmètre complet est très large ; décisions de réduction validées avec l'utilisateur avant de coder :
+
+- **v1 = un seul mode de rendu (ASCII Classic)**, un seul emplacement d'affichage (**fond graphique discret**), réglages **globaux uniquement** (pas de surcharge par projet dans cette v1). Unicode Half-Block, Braille Art, ANSI True Color, les autres emplacements (écran de bienvenue, écran d'attente) et la surcharge par projet sont différés à une itération suivante, après validation de la v1.
+- **Galerie par défaut = illustrations originales uniquement**, pas de reproduction de personnages manga protégés par le droit d'auteur : TermHub ne peut pas générer ni distribuer d'art de personnages existants. L'utilisateur peut toujours importer SA PROPRE image manga/portrait ; elle sera convertie en ASCII comme n'importe quelle image importée. Les illustrations par défaut livrées sont des motifs géométriques/logo simples, originaux.
+- **Dépendance de décodage d'image : `jimp`** (pur JS, zéro binding natif), choisi explicitement par l'utilisateur plutôt que `sharp`, pour ne pas réintroduire de risque de build natif sur cette machine (Node/Electron ont déjà posé des problèmes de ce type en Phase 10bis). Jimp 2.x exige Node ≥ 22 (déjà la version utilisée localement).
+
+## Objectif
+
+Permettre d'afficher, en arrière-plan discret derrière xterm.js, une illustration convertie en ASCII art à partir d'une image importée par l'utilisateur (ou d'une illustration par défaut), configurable depuis Settings, sans jamais interférer avec le flux de commandes ou les agents.
+
+## Règles non négociables (reprises du cahier des charges utilisateur)
+
+1. Jamais injecté dans le flux de données tmux/xterm.js : rendu dans une couche React indépendante, derrière le terminal.
+2. Masqué automatiquement dès qu'une commande ou un agent devient actif dans la session (c'est un fond "au repos", pas une décoration permanente).
+3. Aucune fenêtre supplémentaire, aucun processus additionnel, aucune interférence avec tmux, Claude Code ou Codex.
+4. Traitement d'image fait uniquement à l'import ou au changement de réglages (jamais à chaque frame) ; le rendu ASCII résultant est mis en cache.
+5. Entièrement désactivable (switch global).
+
+## Architecture (v1)
+
+- **`packages/terminal-art`** (nouveau package, pur, testable) :
+  - `image-processor.ts` : décode un buffer (PNG/JPEG/WebP via `jimp`), le redimensionne à une grille de colonnes/lignes données (le ratio hauteur tient compte de l'aspect ~0.5 d'un caractère de terminal), retourne une grille de luminance.
+  - `ascii-renderer.ts` : pure, grille de luminance -> lignes de caractères ASCII (rampe de densité fixe pour la v1).
+  - `index.ts`, tests unitaires.
+- **Main** : `TerminalArtService` (`apps/desktop/src/main/services/terminal-art-service.ts`) : lit/écrit les préférences (réutilise `PreferencesRepository` existant, clé `terminalArt` — pas de nouvelle table/migration pour la v1), stocke l'image importée sur disque sous `userData/terminal-art/` (jamais en BLOB SQLite, jamais le chemin construit depuis une entrée Renderer non validée), appelle `packages/terminal-art` pour produire et mettre en cache le rendu ASCII.
+- **IPC** : `terminal-art:get-preferences`, `terminal-art:set-preferences`, `terminal-art:import-image` (reçoit les octets + l'extension déclarée, jamais un chemin disque), `terminal-art:get-rendered` (retourne le texte ASCII déjà en cache ou le calcule). Schémas Zod stricts, mêmes règles IPC que le reste (Phase 9).
+- **Renderer** : `stores/terminal-art-store.ts` (Zustand, lecture des préférences + du rendu), `components/settings/TerminalArtSettings.tsx` (switch, galerie par défaut + bouton d'import, aperçu), couche d'affichage discrète dans la vue terminal existante (derrière xterm.js, masquée dès qu'il y a de l'activité dans la session).
+
+### Tâches
+
+- [ ] `packages/terminal-art` : `image-processor.ts`, `ascii-renderer.ts`, tests unitaires (grille connue -> ASCII attendu).
+- [ ] Ajout dépendance `jimp` (package `terminal-art` uniquement).
+- [ ] Contrat partagé (`packages/shared`) : `TerminalArtPreferences`, schémas IPC, nouveaux canaux `InvokeChannel`.
+- [ ] `TerminalArtService` (Main) : lecture/écriture préférences, stockage image sur disque, cache du rendu.
+- [ ] Handlers IPC + `AppContext` + preload.
+- [ ] `terminal-art-store.ts` (Renderer).
+- [ ] `TerminalArtSettings.tsx` dans Settings → Appearance.
+- [ ] Couche d'affichage discrète derrière xterm.js, masquage automatique sur activité de session.
+- [ ] Tests : unitaires (rendu, service), IPC, et vérification manuelle qu'aucune donnée n'est injectée dans le flux tmux.
+
+### Critères d'acceptation (v1 réduite)
+
+1. Terminal Art est configurable depuis Settings (switch global, choix d'image, import).
+2. Le mode ASCII Classic produit un rendu visible en fond discret derrière un terminal inactif.
+3. L'illustration disparaît dès qu'une commande/agent devient actif dans la session.
+4. Les préférences survivent à un redémarrage de TermHub.
+5. Aucune image/illustration n'est jamais écrite dans le flux tmux ou la sortie d'un agent.
+6. La fonctionnalité est désactivable entièrement et n'affecte alors ni performance ni comportement.
+7. Les tests passent.
+
+---
+
 # 14. Definition of Done
 
 Une tâche n'est terminée que si :
@@ -737,6 +850,8 @@ Maintenir ce tableau à jour :
 | 8 | Restauration | Terminé |
 | 9 | Sécurité et tests | Terminé |
 | 10 | Packaging macOS | En validation |
+| 11 | Onglet Accueil (vue d'ensemble) + barre d'usage Claude Code (risque accepté) | Implémentée |
+| 12 | Terminal Art Engine (v1 réduite : ASCII Classic, fond discret) | En cours |
 
 Statuts autorisés :
 - À faire.

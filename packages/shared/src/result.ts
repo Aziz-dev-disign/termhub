@@ -45,6 +45,11 @@ export type IpcErrorCode =
   // Phase 9 — hardening
   /** terminal.attach refused: this window already holds MAX_TERMINAL_CLIENTS_PER_RENDERER clients. */
   | 'TOO_MANY_CLIENTS'
+  // Phase 12 — Terminal Art
+  /** deleteImage / setPreferences refused: no imported image with this id. */
+  | 'TERMINAL_ART_IMAGE_NOT_FOUND'
+  /** importImage refused: the maximum number of imported images is already reached. */
+  | 'TERMINAL_ART_IMAGE_LIMIT'
   | 'INTERNAL_ERROR';
 
 export interface IpcError {

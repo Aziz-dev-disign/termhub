@@ -141,6 +141,28 @@ export const MAX_GIT_FILES = 500;
 export const GIT_REFRESH_INTERVAL_MS = 10_000;
 
 // ---------------------------------------------------------------------------
+// Phase 11 — Claude Code context usage (accepted-risk, best effort)
+// ---------------------------------------------------------------------------
+
+/** Renderer refresh period for a visible Claude Code usage bar. */
+export const CLAUDE_USAGE_REFRESH_INTERVAL_MS = 15_000;
+
+// ---------------------------------------------------------------------------
+// Phase 12 — Terminal Art (background ASCII art), v1 reduced scope
+// ---------------------------------------------------------------------------
+
+/**
+ * Default gallery entries' id/name only, for Settings to list without
+ * pulling in `@termhub/terminal-art` (and its `jimp` dependency) into the
+ * Renderer bundle. Must stay in sync with that package's `DEFAULT_GALLERY`
+ * ids — Main is the only place that resolves an id to actual ASCII lines.
+ */
+export const DEFAULT_TERMINAL_ART_GALLERY = [
+  { id: 'default-diamond', name: 'Diamond' },
+  { id: 'default-waves', name: 'Waves' },
+] as const;
+
+// ---------------------------------------------------------------------------
 // Phase 9 — hardening
 // ---------------------------------------------------------------------------
 

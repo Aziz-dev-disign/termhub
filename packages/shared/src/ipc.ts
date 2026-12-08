@@ -102,6 +102,15 @@ export const InvokeChannel = {
   EditPaste: 'edit:paste',
   // Phase 7 — Git (read-only)
   GitStatus: 'git:status',
+  // Phase 11 — best-effort Claude Code context usage (accepted-risk feature)
+  AgentsClaudeUsage: 'agents:claude-usage',
+  // Phase 12 — Terminal Art (background ASCII art, v1 reduced scope)
+  TerminalArtGetPreferences: 'terminal-art:get-preferences',
+  TerminalArtSetPreferences: 'terminal-art:set-preferences',
+  TerminalArtListImages: 'terminal-art:list-images',
+  TerminalArtImportImage: 'terminal-art:import-image',
+  TerminalArtDeleteImage: 'terminal-art:delete-image',
+  TerminalArtGetRendered: 'terminal-art:get-rendered',
   // Phase 8 — restoration
   SystemRecoverDatabase: 'system:recover-database',
   RecordsListUnreadable: 'records:list-unreadable',
@@ -762,6 +771,98 @@ export type ListAgentsRequest = z.infer<typeof ListAgentsRequestSchema>;
 export type OpenAgentDocsRequest = z.infer<typeof OpenAgentDocsRequestSchema>;
 
 // ---------------------------------------------------------------------------
+// Phase 11 — Claude Code context usage (READ-ONLY, best effort)
+//
+// Accepted-risk feature (user request 2026-12-08): reads Claude Code's own
+// transcript file to estimate how much of the context window the session's
+// last turn used. That file's format is internal and undocumented; it may
+// change at any Claude Code update, in which case this degrades to
+// `available: false`, never to a wrong number presented as trustworthy.
+// Never a path from the renderer: Main resolves the TermHub session's
+// working directory and external session id itself.
+// ---------------------------------------------------------------------------
+
+export const ClaudeUsageRequestSchema = z.object({ sessionId: SessionIdSchema }).strict();
+export type ClaudeUsageRequest = z.infer<typeof ClaudeUsageRequestSchema>;
+
+/**
+ * - not-claude-code: the session's agent is not Claude Code.
+ * - no-external-session: no (valid) external conversation id is recorded yet.
+ * - not-found: no transcript file exists for that id (e.g. not started yet).
+ * - error: the transcript could not be read for another reason.
+ */
+export type ClaudeUsageStatus =
+  | { available: true; usedTokens: number; contextWindow: number; percent: number; checkedAt: number }
+  | {
+      available: false;
+      reason: 'not-claude-code' | 'no-external-session' | 'not-found' | 'error';
+      checkedAt: number;
+    };
+
+// ---------------------------------------------------------------------------
+// Phase 12 — Terminal Art (background ASCII art), v1 reduced scope
+//
+// ASCII Classic only, "discreet background" placement only, global
+// preferences only (no per-project override yet). Never injected into the
+// tmux/xterm.js data stream: a separate visual layer, rendered Main-side
+// from an image the user imported (or a bundled default), hidden by the
+// Renderer as soon as the session becomes active.
+// ---------------------------------------------------------------------------
+
+export const SUPPORTED_TERMINAL_ART_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const;
+export type TerminalArtImageExtension = (typeof SUPPORTED_TERMINAL_ART_EXTENSIONS)[number];
+
+/** A default gallery id or an imported image's generated id; never a path or filename. */
+export const TerminalArtImageIdSchema = z
+  .string()
+  .min(1)
+  .max(100)
+  .regex(/^[A-Za-z0-9_-]+$/, 'Not a valid Terminal Art image id');
+
+export const TerminalArtPreferencesSchema = z
+  .object({
+    enabled: z.boolean(),
+    imageId: TerminalArtImageIdSchema.nullable(),
+  })
+  .strict();
+export type TerminalArtPreferences = z.infer<typeof TerminalArtPreferencesSchema>;
+
+export const DEFAULT_TERMINAL_ART_PREFERENCES: TerminalArtPreferences = { enabled: false, imageId: null };
+
+/** Base64-encoded bytes, bounded well under the IPC payload limits (raw image <= ~8 MiB). */
+const MAX_TERMINAL_ART_IMAGE_BASE64_LENGTH = 11_000_000;
+
+export const ImportTerminalArtImageRequestSchema = z
+  .object({
+    data: z.string().min(1).max(MAX_TERMINAL_ART_IMAGE_BASE64_LENGTH),
+    extension: z.enum(SUPPORTED_TERMINAL_ART_EXTENSIONS),
+  })
+  .strict();
+export type ImportTerminalArtImageRequest = z.infer<typeof ImportTerminalArtImageRequestSchema>;
+
+export const DeleteTerminalArtImageRequestSchema = z.object({ imageId: TerminalArtImageIdSchema }).strict();
+export type DeleteTerminalArtImageRequest = z.infer<typeof DeleteTerminalArtImageRequestSchema>;
+
+/** Rendering is a square-ish character grid; the Renderer asks for the size it can currently display. */
+export const GetRenderedTerminalArtRequestSchema = z
+  .object({
+    columns: z.number().int().min(20).max(240),
+  })
+  .strict();
+export type GetRenderedTerminalArtRequest = z.infer<typeof GetRenderedTerminalArtRequestSchema>;
+
+/** One imported image kept for the gallery (never the raw bytes: those stay in Main's own storage). */
+export interface TerminalArtImageInfo {
+  id: string;
+  /** Epoch ms. */
+  importedAt: number;
+}
+
+export type TerminalArtRendered =
+  | { available: true; lines: string[] }
+  | { available: false; reason: 'disabled' | 'no-image' | 'error' };
+
+// ---------------------------------------------------------------------------
 // Responses
 // ---------------------------------------------------------------------------
 
@@ -1053,6 +1154,19 @@ export interface TermHubApi {
   git: {
     status(req: GitStatusRequest): Promise<IpcResult<GitStatus>>;
   };
+  /**
+   * Phase 12: background ASCII art (v1 reduced scope). Never writes to the
+   * tmux/xterm.js data stream; a separate visual layer the Renderer hides on
+   * session activity.
+   */
+  terminalArt: {
+    getPreferences(): Promise<IpcResult<TerminalArtPreferences>>;
+    setPreferences(req: TerminalArtPreferences): Promise<IpcResult<TerminalArtPreferences>>;
+    listImages(): Promise<IpcResult<TerminalArtImageInfo[]>>;
+    importImage(req: ImportTerminalArtImageRequest): Promise<IpcResult<TerminalArtImageInfo>>;
+    deleteImage(req: DeleteTerminalArtImageRequest): Promise<IpcResult<{ deleted: true }>>;
+    getRendered(req: GetRenderedTerminalArtRequest): Promise<IpcResult<TerminalArtRendered>>;
+  };
   /** Phase 6: native editing commands run by Main on the calling window. */
   edit: {
     paste(): Promise<IpcResult<void>>;
@@ -1066,6 +1180,8 @@ export interface TermHubApi {
   agents: {
     list(req?: ListAgentsRequest): Promise<IpcResult<AgentInfo[]>>;
     openDocs(req: OpenAgentDocsRequest): Promise<IpcResult<void>>;
+    /** Phase 11: best-effort context usage for a session's Claude Code conversation. */
+    claudeUsage(req: ClaudeUsageRequest): Promise<IpcResult<ClaudeUsageStatus>>;
   };
   sessions: {
     list(): Promise<IpcResult<SessionsListing>>;
