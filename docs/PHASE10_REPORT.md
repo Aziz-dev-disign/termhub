@@ -71,9 +71,12 @@ presse-papiers, vérifications du DMG.
 - [x] Permissions : textes d'usage, dossier 0700 / base 0600.
 - [x] Signature / notarisation préparées (activation par variables
   d'environnement).
-- [ ] Non vérifiable ici : installation réelle dans `/Applications` (interdite
-  aux agents) et bouton « Ouvrir quand même » (interface graphique) — à
-  tester par l'utilisateur.
+- [x] Installation réelle dans `/Applications` : 0.1.1 installée par
+  l'utilisateur, sessions tmux conservées pendant la mise à jour.
+- [ ] Non vérifiable ici : bouton « Ouvrir quand même » pour une app
+  auto-signée sur macOS 26, et conservation des autorisations TCC entre deux
+  mises à jour signées avec l'identité stable — à tester à la première
+  release publiée.
 
 ## Risques et limites
 - Sans hardened runtime tant que la signature est ad hoc (exception §18b).
@@ -81,6 +84,26 @@ presse-papiers, vérifications du DMG.
   « Ouvrir quand même » ou `xattr` (documentée), jusqu'à la notarisation.
 - Developer ID : décider de `com.apple.security.automation.apple-events`
   (osascript dans les shells).
-- Mac Intel non pris en charge.
+- Mac Intel : DMG x64 séparé, testé sous Rosetta ; macOS 26 affiche
+  « Support Ending for Intel-based Apps ».
 - Les sessions tmux du socket `termhub` ne sont plus visibles en `npm run dev`
   (socket `termhub-dev`) : utilisez l'app installée et son import.
+
+## Compléments (après le premier rapport)
+
+- **0.1.1 — onglets vivants** : les 6 onglets les plus récents restent montés
+  avec leur client tmux (changement d'onglet 6–16 ms) ; les autres se
+  rattachent derrière un chargeur. Dépôt de fichiers dans le terminal : chemin
+  inséré entre guillemets shell, jamais exécuté.
+- **Avis de mise à jour** : Main interroge la dernière release GitHub
+  (`net.fetch`), désactivable dans les réglages ; un 404 (aucune release)
+  vaut « à jour ». Pas de mise à jour automatique (Squirrel exige Developer ID).
+- **Intel** : `npm run dist:x64`, `verify-app` contrôle l'architecture de
+  tous les Mach-O, smoke test sous Rosetta (base, session, rattachement).
+- **Signature stable** : `scripts/release/create-signing-identity.sh` ;
+  deux builds différents ont la même exigence désignée (approbation
+  Gatekeeper héritée par `brew upgrade`, TCC conservé).
+- **Homebrew** : cask `packaging/homebrew-termhub/Casks/termhub.rb`
+  (`brew audit --strict` sans remarque), installation testée sur un tap local ;
+  `npm run release` en simulation par défaut, `--publish` explicite.
+- **Tests** : typecheck 0 erreur ; 979 tests unitaires ; e2e 128/128.

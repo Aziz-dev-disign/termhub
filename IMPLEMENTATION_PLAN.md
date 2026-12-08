@@ -691,7 +691,11 @@ hardened runtime — exception documentée dans `docs/SECURITY.md` §18b), fuses
 vérifiés, écran « tmux manquant » avec « Check again », import unique des
 données de développement, socket `termhub-dev` pour le développement.
 Developer ID et notarisation activables par variables d'environnement
-(`docs/INSTALL.md` §9). Statut : **en validation** — voir
+(`docs/INSTALL.md` §9). Compléments livrés sur la même branche : onglets
+vivants (6) avec chargeur et dépôt de fichiers (0.1.1), avis « nouvelle
+version disponible », DMG Intel (x64) séparé, identité de signature
+auto-signée stable, script de release et cask Homebrew
+(`docs/RELEASING.md`). Statut : **en validation** — voir
 [`docs/PHASE10_REPORT.md`](docs/PHASE10_REPORT.md).
 
 ### Critères d'acceptation
