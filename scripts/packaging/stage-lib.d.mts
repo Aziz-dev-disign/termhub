@@ -5,3 +5,6 @@ export declare function runtimeDependenciesOf(pkg: {
   dependencies?: Record<string, string>;
   optionalDependencies?: Record<string, string>;
 }): string[];
+export declare const BUILD_ARCHS: readonly ['arm64', 'x64'];
+export declare function parseBuildArch(value: string): 'arm64' | 'x64';
+export declare function foreignPrebuilds(prebuildFiles: string[], arch: 'arm64' | 'x64'): string[];

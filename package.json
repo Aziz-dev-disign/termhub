@@ -19,9 +19,12 @@
     "test:watch": "vitest",
     "test:e2e": "npm run build && playwright test",
     "rebuild:native": "electron-rebuild -f -w better-sqlite3 -m apps/desktop",
-    "dist": "npm run build && npm run dist:package && npm run dist:verify",
-    "dist:package": "node scripts/packaging/stage-app.mjs && electron-builder --config apps/desktop/electron-builder.config.mjs --mac --arm64 --publish never",
-    "dist:verify": "node scripts/packaging/verify-app.mjs"
+    "dist": "npm run build && node scripts/packaging/dist.mjs --arch all",
+    "dist:arm64": "npm run build && node scripts/packaging/dist.mjs --arch arm64",
+    "dist:x64": "npm run build && node scripts/packaging/dist.mjs --arch x64",
+    "dist:package": "node scripts/packaging/dist.mjs --arch all --no-verify",
+    "dist:verify": "node scripts/packaging/verify-app.mjs",
+    "release": "node scripts/release/release.mjs"
   },
   "devDependencies": {
     "@electron/fuses": "^1.8.0",

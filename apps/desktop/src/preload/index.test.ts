@@ -89,3 +89,29 @@ describe('preload Phase 8 review fix API', () => {
     expect(invoke).toHaveBeenLastCalledWith('records:delete-unreadable', req);
   });
 });
+
+describe('preload update notice API (post-MVP)', () => {
+  it('updates.getStatus / checkNow invoke their channel without payload', async () => {
+    await api.updates.getStatus();
+    expect(invoke).toHaveBeenLastCalledWith('updates:get-status');
+    await api.updates.checkNow();
+    expect(invoke).toHaveBeenLastCalledWith('updates:check-now');
+  });
+
+  it('updates.setEnabled invokes updates:set-enabled with the request only', async () => {
+    const req = { enabled: false };
+    await api.updates.setEnabled(req);
+    expect(invoke).toHaveBeenLastCalledWith('updates:set-enabled', req);
+  });
+
+  it('updates.onChanged forwards the payload only and removes its listener on unsubscribe', () => {
+    const received: unknown[] = [];
+    const unsubscribe = api.updates.onChanged((status) => received.push(status));
+    const handlers = listeners.get('updates:changed')!;
+    expect(handlers.size).toBe(1);
+    for (const handler of handlers) handler({ sender: 'ipc-event' }, { state: 'idle' });
+    expect(received).toEqual([{ state: 'idle' }]);
+    unsubscribe();
+    expect(handlers.size).toBe(0);
+  });
+});

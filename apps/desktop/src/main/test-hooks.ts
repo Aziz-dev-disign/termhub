@@ -6,6 +6,14 @@ import { GIT_PATH_ENV } from '@termhub/git';
 export const TMUX_PATH_ENV = 'TERMHUB_TMUX_PATH';
 /** Test-only hook (Phase 10): absolute path of the database offered by "Import from the development version". */
 export const IMPORT_SOURCE_ENV = 'TERMHUB_IMPORT_SOURCE';
+/**
+ * Test-only hook (update notice): `http://127.0.0.1:<port>/...` endpoint
+ * replacing the GitHub "latest release" API. Setting it also enables update
+ * checks in a development build (otherwise 'unsupported'). Anything else is ignored.
+ */
+export const UPDATE_URL_ENV = 'TERMHUB_UPDATE_URL';
+/** Test-only hook (update notice): delay of the first check after startup, in ms (0..600000). */
+export const UPDATE_INITIAL_DELAY_ENV = 'TERMHUB_UPDATE_INITIAL_DELAY_MS';
 
 /**
  * Every `TERMHUB_*` variable read by TermHub, apart from TERMHUB_TMUX_SOCKET
@@ -17,6 +25,8 @@ export const TEST_HOOK_ENV_NAMES = [
   EXTRA_PATH_ENV,
   DISABLE_FALLBACK_ENV,
   IMPORT_SOURCE_ENV,
+  UPDATE_URL_ENV,
+  UPDATE_INITIAL_DELAY_ENV,
 ] as const;
 
 /**
@@ -33,6 +43,35 @@ export interface TestHooks {
   agentDisableFallback: boolean;
   /** TERMHUB_IMPORT_SOURCE, only when absolute. */
   importSource?: string;
+  /** TERMHUB_UPDATE_URL, only a loopback `http://127.0.0.1:<port>/` URL (see isLoopbackTestUrl). */
+  updateUrl?: string;
+  /** TERMHUB_UPDATE_INITIAL_DELAY_MS, only an integer in 0..600000. */
+  updateInitialDelayMs?: number;
+}
+
+const MAX_UPDATE_INITIAL_DELAY_MS = 600_000;
+
+/** `http://127.0.0.1:<port>/...` without credentials: the only accepted update test endpoint. */
+export function isLoopbackTestUrl(raw: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  return (
+    url.protocol === 'http:' &&
+    url.hostname === '127.0.0.1' &&
+    url.port !== '' &&
+    url.username === '' &&
+    url.password === ''
+  );
+}
+
+function parseDelay(raw: string | undefined): number | undefined {
+  if (raw === undefined || !/^\d{1,6}$/.test(raw)) return undefined;
+  const value = Number(raw);
+  return value <= MAX_UPDATE_INITIAL_DELAY_MS ? value : undefined;
 }
 
 function nonEmpty(env: NodeJS.ProcessEnv, name: string): string | undefined {
@@ -45,11 +84,15 @@ export function readTestHooks(isPackaged: boolean, env: NodeJS.ProcessEnv = proc
   const tmuxPath = nonEmpty(env, TMUX_PATH_ENV);
   const gitPath = nonEmpty(env, GIT_PATH_ENV);
   const importSource = nonEmpty(env, IMPORT_SOURCE_ENV);
+  const updateUrl = nonEmpty(env, UPDATE_URL_ENV);
+  const updateInitialDelayMs = parseDelay(nonEmpty(env, UPDATE_INITIAL_DELAY_ENV));
   return {
     ...(tmuxPath !== undefined ? { tmuxPath } : {}),
     ...(gitPath !== undefined ? { gitPath } : {}),
     agentDisableFallback: env[DISABLE_FALLBACK_ENV] === '1',
     ...(importSource !== undefined && isAbsolute(importSource) ? { importSource } : {}),
+    ...(updateUrl !== undefined && isLoopbackTestUrl(updateUrl) ? { updateUrl } : {}),
+    ...(updateInitialDelayMs !== undefined ? { updateInitialDelayMs } : {}),
   };
 }
 

@@ -38,3 +38,15 @@ describe('ImportDevDataRequestSchema (Phase 10)', () => {
     }
   });
 });
+
+import { SetUpdatesEnabledRequestSchema } from '../../packages/shared/src';
+
+describe('SetUpdatesEnabledRequestSchema (post-MVP update notice)', () => {
+  it('accepts only { enabled: boolean }', () => {
+    expect(SetUpdatesEnabledRequestSchema.safeParse({ enabled: true }).success).toBe(true);
+    expect(SetUpdatesEnabledRequestSchema.safeParse({ enabled: false }).success).toBe(true);
+    for (const bad of [{}, { enabled: 'yes' }, { enabled: true, url: 'https://x' }, null]) {
+      expect(SetUpdatesEnabledRequestSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+});

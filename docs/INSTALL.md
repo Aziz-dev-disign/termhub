@@ -1,38 +1,63 @@
 # Installer TermHub
 
-Ce guide s'adresse aux personnes qui reçoivent TermHub sous forme de fichier
-`.dmg`. La dernière section (« Mainteneurs ») explique comment produire ce
-fichier.
+Ce guide s'adresse aux utilisateurs de TermHub. La méthode recommandée est
+**Homebrew** (installation, mises à jour et désinstallation en une commande) ;
+le fichier `.dmg` reste disponible en alternative (§6). Les mainteneurs
+trouveront la production et la publication des versions dans
+[`RELEASING.md`](RELEASING.md).
 
 ## 1. Prérequis
 
 | Élément | Exigence |
 |---|---|
-| Mac | Apple Silicon (M1 ou plus récent). Les Mac Intel ne sont pas encore pris en charge. |
+| Mac | Apple Silicon (M1 ou plus récent) **ou Intel** (un fichier par architecture, choisi automatiquement par Homebrew). |
 | macOS | 13 Ventura ou plus récent (testé sur macOS 26). |
-| tmux | Obligatoire. TermHub ne l'installe jamais lui-même (voir §4). |
+| Homebrew | Recommandé ([brew.sh](https://brew.sh)), version 6 ou plus récente. |
+| tmux | Obligatoire. Installé automatiquement par Homebrew avec TermHub ; avec le DMG, voir §7. TermHub ne l'installe jamais lui-même. |
 | Agents (facultatif) | Claude Code et/ou Codex CLI, installés et authentifiés par vos soins. Sans eux, les sessions shell fonctionnent normalement. |
 
-## 2. Installer l'application
+Sur un Mac Intel récent, macOS 26 peut afficher une notification indiquant que
+la prise en charge des apps pour Intel prendra fin : elle concerne la version
+Intel de TermHub, qui fonctionne normalement sur ces Mac.
 
-1. Téléchargez `TermHub-<version>-arm64.dmg`.
-2. Double-cliquez sur le fichier : une fenêtre s'ouvre avec l'icône TermHub
-   et un raccourci vers le dossier **Applications**.
-3. Faites glisser **TermHub** sur **Applications**.
-4. Éjectez l'image disque (bouton d'éjection dans le Finder).
+## 2. Installer avec Homebrew (recommandé)
+
+Si Homebrew n'est pas installé (la commande `brew --version` échoue dans le
+Terminal), installez-le avec la commande officielle de
+[brew.sh](https://brew.sh), puis suivez les instructions « Next steps »
+affichées à la fin :
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+
+Installez ensuite TermHub :
+
+```bash
+brew install --cask aziz-dev-disign/termhub/termhub
+```
+
+- Le nom complet (`aziz-dev-disign/termhub/termhub`) ajoute le tap
+  `aziz-dev-disign/termhub` et fait confiance **à ce seul cask** : depuis
+  Homebrew 6, les taps tiers exigent une confiance explicite (`brew trust`), et
+  `brew tap` suivi de `brew install --cask termhub` serait refusé.
+- tmux est installé s'il est absent.
+- L'application est placée dans `/Applications/TermHub.app`.
+
+Passez ensuite au premier lancement (§3).
 
 ## 3. Premier lancement : autoriser une application non notarisée
 
-La version actuelle de TermHub n'est **pas encore signée avec un certificat
-Apple Developer ID ni notarisée par Apple** (signature « ad hoc »). macOS bloque
-donc le premier lancement d'une copie téléchargée par un navigateur, une
-messagerie ou AirDrop. C'est attendu ; la procédure ci-dessous n'est à faire
-qu'une seule fois.
+TermHub n'est **pas encore signé avec un certificat Apple Developer ID ni
+notarisé par Apple**. Il est signé avec un certificat auto-signé propre au
+projet, toujours le même d'une version à l'autre (§4). Comme pour tout
+téléchargement, Homebrew pose l'attribut de quarantaine sur l'application :
+macOS bloque donc le **premier** lancement. C'est attendu ; la procédure
+ci-dessous n'est à faire qu'une seule fois.
 
 ### Ce que vous voyez
 
-En double-cliquant sur TermHub dans Applications, macOS affiche une alerte du
-type :
+En ouvrant TermHub, macOS affiche une alerte du type :
 
 > **« TermHub » n'a pas été ouvert**
 > Apple n'a pas pu confirmer que « TermHub » ne contenait pas de logiciel
@@ -41,10 +66,8 @@ type :
 
 avec les boutons **Terminé** et **Placer dans la corbeille**. Cliquez sur
 **Terminé** (pas sur la corbeille). Le libellé exact varie selon la version de
-macOS.
-
-Depuis macOS 15 Sequoia, le Ctrl-clic (ou clic droit) → **Ouvrir** ne permet
-**plus** de contourner ce blocage.
+macOS. Depuis macOS 15 Sequoia, le Ctrl-clic → **Ouvrir** ne permet **plus**
+de contourner ce blocage.
 
 ### Méthode 1 : Réglages Système (recommandée)
 
@@ -58,58 +81,114 @@ Depuis macOS 15 Sequoia, le Ctrl-clic (ou clic droit) → **Ouvrir** ne permet
 4. Confirmez avec votre mot de passe ou Touch ID.
 5. Relancez TermHub et, dans la nouvelle alerte, cliquez sur **Ouvrir**.
 
-Les lancements suivants se font normalement.
+Les lancements suivants se font normalement, et les mises à jour installées par
+`brew upgrade` conservent cette autorisation (§4).
 
 ### Méthode 2 : Terminal
-
-Après avoir copié l'application dans Applications :
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/TermHub.app
 ```
 
-Cette commande retire l'attribut de quarantaine posé par le navigateur ;
-TermHub s'ouvre ensuite sans alerte. N'utilisez cette commande que pour une
-copie de TermHub obtenue auprès d'une source de confiance.
+Cette commande retire l'attribut de quarantaine ; TermHub s'ouvre ensuite sans
+alerte. Elle désactive pour cette copie la vérification de Gatekeeper : ne
+l'utilisez que pour une copie de TermHub obtenue auprès d'une source de
+confiance (le tap officiel ou la page des versions du dépôt).
 
 ### Si macOS indique que l'application « est endommagée »
 
 Le message « TermHub est endommagé et ne peut pas être ouvert » signifie que la
 copie a été modifiée ou mal transférée (la signature ne correspond plus). Ne
-contournez pas ce message : supprimez l'application et téléchargez à nouveau
-le DMG.
+contournez pas ce message : réinstallez (`brew reinstall --cask termhub`) ou
+téléchargez à nouveau le DMG.
 
-## 4. Installer tmux
+## 4. Mettre à jour
+
+TermHub **ne se met pas à jour tout seul**. Lorsqu'une nouvelle version est
+publiée, il l'indique dans la barre d'état (« Update available ») avec la
+commande à copier ; la vérification se règle dans **Settings → Updates**.
+
+```bash
+brew upgrade --cask termhub
+```
+
+- Homebrew quitte TermHub pendant la mise à jour : les sessions tmux
+  continuent de tourner et sont rattachées au prochain lancement.
+- **Autorisation Gatekeeper conservée** : chaque version est signée avec la
+  même identité. Homebrew le vérifie (exigence de signature identique) et
+  reporte sur la nouvelle version l'autorisation donnée au §3 : pas de nouvelle
+  alerte.
+- **Autorisations d'accès aux dossiers** (Documents, Bureau, Téléchargements…) :
+  macOS les rattache à l'identité de signature de l'application. Avec une
+  identité stable, elles sont conservées d'une version à l'autre.
+  Les versions signées « ad hoc » (antérieures à la signature stable) avaient
+  une identité différente à chaque build : en passant de l'une d'elles à une
+  version signée de façon stable, macOS redemande une dernière fois ces
+  autorisations, ainsi que l'autorisation du §3.
+
+## 5. Désinstaller
+
+1. Les sessions tmux sont **indépendantes** de l'application et continuent de
+   tourner après la désinstallation. Pour les voir : `tmux -L termhub ls`.
+   Pour toutes les arrêter (action destructive : les programmes en cours dans
+   ces sessions sont interrompus et tout travail non enregistré est perdu) :
+
+   ```bash
+   tmux -L termhub kill-server
+   ```
+
+2. Supprimez l'application (vos données sont conservées) :
+
+   ```bash
+   brew uninstall --cask termhub
+   ```
+
+3. Pour supprimer aussi les données de TermHub (projets, historique des
+   sessions, préférences ; vos dossiers de projet ne sont jamais touchés) :
+
+   ```bash
+   brew uninstall --zap --cask termhub
+   ```
+
+   `--zap` supprime `~/Library/Application Support/TermHub`,
+   `~/Library/Preferences/app.termhub.desktop.plist` et
+   `~/Library/Saved Application State/app.termhub.desktop.savedState`. Il
+   n'arrête jamais les sessions tmux.
+
+4. Facultatif : `brew untap aziz-dev-disign/termhub`.
+
+## 6. Alternative : installer depuis le DMG
+
+1. Sur la page des versions
+   (<https://github.com/Aziz-dev-disign/termhub/releases>), téléchargez
+   `TermHub-<version>-arm64.dmg` (Apple Silicon) ou
+   `TermHub-<version>-x64.dmg` (Intel). En cas de doute : menu  → **À propos
+   de ce Mac** (« Puce Apple » = arm64, « Processeur Intel » = x64).
+2. Double-cliquez sur le fichier, faites glisser **TermHub** sur
+   **Applications**, puis éjectez l'image disque.
+3. Premier lancement : §3. tmux : §7.
+4. Mise à jour : quittez TermHub (⌘Q ; les sessions tmux continuent),
+   remplacez `/Applications/TermHub.app` par la nouvelle version, relancez.
+   Un DMG téléchargé par le navigateur est mis en quarantaine à chaque fois :
+   la procédure du §3 peut être redemandée à chaque mise à jour (Homebrew,
+   lui, reporte l'autorisation).
+5. Désinstallation : quittez TermHub, placez `/Applications/TermHub.app` dans
+   la Corbeille ; données : `rm -rf ~/Library/Application\ Support/TermHub`
+   (et, s'ils existent, les deux fichiers listés au §5).
+
+## 7. tmux
 
 TermHub s'appuie sur tmux pour que vos sessions de terminal survivent à la
-fermeture de la fenêtre. Si tmux est absent, TermHub affiche un écran
-d'explication avec les commandes à copier et un bouton **Check again** : vous
-pouvez installer tmux pendant que TermHub est ouvert, puis cliquer sur ce
+fermeture de la fenêtre. Homebrew l'installe avec TermHub. Si tmux est absent
+(installation par DMG), TermHub affiche un écran d'explication avec les
+commandes à copier et un bouton **Check again** : installez tmux
+(`brew install tmux`) pendant que TermHub est ouvert, puis cliquez sur ce
 bouton, sans relancer l'application.
-
-1. Si Homebrew n'est pas installé (la commande `brew --version` échoue dans le
-   Terminal), installez-le avec la commande officielle de
-   [brew.sh](https://brew.sh) :
-
-   ```bash
-   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-   ```
-
-   Suivez les instructions affichées à la fin (« Next steps ») pour ajouter
-   Homebrew à votre `PATH`.
-
-2. Installez tmux :
-
-   ```bash
-   brew install tmux
-   ```
-
-3. Dans TermHub, cliquez sur **Check again**.
 
 TermHub cherche tmux dans `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`,
 puis dans le `PATH` de votre shell de connexion.
 
-## 5. Données et sessions
+## 8. Données et sessions
 
 - Données de l'application : `~/Library/Application Support/TermHub`
   (base SQLite `termhub.db`, configuration tmux générée). Le dossier est en
@@ -124,8 +203,8 @@ puis dans le `PATH` de votre shell de connexion.
 - Si vous utilisiez auparavant la version de développement de TermHub, le
   premier lancement de l'application installée propose d'**importer** vos
   projets et sessions (copie ; la base de développement n'est jamais
-  modifiée). La version de développement utilise désormais son propre socket
-  tmux (`termhub-dev`).
+  modifiée). La version de développement utilise son propre socket tmux
+  (`termhub-dev`).
 
 ### Autorisations macOS
 
@@ -137,145 +216,21 @@ lui-même ne lit pas ces dossiers, ce sont les commandes que vous lancez.
 Vous pouvez modifier ces choix dans **Réglages Système → Confidentialité et
 sécurité → Fichiers et dossiers**.
 
-## 6. Mettre à jour
+**Accès complet au disque (facultatif)** : si ces demandes vous gênent, vous
+pouvez ajouter TermHub dans **Réglages Système → Confidentialité et sécurité →
+Accès complet au disque**. C'est un simple confort, jamais requis : toutes les
+commandes lancées dans TermHub hériteraient alors de cet accès. Ne l'accordez
+que si vous en comprenez la portée.
 
-1. Quittez TermHub (⌘Q). Vos sessions tmux continuent de tourner.
-2. Remplacez `/Applications/TermHub.app` par la nouvelle version (glisser
-   depuis le nouveau DMG, puis **Remplacer**).
-3. Relancez TermHub : les données et les sessions en cours sont conservées.
-   Tant que l'application n'est pas notarisée, la procédure du §3 peut être
-   demandée à nouveau.
-
-## 7. Désinstaller
-
-1. Quittez TermHub (⌘Q).
-2. Les sessions tmux sont **indépendantes** de l'application et continuent de
-   tourner. Pour les voir : `tmux -L termhub ls`. Pour toutes les arrêter
-   (action destructive : les programmes en cours dans ces sessions sont
-   interrompus et tout travail non enregistré est perdu) :
-
-   ```bash
-   tmux -L termhub kill-server
-   ```
-
-3. Supprimez l'application : `/Applications/TermHub.app` → Corbeille.
-4. Supprimez les données (projets, historique des sessions ; vos dossiers de
-   projet ne sont jamais touchés) :
-
-   ```bash
-   rm -rf ~/Library/Application\ Support/TermHub
-   ```
-
-5. Facultatif, s'ils existent : `~/Library/Preferences/app.termhub.desktop.plist`
-   et `~/Library/Saved Application State/app.termhub.desktop.savedState`.
-
-## 8. Dépannage
+## 9. Dépannage
 
 | Symptôme | Cause probable et solution |
 |---|---|
 | « TermHub n'a pas été ouvert » / Apple n'a pas pu confirmer… | Application non notarisée : voir §3. |
-| « TermHub est endommagé » | Copie altérée : retéléchargez le DMG (§3). |
-| Écran indiquant que tmux est nécessaire | tmux absent ou introuvable : voir §4, puis **Check again**. |
-| L'application ne démarre pas sur un Mac Intel | Seuls les Mac Apple Silicon sont pris en charge pour l'instant. |
+| « TermHub est endommagé » | Copie altérée : réinstallez (§3). |
+| `brew install` refuse de charger le cask (« untrusted tap ») | Utilisez le nom complet `aziz-dev-disign/termhub/termhub` (§2), ou `brew trust --cask aziz-dev-disign/termhub/termhub`. |
+| macOS redemande l'accès aux dossiers après une mise à jour | Normal une seule fois en quittant une ancienne version signée « ad hoc » (§4). Si cela se répète, signalez-le. |
+| Écran indiquant que tmux est nécessaire | tmux absent ou introuvable : voir §7, puis **Check again**. |
 | Erreur de base de données dans la barre d'état | La base n'est jamais supprimée ni réécrite automatiquement. Consultez les paramètres de TermHub ; conservez une copie de `~/Library/Application Support/TermHub/termhub.db` avant toute action. |
 | Une commande lancée dans TermHub n'a pas accès à un dossier | Vérifiez **Réglages Système → Confidentialité et sécurité → Fichiers et dossiers** (ou **Accès complet au disque**) pour TermHub. |
 | Besoin des journaux | Lancez TermHub depuis le Terminal : `/Applications/TermHub.app/Contents/MacOS/TermHub`. Les journaux ne contiennent ni sortie de terminal ni secret. |
-
-## 9. Mainteneurs : produire le DMG
-
-### Build local (signature ad hoc)
-
-Depuis la racine du dépôt (Mac Apple Silicon, Node ≥ 22.12, dépendances
-installées avec `npm install`) :
-
-```bash
-npm run dist
-```
-
-Étapes : build de production (`npm run build`), préparation d'un dossier
-d'application minimal (`dist/app`, `scripts/packaging/stage-app.mjs` :
-uniquement le build et les modules chargés à l'exécution, `better-sqlite3` et
-`zod`), packaging par electron-builder
-(`apps/desktop/electron-builder.config.mjs`), puis vérification
-(`npm run dist:verify`).
-
-Résultat : `release/TermHub-<version>-arm64.dmg` et
-`release/mac-arm64/TermHub.app` (dossiers `dist/` et `release/` ignorés par
-Git). Le premier build télécharge l'archive officielle d'Electron (somme de
-contrôle vérifiée, mise en cache dans `~/Library/Caches/electron`) et l'outil
-de création de DMG.
-
-`npm run dist:verify` contrôle : signature (`codesign --verify --deep
---strict`), entitlements (uniquement `com.apple.security.cs.allow-jit`),
-fuses Electron (docs/SECURITY.md §18), intégrité ASAR, `Info.plist`, seul le
-module natif hors de l'archive, architecture arm64.
-
-Le build ad hoc n'active **pas** le hardened runtime : avec une signature ad
-hoc, la validation des bibliothèques du hardened runtime refuse de charger
-Electron Framework (pas d'identifiant d'équipe) et l'application ne démarre
-pas. Le seul contournement serait l'entitlement
-`disable-library-validation`, interdit par docs/SECURITY.md §18. Le hardened
-runtime est activé automatiquement avec une signature Developer ID.
-
-Tester le build sans toucher à vos vraies données ni à vos vraies sessions :
-
-```bash
-TERMHUB_TMUX_SOCKET=termhub-smoke \
-  release/mac-arm64/TermHub.app/Contents/MacOS/TermHub --user-data-dir="$(mktemp -d)"
-# après avoir quitté TermHub :
-tmux -L termhub-smoke ls; tmux -L termhub-smoke kill-server
-```
-
-### Signature Developer ID et notarisation
-
-Rien n'est à modifier dans le dépôt : tout s'active par variables
-d'environnement, et aucun secret n'est jamais enregistré dans le dépôt.
-
-1. Prérequis : un compte Apple Developer, le certificat **Developer ID
-   Application** installé dans le trousseau de session, Xcode Command Line
-   Tools.
-2. Enregistrez une fois les identifiants de notarisation dans le trousseau
-   (mot de passe spécifique à l'app généré sur appleid.apple.com) :
-
-   ```bash
-   xcrun notarytool store-credentials termhub-notary \
-     --apple-id "<adresse Apple ID>" --team-id "<TEAMID>"
-   ```
-
-3. Construisez :
-
-   ```bash
-   CSC_NAME="<Nom> (<TEAMID>)" APPLE_KEYCHAIN_PROFILE=termhub-notary npm run dist
-   ```
-
-   - `CSC_NAME` : nom du certificat sans le préfixe « Developer ID
-     Application: ». Alternative : `CSC_LINK` (fichier `.p12`) et
-     `CSC_KEY_PASSWORD`.
-   - `APPLE_KEYCHAIN_PROFILE` : profil créé à l'étape 2 (`APPLE_KEYCHAIN`
-     facultatif pour un autre trousseau).
-   - Effets : hardened runtime activé, application signée Developer ID,
-     notarisée et agrafée (staple) par electron-builder, DMG signé. Si
-     l'identité est introuvable, le build **échoue** (pas d'application
-     non signée par erreur). `APPLE_KEYCHAIN_PROFILE` sans `CSC_NAME`/`CSC_LINK`
-     est refusé.
-
-4. Facultatif mais recommandé : notariser aussi le DMG, pour un premier
-   lancement sans réseau :
-
-   ```bash
-   xcrun notarytool submit release/TermHub-<version>-arm64.dmg \
-     --keychain-profile termhub-notary --wait
-   xcrun stapler staple release/TermHub-<version>-arm64.dmg
-   ```
-
-5. Vérifications :
-
-   ```bash
-   npm run dist:verify
-   spctl --assess -vv --type execute release/mac-arm64/TermHub.app
-   # attendu : accepted, source=Notarized Developer ID
-   xcrun stapler validate release/mac-arm64/TermHub.app
-   ```
-
-Une fois la notarisation en place, la procédure du §3 disparaît pour les
-utilisateurs : mettez ce guide à jour en conséquence.

@@ -12,6 +12,7 @@ import { Kbd } from '@renderer/components/ui/kbd';
 import { Panel, PanelContent, PanelHeader } from '@renderer/components/ui/panel';
 import { ScrollArea } from '@renderer/components/ui/scroll-area';
 import { StatusIndicator } from '@renderer/components/ui/status-indicator';
+import { UpdatesSection } from '@renderer/components/updates/UpdatesSection';
 import { AGENT_STATUS_LABEL } from '@renderer/lib/agents';
 import type { AppError } from '@renderer/lib/app-error';
 import { cn } from '@renderer/lib/utils';
@@ -20,7 +21,7 @@ import { useRecoveryStore } from '@renderer/stores/recovery-store';
 import { useSystemStore } from '@renderer/stores/system-store';
 import { useUiStore } from '@renderer/stores/ui-store';
 
-/** Settings view: read-only System information (Phase 1) and agent detection (Phase 5). */
+/** Settings view: read-only System information (Phase 1), agent detection (Phase 5), update notice settings. */
 export function SettingsPanel() {
   const info = useSystemStore((s) => s.info);
   const error = useSystemStore((s) => s.error);
@@ -68,6 +69,7 @@ export function SettingsPanel() {
             <p className="text-sm text-muted-foreground">Loading system information…</p>
           )}
           <AgentsSection />
+          <UpdatesSection />
           <p className="flex items-center gap-1.5 text-xs text-subtle-foreground">
             <Kbd>⌘,</Kbd> opens settings · <Kbd>Esc</Kbd> returns to the workspace
           </p>

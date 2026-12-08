@@ -21,10 +21,12 @@ export function CopyableCommand({
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // The copy textarea stays inside this component (and so inside a dialog's focus trap).
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const copy = (): void => {
-    if (!copyText(command)) {
+    if (!copyText(command, document, root.current)) {
       // Copy refused: the command stays selectable.
       setFailed(true);
       return;
@@ -36,7 +38,7 @@ export function CopyableCommand({
   };
 
   return (
-    <div className={cn('grid gap-1', className)}>
+    <div ref={root} className={cn('grid gap-1', className)}>
       <div className="flex items-center gap-1 rounded-md border border-border bg-background py-1 pr-1 pl-3">
         <code className="min-w-0 flex-1 overflow-x-auto font-mono text-xs whitespace-nowrap text-foreground/90 select-text">
           {command}

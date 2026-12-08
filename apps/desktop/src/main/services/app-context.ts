@@ -12,6 +12,7 @@ import type { SystemInfoService } from './system-info-service';
 import type { TerminalService } from './terminal-service';
 import type { TmuxRecheck } from './tmux-recheck';
 import type { UnreadableRecordsService } from './unreadable-records-service';
+import type { UpdateCheckService } from './update-check-service';
 import type { WorkspaceService } from './workspace-service';
 
 /**
@@ -42,4 +43,6 @@ export interface AppContext {
   readonly devImport: DevDataImportService;
   /** Phase 7: READ-ONLY Git status (dedup + short cache). */
   readonly git: GitService;
+  /** Post-MVP: "new version available" notice (asks GitHub only; never downloads nor installs). */
+  readonly updates: UpdateCheckService;
 }

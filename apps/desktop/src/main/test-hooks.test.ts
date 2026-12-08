@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentBaseEnv, readTestHooks, TEST_HOOK_ENV_NAMES } from './test-hooks';
+import { agentBaseEnv, isLoopbackTestUrl, readTestHooks, TEST_HOOK_ENV_NAMES } from './test-hooks';
 
 const ALL_HOOKS: NodeJS.ProcessEnv = {
   TERMHUB_TMUX_PATH: '/nonexistent/tmux',
@@ -7,6 +7,8 @@ const ALL_HOOKS: NodeJS.ProcessEnv = {
   TERMHUB_AGENT_EXTRA_PATH: '/tmp/fake-agents',
   TERMHUB_AGENT_DISABLE_FALLBACK: '1',
   TERMHUB_IMPORT_SOURCE: '/tmp/dev/termhub.db',
+  TERMHUB_UPDATE_URL: 'http://127.0.0.1:4567/latest',
+  TERMHUB_UPDATE_INITIAL_DELAY_MS: '250',
 };
 
 describe('test hooks (Phase 10, L5)', () => {
@@ -26,6 +28,8 @@ describe('test hooks (Phase 10, L5)', () => {
       gitPath: '/tmp/fake-git',
       agentDisableFallback: true,
       importSource: '/tmp/dev/termhub.db',
+      updateUrl: 'http://127.0.0.1:4567/latest',
+      updateInitialDelayMs: 250,
     });
     const env = { ...ALL_HOOKS, PATH: '/usr/bin' };
     expect(agentBaseEnv(false, env)).toBe(env);
@@ -38,7 +42,33 @@ describe('test hooks (Phase 10, L5)', () => {
         TERMHUB_GIT_PATH: '',
         TERMHUB_AGENT_DISABLE_FALLBACK: '0',
         TERMHUB_IMPORT_SOURCE: 'dev/termhub.db',
+        TERMHUB_UPDATE_URL: '',
+        TERMHUB_UPDATE_INITIAL_DELAY_MS: '',
       }),
     ).toEqual({ agentDisableFallback: false });
+  });
+
+  it('the update endpoint hook accepts only http://127.0.0.1:<port>/ (never a remote host)', () => {
+    expect(isLoopbackTestUrl('http://127.0.0.1:8080/releases/latest')).toBe(true);
+    for (const bad of [
+      'https://api.github.com/repos/Aziz-dev-disign/termhub/releases/latest',
+      'http://localhost:8080/x',
+      'http://127.0.0.1/x',
+      'https://127.0.0.1:8080/x',
+      'http://user:pw@127.0.0.1:8080/x',
+      'http://127.0.0.1.evil.example:8080/x',
+      'file:///etc/passwd',
+      'not a url',
+    ]) {
+      expect(isLoopbackTestUrl(bad), bad).toBe(false);
+      expect(readTestHooks(false, { TERMHUB_UPDATE_URL: bad }).updateUrl, bad).toBeUndefined();
+    }
+  });
+
+  it('the first-check delay hook accepts only an integer in 0..600000', () => {
+    expect(readTestHooks(false, { TERMHUB_UPDATE_INITIAL_DELAY_MS: '0' }).updateInitialDelayMs).toBe(0);
+    for (const bad of ['-1', '1.5', '600001', 'abc', '1e3']) {
+      expect(readTestHooks(false, { TERMHUB_UPDATE_INITIAL_DELAY_MS: bad }).updateInitialDelayMs, bad).toBeUndefined();
+    }
   });
 });

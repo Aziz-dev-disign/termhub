@@ -1,7 +1,7 @@
 import { chmod, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
-import { app, BrowserWindow, dialog, shell } from 'electron';
+import { app, BrowserWindow, dialog, net, shell } from 'electron';
 import {
   createAgentRegistry,
   createClaudeCodeAdapter,
@@ -12,7 +12,7 @@ import {
 } from '@termhub/agents';
 import { openDatabase } from '@termhub/database';
 import { createGitClient } from '@termhub/git';
-import { EventChannel, type SessionsChangedEvent } from '@termhub/shared';
+import { EventChannel, type SessionsChangedEvent, type UpdateStatus } from '@termhub/shared';
 import {
   buildTmuxConfig,
   createTerminalEngine,
@@ -41,6 +41,8 @@ import { TerminalService } from '../services/terminal-service';
 import { TMUX_CONFIG_FILE_NAME, writeTmuxConfigFile } from '../services/tmux-config-file';
 import { TmuxRecheck } from '../services/tmux-recheck';
 import { UnreadableRecordsService } from '../services/unreadable-records-service';
+import { createUpdatePreferenceStore, UpdateCheckService } from '../services/update-check-service';
+import { GITHUB_LATEST_RELEASE_URL } from '../services/update-release';
 import { WorkspaceService } from '../services/workspace-service';
 import { agentBaseEnv, readTestHooks, type TestHooks } from '../test-hooks';
 import { createMainWindow } from '../window';
@@ -79,6 +81,9 @@ const DATABASE_CLOSE_TIMEOUT_MS = 1000;
  *  10. main window
  *  11. session reconciliation (async, after step 9, non-blocking, never
  *      fatal): records vs tmux. Never kills nor relaunches anything.
+ *  12. update notice schedule (packaged app only, unless the loopback test
+ *      hook is set; first check after 10 s, then every 24 h; nothing when
+ *      disabled). Never downloads nor installs anything.
  *
  * Shutdown (see ShutdownCoordinator): detach PTY clients (timeout) -> close
  * the database -> quit. tmux sessions are never killed.
@@ -125,6 +130,7 @@ export function startApp(): void {
       installAppMenu(context, createLogger('menu'));
       applyDevDockIcon(createLogger('lifecycle'));
       void reconcileAtStartup(context);
+      context.updates.start();
       log.info('starting', {
         version: app.getVersion(),
         socketName: config.socketName,
@@ -207,7 +213,22 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     createEngine: () => createConfiguredEngine(config, hooks),
   });
 
+  // Post-MVP update notice. Supported in the packaged app; in a development
+  // build only with the loopback TERMHUB_UPDATE_URL test hook (e2e).
+  const updates = new UpdateCheckService({
+    currentVersion: app.getVersion(),
+    supported: app.isPackaged || hooks.updateUrl !== undefined,
+    endpoint: hooks.updateUrl ?? GITHUB_LATEST_RELEASE_URL,
+    // Chromium network stack (system proxy settings); no cookies, no cache.
+    fetch: (url, init) => net.fetch(url, { ...init, credentials: 'omit', cache: 'no-store' }),
+    preferences: createUpdatePreferenceStore(database),
+    broadcast: broadcastUpdatesChanged,
+    logger: createLogger('updates'),
+    ...(hooks.updateInitialDelayMs !== undefined ? { initialDelayMs: hooks.updateInitialDelayMs } : {}),
+  });
+
   // Registration order == shutdown order.
+  coordinator.addStep({ name: 'stop-update-checks', run: () => updates.dispose(), timeoutMs: DATABASE_CLOSE_TIMEOUT_MS });
   coordinator.addStep({ name: 'detach-terminal-clients', run: () => terminal.detachAll(), timeoutMs: DETACH_TIMEOUT_MS });
   coordinator.addStep({ name: 'close-database', run: () => database.close(), timeoutMs: DATABASE_CLOSE_TIMEOUT_MS });
 
@@ -274,6 +295,7 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
       sessions,
       logger: createLogger('import'),
     }),
+    updates,
     git: new GitService({
       database,
       // READ-ONLY. Git is located on the login-shell PATH resolved (and cached)
@@ -300,6 +322,15 @@ function broadcastSessionsChanged(event: SessionsChangedEvent): void {
     const contents = window.webContents;
     if (contents.isDestroyed()) continue;
     contents.send(EventChannel.SessionsChanged, event);
+  }
+}
+
+/** Post-MVP: `updates:changed` to every window (all are created by us and trusted). */
+function broadcastUpdatesChanged(status: UpdateStatus): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    const contents = window.webContents;
+    if (contents.isDestroyed()) continue;
+    contents.send(EventChannel.UpdatesChanged, status);
   }
 }
 

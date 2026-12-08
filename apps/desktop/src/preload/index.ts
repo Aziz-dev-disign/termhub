@@ -47,6 +47,9 @@ const InvokeChannel = {
   SystemImportDevData: 'system:import-dev-data',
   RecordsListUnreadable: 'records:list-unreadable',
   RecordsDeleteUnreadable: 'records:delete-unreadable',
+  UpdatesGetStatus: 'updates:get-status',
+  UpdatesCheckNow: 'updates:check-now',
+  UpdatesSetEnabled: 'updates:set-enabled',
 } as const satisfies typeof InvokeChannelMap;
 
 const SendChannel = {
@@ -63,6 +66,7 @@ const EventChannel = {
   TerminalError: 'terminal:error',
   SessionsChanged: 'sessions:changed',
   MenuCommand: 'menu:command',
+  UpdatesChanged: 'updates:changed',
 } as const satisfies typeof EventChannelMap;
 
 type EventChannelName = (typeof EventChannel)[keyof typeof EventChannel];
@@ -83,6 +87,12 @@ const api: TermHubApi = {
     recheckTmux: () => ipcRenderer.invoke(InvokeChannel.SystemRecheckTmux),
     getImportCandidate: () => ipcRenderer.invoke(InvokeChannel.SystemGetImportCandidate),
     importDevData: (req) => ipcRenderer.invoke(InvokeChannel.SystemImportDevData, req),
+  },
+  updates: {
+    getStatus: () => ipcRenderer.invoke(InvokeChannel.UpdatesGetStatus),
+    checkNow: () => ipcRenderer.invoke(InvokeChannel.UpdatesCheckNow),
+    setEnabled: (req) => ipcRenderer.invoke(InvokeChannel.UpdatesSetEnabled, req),
+    onChanged: (listener) => subscribe(EventChannel.UpdatesChanged, listener),
   },
   records: {
     listUnreadable: () => ipcRenderer.invoke(InvokeChannel.RecordsListUnreadable),

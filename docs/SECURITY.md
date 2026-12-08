@@ -640,3 +640,66 @@ crash-dump check (L9b) on the packaged app. App icon:
   build-time-only advisories (glob, minimatch, @electron/asar,
   electron-winstaller chain); none ships in the app (the staged app only
   contains `better-sqlite3`, `zod` and their production dependencies).
+
+### 18c. Distribution: architectures, stable self-signed identity, Homebrew
+
+- **Architectures**: one DMG per architecture (`arm64`, `x64`; not universal).
+  `stage-app.mjs --arch` keeps only `better-sqlite3/prebuilds/darwin-<arch>.node`
+  and the builder `files` filter excludes the others again; `verify-app.mjs`
+  checks that it is the only native module (none inside `app.asar`) and that
+  every Mach-O file of the bundle is of the target architecture only. Fuses
+  and ASAR integrity are identical for both. The x64 build was run under
+  Rosetta 2 with an isolated userData and tmux socket (database created,
+  control-mode client attached, session kept after quit).
+- **Stable self-signed signing** (`TERMHUB_SIGNING_IDENTITY`,
+  `scripts/packaging/signing.mjs`): a self-signed certificate (EKU
+  codeSigning only, not a CA, RSA 3072, 10 years) created once by
+  `scripts/release/create-signing-identity.sh` in the maintainer's keychain;
+  `codesign` may use the key (`-T /usr/bin/codesign`). **No trust setting** is
+  added (codesign signs with an untrusted certificate; users' Macs never need
+  it). Designated requirement of every build:
+  `identifier "app.termhub.desktop" and certificate leaf = H"<sha1>"` (helpers:
+  their own identifier, same certificate), instead of an ad-hoc `cdhash`.
+  Verified: two builds with different contents have different CDHashes and
+  the same requirement; one satisfies the other's requirement
+  (`codesign --verify -R=…`), an ad-hoc build does not.
+- **What it does not give**: no Team ID, so still **no hardened runtime**
+  (same library-validation reason as §18b; `disable-library-validation`
+  stays forbidden), no notarization, `spctl --assess` still rejects the app.
+  The certificate proves continuity between TermHub releases, not identity:
+  anyone can create a certificate with the same name, but not with the same
+  key (the requirement pins the certificate hash). The private key must stay
+  private and backed up offline; losing it means a new identity (one more
+  round of macOS prompts for every user).
+- **Explicit identity**: for ad-hoc and self-signed builds the identity is set
+  explicitly through a custom `mac.sign` (electron-builder's own lookup only
+  lists trusted identities and, for the ad-hoc qualifier `-`, would pick any
+  trusted non-Apple identity whose name contains a hyphen). `--timestamp=none`
+  (no Apple timestamp server for non-Developer-ID builds). Developer ID builds
+  keep electron-builder's signing, hardened runtime and notarization.
+- **Homebrew (7.0.19, verified with a local tap)**: casks from third-party
+  taps require tap trust (Homebrew ≥ 6); installing the fully-qualified name
+  trusts that cask only. Homebrew installs the unnotarized app **with**
+  quarantine (`com.apple.quarantine` flags `0381`), so Gatekeeper blocks the
+  first launch until the user approves it once. On `brew upgrade`, Homebrew
+  carries the approval (flag `0x40`) to the new version only if the old app
+  was approved/unquarantined **and** the new app satisfies the old designated
+  requirement: verified with the stable identity (no warning, new app
+  approved, launches); with ad-hoc builds it prints `termhub's signer changed
+  so macOS may prompt at next launch` and the new app is unapproved.
+- **No quarantine removal in the cask**: a `postflight` running
+  `xattr -dr com.apple.quarantine` does execute on this Homebrew (verified) and
+  removes every Gatekeeper check for TermHub. The cask deliberately does not
+  do it: the one-time "Open Anyway" approval keeps Gatekeeper (and its
+  malware scan) in the loop, and the stable identity makes it a one-time
+  step. Users who want to skip it can run the documented `xattr` command
+  themselves (INSTALL.md §3, method 2).
+- **Zap** removes only TermHub's own files (userData, preferences, saved
+  state) and only with `brew uninstall --zap`; Homebrew never stops tmux
+  sessions. `uninstall quit:` quits TermHub before upgrade/uninstall, which
+  detaches clients and keeps sessions (§12).
+- **Releases**: `scripts/release/release.mjs` is a dry run by default; with
+  `--publish` it refuses a dirty tree, an existing tag, an unpushed HEAD or a
+  missing stable identity (unless `--allow-ad-hoc`), and creates the release
+  with `gh` (arguments, no shell). No token or secret is stored in the
+  repository.

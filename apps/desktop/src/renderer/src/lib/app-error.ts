@@ -14,7 +14,8 @@ export type ErrorContext =
   | 'session-info'
   | 'session'
   | 'projects'
-  | 'agents';
+  | 'agents'
+  | 'updates';
 
 /** An error surfaced to the user. */
 export interface AppError {

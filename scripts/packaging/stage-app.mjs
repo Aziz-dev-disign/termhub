@@ -10,11 +10,15 @@
 // their production dependency closure from the installed node_modules
 // (lockfile versions, no network), and writes a minimal package.json.
 //
+// Usage: node scripts/packaging/stage-app.mjs [--arch arm64|x64] (default arm64).
+// Only the better-sqlite3 prebuild of that architecture is kept: it must be
+// the ONLY native binary of the packaged app.
+//
 // Output: dist/app/{package.json, out/**, node_modules/**} (dist/ is gitignored).
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findRuntimePackages, runtimeDependenciesOf } from './stage-lib.mjs';
+import { findRuntimePackages, foreignPrebuilds, parseBuildArch, runtimeDependenciesOf } from './stage-lib.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DESKTOP = join(ROOT, 'apps', 'desktop');
@@ -44,6 +48,14 @@ function locatePackage(name, fromDir) {
     if (parent === dir) return null;
     dir = parent;
   }
+}
+
+const archFlag = process.argv.indexOf('--arch');
+let ARCH;
+try {
+  ARCH = parseBuildArch(archFlag === -1 ? 'arm64' : (process.argv[archFlag + 1] ?? ''));
+} catch (error) {
+  fail(/** @type {Error} */ (error).message);
 }
 
 // 1. The build must exist and be complete.
@@ -99,6 +111,13 @@ for (const [name, { dir }] of [...closure].sort(([a], [b]) => a.localeCompare(b)
   });
 }
 
+// Native prebuilds: keep the target architecture only.
+const prebuildsDir = join(STAGE, 'node_modules', 'better-sqlite3', 'prebuilds');
+if (existsSync(prebuildsDir)) {
+  if (!existsSync(join(prebuildsDir, `darwin-${ARCH}.node`))) fail(`better-sqlite3 has no darwin-${ARCH} prebuild`);
+  for (const name of foreignPrebuilds(readdirSync(prebuildsDir), ARCH)) rmSync(join(prebuildsDir, name), { force: true });
+}
+
 const dependencies = Object.fromEntries([...externals].sort().map((name) => [name, declared[name]]));
 const stagedPkg = {
   name: 'termhub',
@@ -113,7 +132,7 @@ const stagedPkg = {
 };
 writeFileSync(join(STAGE, 'package.json'), `${JSON.stringify(stagedPkg, null, 2)}\n`);
 
-console.log(`[stage-app] staged ${PRODUCT_NAME} ${desktopPkg.version} in dist/app`);
+console.log(`[stage-app] staged ${PRODUCT_NAME} ${desktopPkg.version} (${ARCH}) in dist/app`);
 console.log(`[stage-app] runtime externals: ${[...externals].sort().join(', ') || '(none)'}`);
 console.log(
   `[stage-app] node_modules: ${[...closure].map(([n, { version }]) => `${n}@${version}`).sort().join(', ') || '(none)'}`,

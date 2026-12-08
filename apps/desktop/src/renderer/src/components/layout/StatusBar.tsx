@@ -3,6 +3,7 @@ import { History } from 'lucide-react';
 
 import { GitStatusSegment } from '@renderer/components/git/GitStatusSegment';
 import { StatusIndicator, type IndicatorState } from '@renderer/components/ui/status-indicator';
+import { UpdatePill } from '@renderer/components/updates/UpdateNotice';
 import { cn } from '@renderer/lib/utils';
 import { useEngineStatus, useDatabaseState, useSystemStore } from '@renderer/stores/system-store';
 import { interruptedSessions } from '@renderer/lib/recovery';
@@ -11,7 +12,7 @@ import { useRecoveryStore } from '@renderer/stores/recovery-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useUiStore } from '@renderer/stores/ui-store';
 
-/** Thin bottom bar: local engine, managed session count, Git (read-only), database, runtime. */
+/** Thin bottom bar: local engine, managed session count, Git (read-only), database, update notice, runtime. */
 export function StatusBar() {
   return (
     <footer
@@ -24,6 +25,7 @@ export function StatusBar() {
       <GitStatusSegment />
       <DatabaseItem />
       <div className="flex-1" />
+      <UpdatePill />
       <RuntimeItem />
     </footer>
   );

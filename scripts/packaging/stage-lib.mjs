@@ -51,3 +51,29 @@ export function packageNameOf(specifier) {
 export function runtimeDependenciesOf(pkg) {
   return [...new Set([...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.optionalDependencies ?? {})])].sort();
 }
+
+/** macOS architectures TermHub is packaged for (one DMG each, not universal). */
+export const BUILD_ARCHS = /** @type {const} */ (['arm64', 'x64']);
+
+/**
+ * Validates a build architecture name.
+ *
+ * @param {string} value
+ * @returns {'arm64' | 'x64'}
+ */
+export function parseBuildArch(value) {
+  if (value === 'arm64' || value === 'x64') return value;
+  throw new Error(`unsupported build architecture "${value}" (expected: ${BUILD_ARCHS.join(', ')})`);
+}
+
+/**
+ * better-sqlite3 prebuild files to delete from a staged copy so that only the
+ * one of the target architecture remains.
+ *
+ * @param {string[]} prebuildFiles file names in better-sqlite3/prebuilds
+ * @param {'arm64' | 'x64'} arch
+ * @returns {string[]}
+ */
+export function foreignPrebuilds(prebuildFiles, arch) {
+  return prebuildFiles.filter((name) => name !== `darwin-${arch}.node`).sort();
+}
