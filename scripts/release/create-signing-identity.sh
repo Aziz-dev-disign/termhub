@@ -51,6 +51,7 @@ case "$NAME" in *'"'*|*'/'*|*'\'*|*'='*) die "--name must not contain quotes, sl
 [ -f "$KEYCHAIN" ] || die "keychain not found: $KEYCHAIN"
 [ -x "$OPENSSL" ] || die "$OPENSSL not found"
 if [ -n "$BACKUP" ] && [ -e "$BACKUP" ]; then die "backup file already exists: $BACKUP"; fi
+if [ -n "$BACKUP" ] && ! (exec </dev/tty) 2>/dev/null; then die "--backup needs an interactive terminal for the password (run it in Terminal.app)"; fi
 
 # Refuse to create a second identity with the same name.
 if "$SECURITY" find-identity -p codesigning "$KEYCHAIN" | grep -F "\"$NAME\"" >/dev/null; then
@@ -85,13 +86,19 @@ P12_PASS="$("$OPENSSL" rand -hex 24)"
 "$OPENSSL" pkcs12 -export -inkey "$WORK/key.pem" -in "$WORK/cert.pem" -name "$NAME" \
   -out "$WORK/identity.p12" -passout "pass:$P12_PASS"
 
-# -T /usr/bin/codesign: codesign may use the private key without a prompt.
-"$SECURITY" import "$WORK/identity.p12" -k "$KEYCHAIN" -f pkcs12 -P "$P12_PASS" -T /usr/bin/codesign >/dev/null
-
+# The backup is written before the import: if it fails (no password typed),
+# nothing has been added to the keychain and no partial file is left.
 if [ -n "$BACKUP" ]; then
   echo "[create-signing-identity] backup: choose a strong password for $BACKUP"
-  "$OPENSSL" pkcs12 -export -inkey "$WORK/key.pem" -in "$WORK/cert.pem" -name "$NAME" -out "$BACKUP"
+  if ! "$OPENSSL" pkcs12 -export -inkey "$WORK/key.pem" -in "$WORK/cert.pem" -name "$NAME" \
+      -out "$WORK/backup.p12" </dev/tty; then
+    die "backup not written (no password read): nothing was imported. Run this script in Terminal.app."
+  fi
+  (umask 077 && cp "$WORK/backup.p12" "$BACKUP")
 fi
+
+# -T /usr/bin/codesign: codesign may use the private key without a prompt.
+"$SECURITY" import "$WORK/identity.p12" -k "$KEYCHAIN" -f pkcs12 -P "$P12_PASS" -T /usr/bin/codesign >/dev/null
 
 SHA1="$("$OPENSSL" x509 -in "$WORK/cert.pem" -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')"
 SHA256="$("$OPENSSL" x509 -in "$WORK/cert.pem" -noout -fingerprint -sha256 | sed 's/.*=//')"
