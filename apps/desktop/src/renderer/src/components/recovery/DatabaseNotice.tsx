@@ -143,17 +143,17 @@ export function DatabaseRecoveredDetails({ backupPath }: { backupPath: string })
 
 /**
  * Floating notice over the main area (never resizes the terminal): database
- * unavailable, or just recovered. Hidden in Settings, which shows the same
- * content in its Database section.
+ * unavailable, or just recovered. Hidden in Settings > Diagnostics, which
+ * shows the same content in its Database panel.
  */
 export function DatabaseNotice() {
   const info = useSystemStore((s) => s.info);
   const recovery = useRecoveryStore((s) => s.databaseRecovery);
   const dismissed = useRecoveryStore((s) => s.databaseNoticeDismissed);
   const dismiss = useRecoveryStore((s) => s.dismissDatabaseNotice);
-  const settingsOpen = useUiStore((s) => s.view === 'settings');
+  const diagnosticsOpen = useUiStore((s) => s.view === 'settings' && s.settingsSection === 'diagnostics');
 
-  if (settingsOpen || dismissed || !info) return null;
+  if (diagnosticsOpen || dismissed || !info) return null;
   const database = info.database;
   const recovered = recovery.phase === 'done' ? recovery.backupPath : null;
   if (database.status !== 'error' && recovered === null) return null;
