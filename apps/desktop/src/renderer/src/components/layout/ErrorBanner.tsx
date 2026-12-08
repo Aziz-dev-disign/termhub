@@ -17,6 +17,7 @@ const CONTEXT_LABEL: Record<ErrorContext, string> = {
   projects: 'Projects',
   agents: 'Agents',
   updates: 'Update check',
+  'terminal-art': 'Terminal Art',
 };
 
 /**

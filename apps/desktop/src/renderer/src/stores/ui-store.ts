@@ -7,11 +7,12 @@ import { create } from 'zustand';
  * (the xterm instance keeps its screen and scrollback), which is simpler to
  * guarantee with explicit state than with route-based mounting.
  *
+ * - home:      overview of every project (Phase 11).
  * - workspace: the attached tmux terminal (always mounted).
  * - project:   the selected project (header + its saved sessions).
  * - settings:  application settings.
  */
-export type View = 'workspace' | 'settings' | 'project';
+export type View = 'home' | 'workspace' | 'settings' | 'project';
 
 interface UiState {
   view: View;

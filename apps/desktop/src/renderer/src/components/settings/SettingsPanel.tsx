@@ -12,6 +12,7 @@ import { Kbd } from '@renderer/components/ui/kbd';
 import { Panel, PanelContent, PanelHeader } from '@renderer/components/ui/panel';
 import { ScrollArea } from '@renderer/components/ui/scroll-area';
 import { StatusIndicator } from '@renderer/components/ui/status-indicator';
+import { TerminalArtSettings } from '@renderer/components/settings/TerminalArtSettings';
 import { UpdatesSection } from '@renderer/components/updates/UpdatesSection';
 import { AGENT_STATUS_LABEL } from '@renderer/lib/agents';
 import type { AppError } from '@renderer/lib/app-error';
@@ -70,6 +71,7 @@ export function SettingsPanel() {
           )}
           <AgentsSection />
           <UpdatesSection />
+          <TerminalArtSettings />
           <p className="flex items-center gap-1.5 text-xs text-subtle-foreground">
             <Kbd>⌘,</Kbd> opens settings · <Kbd>Esc</Kbd> returns to the workspace
           </p>

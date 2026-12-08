@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { InvokeChannel } from '@termhub/shared';
+import { InvokeChannel, type ClaudeUsageStatus } from '@termhub/shared';
 import { AgentUnavailableError } from '@termhub/agents';
 import type { Logger } from '../logger';
 import type { AgentService } from '../services/agent-service';
@@ -23,9 +23,15 @@ function setup(trusted = true) {
     list: vi.fn(async () => [fakeInfo('claude-code')]),
     openDocs: vi.fn(async () => undefined),
   };
-  registerAgentHandlers(ipc as unknown as MainIpcRegistrar, { agents: agents as unknown as AgentService } as AppContext);
+  const claudeUsage = {
+    status: vi.fn(async (): Promise<ClaudeUsageStatus> => ({ available: false, reason: 'not-claude-code', checkedAt: 0 })),
+  };
+  registerAgentHandlers(ipc as unknown as MainIpcRegistrar, {
+    agents: agents as unknown as AgentService,
+    claudeUsage,
+  } as unknown as AppContext);
   const invoke = (channel: string, ...payload: unknown[]) => handlers.get(channel)!({ sender: { id: 1 } }, ...payload);
-  return { agents, invoke, handlers };
+  return { agents, claudeUsage, invoke, handlers };
 }
 
 describe('agents:* IPC', () => {
@@ -75,12 +81,45 @@ describe('agents:* IPC', () => {
   });
 
   it('untrusted sender -> FORBIDDEN_SENDER, service never called', async () => {
-    const { agents, invoke, handlers } = setup(false);
-    expect(handlers.size).toBe(2);
+    const { agents, claudeUsage, invoke, handlers } = setup(false);
+    expect(handlers.size).toBe(3);
     for (const channel of handlers.keys()) {
       await expect(invoke(channel, { agentType: 'codex' })).resolves.toMatchObject({ ok: false, error: { code: 'FORBIDDEN_SENDER' } });
     }
     expect(agents.list).not.toHaveBeenCalled();
     expect(agents.openDocs).not.toHaveBeenCalled();
+    expect(claudeUsage.status).not.toHaveBeenCalled();
+  });
+});
+
+describe('agents:claude-usage IPC', () => {
+  it('forwards a valid sessionId and returns the service result', async () => {
+    const { claudeUsage, invoke } = setup();
+    const sessionId = '123e4567-e89b-12d3-a456-426614174000';
+    claudeUsage.status.mockResolvedValueOnce({
+      available: true,
+      usedTokens: 1000,
+      contextWindow: 200_000,
+      percent: 1,
+      checkedAt: 1,
+    });
+    await expect(invoke(InvokeChannel.AgentsClaudeUsage, { sessionId })).resolves.toEqual({
+      ok: true,
+      data: { available: true, usedTokens: 1000, contextWindow: 200_000, percent: 1, checkedAt: 1 },
+    });
+    expect(claudeUsage.status).toHaveBeenCalledWith({ sessionId });
+  });
+
+  it.each([
+    ['missing sessionId', undefined],
+    ['sessionId not a uuid', { sessionId: 'not-a-uuid' }],
+    ['unknown extra key', { sessionId: '123e4567-e89b-12d3-a456-426614174000', path: '/etc' }],
+  ])('%s -> VALIDATION_ERROR, service never called', async (_label, payload) => {
+    const { claudeUsage, invoke } = setup();
+    await expect(invoke(InvokeChannel.AgentsClaudeUsage, payload)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION_ERROR' },
+    });
+    expect(claudeUsage.status).not.toHaveBeenCalled();
   });
 });

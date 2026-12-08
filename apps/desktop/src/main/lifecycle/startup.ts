@@ -30,6 +30,7 @@ import { denyAllPermissions, installGlobalWebContentsGuard } from '../security/h
 import { SenderValidator } from '../security/sender';
 import { AgentService } from '../services/agent-service';
 import type { AppContext } from '../services/app-context';
+import { ClaudeUsageService } from '../services/claude-usage-service';
 import { DatabaseRecovery } from '../services/database-recovery';
 import { DATABASE_FILE_NAME, DatabaseService } from '../services/database-service';
 import { DevDataImportService } from '../services/dev-data-import';
@@ -37,6 +38,7 @@ import { GitService } from '../services/git-service';
 import { ProjectService } from '../services/project-service';
 import { SessionService } from '../services/session-service';
 import { SystemInfoService } from '../services/system-info-service';
+import { TerminalArtService } from '../services/terminal-art-service';
 import { TerminalService } from '../services/terminal-service';
 import { TMUX_CONFIG_FILE_NAME, writeTmuxConfigFile } from '../services/tmux-config-file';
 import { TmuxRecheck } from '../services/tmux-recheck';
@@ -312,9 +314,13 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
           .then((info) => info.paneCurrentPath || null)
           .catch(() => null),
     }),
+    claudeUsage: new ClaudeUsageService({ database }),
+    terminalArt: new TerminalArtService({ database, artDir: join(app.getPath('userData'), TERMINAL_ART_DIR_NAME) }),
   };
 }
 
+/** Phase 12: imported Terminal Art images live here, inside Electron's userData (never in SQLite as BLOBs). */
+export const TERMINAL_ART_DIR_NAME = 'terminal-art';
 
 /** `sessions:changed` to every window (all are created by us and trusted). */
 function broadcastSessionsChanged(event: SessionsChangedEvent): void {

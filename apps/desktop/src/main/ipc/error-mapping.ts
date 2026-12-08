@@ -22,6 +22,8 @@ import {
   SessionAlreadyLinkedError,
   SessionIsLiveError,
   SessionRecordNotFoundError,
+  TerminalArtImageLimitError,
+  TerminalArtImageNotFoundError,
   TooManyClientsError,
   UnreadableProjectInUseError,
   WorkingDirectoryInvalidError,
@@ -81,6 +83,9 @@ const MAPPINGS: ReadonlyArray<readonly [ErrorClass, string, IpcErrorCode, string
   [TooManyClientsError, 'TooManyClientsError', 'TOO_MANY_CLIENTS'],
   // Phase 10 — import of the development build's data.
   [ImportNotAvailableError, 'ImportNotAvailableError', 'IMPORT_NOT_AVAILABLE'],
+  // Phase 12 — Terminal Art.
+  [TerminalArtImageNotFoundError, 'TerminalArtImageNotFoundError', 'TERMINAL_ART_IMAGE_NOT_FOUND'],
+  [TerminalArtImageLimitError, 'TerminalArtImageLimitError', 'TERMINAL_ART_IMAGE_LIMIT'],
 ];
 
 /**

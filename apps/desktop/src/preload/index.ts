@@ -39,6 +39,13 @@ const InvokeChannel = {
   WorkspaceSelectSession: 'workspace:select-session',
   AgentsList: 'agents:list',
   AgentsOpenDocs: 'agents:open-docs',
+  AgentsClaudeUsage: 'agents:claude-usage',
+  TerminalArtGetPreferences: 'terminal-art:get-preferences',
+  TerminalArtSetPreferences: 'terminal-art:set-preferences',
+  TerminalArtListImages: 'terminal-art:list-images',
+  TerminalArtImportImage: 'terminal-art:import-image',
+  TerminalArtDeleteImage: 'terminal-art:delete-image',
+  TerminalArtGetRendered: 'terminal-art:get-rendered',
   WorkspaceSaveLayout: 'workspace:save-layout',
   GitStatus: 'git:status',
   SystemRecoverDatabase: 'system:recover-database',
@@ -122,9 +129,18 @@ const api: TermHubApi = {
   agents: {
     list: (req) => ipcRenderer.invoke(InvokeChannel.AgentsList, req),
     openDocs: (req) => ipcRenderer.invoke(InvokeChannel.AgentsOpenDocs, req),
+    claudeUsage: (req) => ipcRenderer.invoke(InvokeChannel.AgentsClaudeUsage, req),
   },
   git: {
     status: (req) => ipcRenderer.invoke(InvokeChannel.GitStatus, req),
+  },
+  terminalArt: {
+    getPreferences: () => ipcRenderer.invoke(InvokeChannel.TerminalArtGetPreferences),
+    setPreferences: (req) => ipcRenderer.invoke(InvokeChannel.TerminalArtSetPreferences, req),
+    listImages: () => ipcRenderer.invoke(InvokeChannel.TerminalArtListImages),
+    importImage: (req) => ipcRenderer.invoke(InvokeChannel.TerminalArtImportImage, req),
+    deleteImage: (req) => ipcRenderer.invoke(InvokeChannel.TerminalArtDeleteImage, req),
+    getRendered: (req) => ipcRenderer.invoke(InvokeChannel.TerminalArtGetRendered, req),
   },
   sessions: {
     list: () => ipcRenderer.invoke(InvokeChannel.SessionsList),

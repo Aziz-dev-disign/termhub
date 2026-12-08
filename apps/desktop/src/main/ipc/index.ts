@@ -8,6 +8,7 @@ import { registerRecordHandlers } from './records';
 import { registerSessionHandlers } from './sessions';
 import { registerSystemHandlers } from './system';
 import { registerTerminalHandlers } from './terminal';
+import { registerTerminalArtHandlers } from './terminal-art';
 import { registerUpdateHandlers } from './updates';
 import { registerWorkspaceHandlers } from './workspace';
 
@@ -35,4 +36,5 @@ export function registerIpcHandlers(ctx: AppContext): void {
   registerGitHandlers(ipc, ctx);
   registerRecordHandlers(ipc, ctx);
   registerUpdateHandlers(ipc, ctx);
+  registerTerminalArtHandlers(ipc, ctx);
 }

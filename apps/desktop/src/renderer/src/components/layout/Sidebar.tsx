@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { AlertTriangle, Search, Settings, SquareTerminal } from 'lucide-react';
+import { AlertTriangle, LayoutGrid, Search, Settings, SquareTerminal } from 'lucide-react';
 
 import { ProjectList } from '@renderer/components/projects/ProjectList';
 import { ProjectSearch } from '@renderer/components/projects/ProjectSearch';
@@ -27,6 +27,9 @@ export function Sidebar() {
       <ProjectSearch />
 
       <nav aria-label="Views" className="shrink-0 px-2 pb-3">
+        <NavItem view="home" testId="nav-home" icon={<LayoutGrid />}>
+          Home
+        </NavItem>
         <NavItem view="workspace" testId="nav-workspace" icon={<SquareTerminal />}>
           Workspace
         </NavItem>

@@ -8,6 +8,8 @@ import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useEngineStatus } from '@renderer/stores/system-store';
 import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 
+import { TerminalArtBackdrop } from './TerminalArtBackdrop';
+
 /** "New session" (or "Add project folder…" when there is no project yet). */
 function NewSessionAction({ outline }: { outline: boolean }) {
   const databaseAvailable = useSessionsStore((s) => s.databaseAvailable);
@@ -64,19 +66,23 @@ export function WorkspaceEmptyState() {
     );
   }
   return (
-    <EmptyState
-      data-testid="workspace-empty"
-      icon={<SquareTerminal />}
-      title="No terminal attached"
-      description={
-        hasSessions
-          ? 'Pick a session in the sidebar (or ⌘K) or start a new one.'
-          : hasProjects
-            ? 'Start a persistent session. It keeps running when you detach or quit TermHub.'
-            : 'Add a project folder first (⌘⇧N), then start a session in it.'
-      }
-      actions={<NewSessionAction outline={false} />}
-    />
+    <div className="relative h-full">
+      <TerminalArtBackdrop />
+      <EmptyState
+        data-testid="workspace-empty"
+        className="relative"
+        icon={<SquareTerminal />}
+        title="No terminal attached"
+        description={
+          hasSessions
+            ? 'Pick a session in the sidebar (or ⌘K) or start a new one.'
+            : hasProjects
+              ? 'Start a persistent session. It keeps running when you detach or quit TermHub.'
+              : 'Add a project folder first (⌘⇧N), then start a session in it.'
+        }
+        actions={<NewSessionAction outline={false} />}
+      />
+    </div>
   );
 }
 

@@ -17,6 +17,7 @@
     "@termhub/database": "*",
     "@termhub/git": "*",
     "@termhub/shared": "*",
+    "@termhub/terminal-art": "*",
     "@termhub/terminal-engine": "*",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-search": "^0.16.0",

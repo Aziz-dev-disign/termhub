@@ -2,6 +2,7 @@ import type { AppConfig } from '../config';
 import type { createLogger } from '../logger';
 import type { SenderValidator } from '../security/sender';
 import type { AgentService } from './agent-service';
+import type { ClaudeUsageService } from './claude-usage-service';
 import type { DatabaseRecovery } from './database-recovery';
 import type { DatabaseService } from './database-service';
 import type { DevDataImportService } from './dev-data-import';
@@ -9,6 +10,7 @@ import type { GitService } from './git-service';
 import type { ProjectService } from './project-service';
 import type { SessionService } from './session-service';
 import type { SystemInfoService } from './system-info-service';
+import type { TerminalArtService } from './terminal-art-service';
 import type { TerminalService } from './terminal-service';
 import type { TmuxRecheck } from './tmux-recheck';
 import type { UnreadableRecordsService } from './unreadable-records-service';
@@ -45,4 +47,8 @@ export interface AppContext {
   readonly git: GitService;
   /** Post-MVP: "new version available" notice (asks GitHub only; never downloads nor installs). */
   readonly updates: UpdateCheckService;
+  /** Phase 11: best-effort Claude Code context usage (accepted-risk feature). */
+  readonly claudeUsage: ClaudeUsageService;
+  /** Phase 12: background ASCII art preferences, imported images, rendering (v1 reduced scope). */
+  readonly terminalArt: TerminalArtService;
 }

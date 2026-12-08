@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 
+import { HomeView } from '@renderer/components/home/HomeView';
 import { ImportDevDataDialog } from '@renderer/components/onboarding/ImportDevDataDialog';
 import { TmuxFoundNotice, TmuxMissingScreen } from '@renderer/components/onboarding/TmuxMissingScreen';
 import { ProjectDialogs } from '@renderer/components/projects/ProjectDialogs';
@@ -40,6 +41,7 @@ export function AppShell() {
         <main className="relative flex min-w-0 flex-1 flex-col bg-background">
           {/* Always mounted: hiding keeps the attached xterm and its scrollback. */}
           <WorkspaceView visible={view === 'workspace'} />
+          <HomeView visible={view === 'home'} />
           {view === 'project' ? <ProjectView /> : null}
           {view === 'settings' ? <SettingsPanel /> : null}
           {/* Phase 10: covers the workspace / project view while tmux is missing (Settings stays reachable). */}

@@ -15,6 +15,13 @@ export { PROBE_MAX_BUFFER, PROBE_TIMEOUT_MS, findExecutable } from './process';
 export { NO_CAPABILITIES, parseVersion, type AdapterProbeOptions } from './adapter-common';
 export { CLAUDE_CODE_DOCS_URL, claudeCapabilitiesFromHelp, createClaudeCodeAdapter } from './claude-code';
 export {
+  CLAUDE_CODE_CONTEXT_WINDOW,
+  claudeProjectSlug,
+  readClaudeTranscriptUsage,
+  usageFromTranscriptLine,
+  type ClaudeTranscriptUsage,
+} from './claude-usage';
+export {
   CODEX_DOCS_URL,
   DISABLE_FALLBACK_ENV,
   codexCapabilitiesFromHelp,
