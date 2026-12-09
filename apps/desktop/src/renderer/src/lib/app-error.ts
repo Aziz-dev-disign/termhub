@@ -19,7 +19,8 @@ export type ErrorContext =
   | 'terminal-art'
   | 'appearance'
   | 'general'
-  | 'ui-appearance';
+  | 'ui-appearance'
+  | 'workspace-preferences';
 
 /** An error surfaced to the user. */
 export interface AppError {

@@ -6,8 +6,8 @@ import { useSessionsStore } from '@renderer/stores/sessions-store';
 
 /**
  * Sessions of an expanded sidebar project, inline under its row: status dot,
- * agent icon, name, status. Click shows the session in the active pane;
- * Click opens it in a new tab (Option-click: in the current pane).
+ * agent icon, name, status. A click opens it as Settings > Workspace &
+ * Sessions > Open sessions in says (a new tab by default); ⌥-click the other way.
  */
 export function ProjectSessionsInline({ projectId }: { projectId: string }) {
   const all = useSessionsStore((s) => s.sessions);
@@ -16,8 +16,8 @@ export function ProjectSessionsInline({ projectId }: { projectId: string }) {
   const activeSessionId = useSessionsStore((s) => s.activeSessionId);
   const sessions = useMemo(() => all.filter((x) => x.projectId === projectId), [all, projectId]);
 
-  const onSelect = (sessionId: string, { newTab }: { newTab: boolean }): void =>
-    void openInWorkspace({ kind: 'session', sessionId }, newTab);
+  const onSelect = (sessionId: string, { optionHeld }: { optionHeld: boolean }): void =>
+    void openInWorkspace({ kind: 'session', sessionId }, optionHeld);
 
   const notice = !loaded
     ? 'Loading…'

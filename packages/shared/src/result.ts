@@ -64,6 +64,9 @@ export type IpcErrorCode =
   | 'LOGIN_ITEM_UNSUPPORTED'
   /** macOS refused to register / unregister the login item (message from the system, no secrets). */
   | 'LOGIN_ITEM_FAILED'
+  // Settings lot 5 — agents
+  /** sessions.create refused: this agent is disabled in Settings > Agents & CLI (new sessions only). */
+  | 'AGENT_DISABLED'
   | 'INTERNAL_ERROR';
 
 export interface IpcError {

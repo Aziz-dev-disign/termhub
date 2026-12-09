@@ -28,6 +28,7 @@ import { SessionNotFoundError, TmuxNotFoundError, type Disposable } from '@termh
 import { describeError, type Logger } from '../logger';
 import { isLaunchableAgent, type AgentLaunchPlan, type AgentService } from './agent-service';
 import {
+  AgentDisabledError,
   InvalidRequestError,
   ProjectNotFoundError,
   ProjectPathInvalidError,
@@ -60,6 +61,12 @@ export interface SessionServiceDeps {
   terminal: SessionTerminal;
   /** Phase 5: agent sessions. Without it, agent sessions are AGENT_UNAVAILABLE. */
   agents?: SessionAgents;
+  /**
+   * Settings lot 5: whether NEW sessions of this agent may be created
+   * (Settings > Agents & CLI). Only `create` asks; restart, resume, adopt and
+   * stop never do. Without it, every agent is enabled.
+   */
+  isAgentEnabled?: (agentType: AgentType) => boolean;
   /** Sends `sessions:changed` to every window. Must not throw (guarded anyway). */
   broadcast: (event: SessionsChangedEvent) => void;
   logger: Logger;
@@ -233,10 +240,15 @@ export class SessionService {
    * (Phase 5): the agent must be available and the launch mode supported
    * BEFORE anything is created (AGENT_UNAVAILABLE / AGENT_RESUME_UNSUPPORTED);
    * then the agent command line is typed ONCE into the login shell.
+   * Settings lot 5: an agent disabled in Settings is refused (AGENT_DISABLED)
+   * before anything is created; the shell is always enabled.
    */
   create(req: CreateTermHubSessionRequest): Promise<TermHubSession> {
     return this.enqueue(async () => {
       assertAgentRequest(req);
+      if (req.agentType !== 'shell' && this.deps.isAgentEnabled && !this.deps.isAgentEnabled(req.agentType)) {
+        throw new AgentDisabledError(req.agentType);
+      }
       const project = this.db().projects.get(req.projectId);
       if (!project) throw new ProjectNotFoundError();
       const cwd = await this.resolveWorkingDirectory(req.workingDirectory ?? project.path);

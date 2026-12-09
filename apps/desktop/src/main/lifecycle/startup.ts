@@ -18,6 +18,7 @@ import {
   type GeneralState,
   type SessionsChangedEvent,
   type UiAppearanceState,
+  type WorkspacePreferences,
   type UpdateStatus,
 } from '@termhub/shared';
 import {
@@ -54,6 +55,7 @@ import { TMUX_CONFIG_FILE_NAME, writeTmuxConfigFile } from '../services/tmux-con
 import { TmuxRecheck } from '../services/tmux-recheck';
 import { createFakeSystemTheme, createNativeSystemTheme, isFakeSystemAppearance, type SystemTheme } from '../services/system-theme';
 import { UiAppearanceService } from '../services/ui-appearance-service';
+import { WorkspacePreferencesService } from '../services/workspace-preferences-service';
 import { UnreadableRecordsService } from '../services/unreadable-records-service';
 import { createUpdatePreferenceStore, UpdateCheckService } from '../services/update-check-service';
 import { GITHUB_LATEST_RELEASE_URL } from '../services/update-release';
@@ -276,10 +278,19 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     logger: createLogger('agents'),
   });
 
+  // Settings lot 5: preferences only (never touches tmux, a client or an agent's
+  // installation). `sessions.create` asks it whether an agent is enabled.
+  const workspacePreferences = new WorkspacePreferencesService({
+    database,
+    logger: createLogger('workspace-preferences'),
+    broadcast: broadcastWorkspacePreferencesChanged,
+  });
+
   const sessions = new SessionService({
     database,
     terminal,
     agents,
+    isAgentEnabled: (agentType) => workspacePreferences.isAgentEnabled(agentType),
     broadcast: broadcastSessionsChanged,
     logger: createLogger('sessions'),
   });
@@ -368,6 +379,7 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
       setWindowBackground: setAllWindowsBackground,
       broadcast: broadcastUiAppearanceChanged,
     }),
+    workspacePreferences,
   };
 }
 
@@ -397,6 +409,15 @@ function broadcastUiAppearanceChanged(state: UiAppearanceState): void {
     const contents = window.webContents;
     if (contents.isDestroyed()) continue;
     contents.send(EventChannel.UiAppearanceChanged, state);
+  }
+}
+
+/** Settings lot 5: `workspace-preferences:changed` to every window (all are created by us and trusted). */
+function broadcastWorkspacePreferencesChanged(prefs: WorkspacePreferences): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    const contents = window.webContents;
+    if (contents.isDestroyed()) continue;
+    contents.send(EventChannel.WorkspacePreferencesChanged, prefs);
   }
 }
 

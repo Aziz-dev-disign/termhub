@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { LIVE_WORKSPACE_TABS } from '@termhub/shared/constants';
 
 import { useActivePaneSession } from '@renderer/hooks/use-shown-session';
 import { liveTabIds } from '@renderer/lib/workspace-layout';
 import { cn } from '@renderer/lib/utils';
+import { useWorkspacePreferencesStore } from '@renderer/stores/workspace-preferences-store';
 import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 
 import { PaneTree } from './PaneTree';
@@ -19,18 +19,19 @@ interface WorkspaceViewProps {
 
 /**
  * Workspace: info bar of the active pane, tab bar, and the panes of every
- * LIVE tab (the LIVE_WORKSPACE_TABS most recently shown). Live tabs are
- * stacked in the same box: only the active one is visible, the others stay
+ * LIVE tab (the `liveTabs` most recently shown, Settings > Workspace &
+ * Sessions; a change applies at once). Live tabs are stacked in the same box: only the active one is visible, the others stay
  * mounted with their xterm and tmux client (same size, `visibility: hidden`,
  * inert), so switching tabs is instant and keeps scrollback and scroll
  * position. Older tabs are not rendered; they re-attach when shown again.
  */
 export function WorkspaceView({ visible }: WorkspaceViewProps) {
   const activeTabId = useWorkspaceStore((s) => s.activeTabId);
+  const liveLimit = useWorkspacePreferencesStore((s) => s.preferences.liveTabs);
   // Tab order (not recency): a live tab's DOM node never moves.
   const liveTabs = useWorkspaceStore(
     useShallow((s) => {
-      const live = liveTabIds(s.recentTabIds, s, LIVE_WORKSPACE_TABS);
+      const live = liveTabIds(s.recentTabIds, s, liveLimit);
       return s.tabs.filter((t) => live.has(t.id));
     }),
   );

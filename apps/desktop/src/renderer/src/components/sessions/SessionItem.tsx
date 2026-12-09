@@ -6,6 +6,8 @@ import { SessionAgent } from '@renderer/components/agents/AgentIcon';
 import { StatusIndicator } from '@renderer/components/ui/status-indicator';
 import { AGENT_LABEL, SESSION_STATUS_META } from '@renderer/lib/session-status';
 import { cn } from '@renderer/lib/utils';
+import { optionClickHint } from '@renderer/lib/workspace-preferences';
+import { useWorkspacePreferencesStore } from '@renderer/stores/workspace-preferences-store';
 
 import { SessionMenu } from './SessionMenu';
 import { SessionStatusBadge } from './SessionStatusBadge';
@@ -16,8 +18,8 @@ interface SessionItemProps {
   active: boolean;
   /** 1-based position for the ⌘1…⌘9 shortcut hint, if any. */
   shortcutIndex: number | null;
-  /** `newTab`: Option was held (show it in the active pane instead of a new tab). */
-  onSelect: (sessionId: string, options: { newTab: boolean }) => void;
+  /** `optionHeld`: ⌥-click (opens the other way than Settings > Workspace & Sessions > Open sessions in). */
+  onSelect: (sessionId: string, options: { optionHeld: boolean }) => void;
   /** Row test id (`session-item` in the session list, `project-session-item` under an expanded project). */
   testId?: string;
   /** Compact, indented row under an expanded sidebar project. */
@@ -36,6 +38,7 @@ export function SessionItem({
   const [menuOpen, setMenuOpen] = useState(false);
   const meta = SESSION_STATUS_META[session.status];
   const shortcut = shortcutIndex !== null ? ` (⌘${shortcutIndex})` : '';
+  const openSessionIn = useWorkspacePreferencesStore((s) => s.preferences.openSessionIn);
 
   return (
     <div
@@ -62,8 +65,8 @@ export function SessionItem({
       ) : null}
       <button
         type="button"
-        title={`${session.name} — ${AGENT_LABEL[session.agentType]} · ${meta.label}${shortcut}\n${session.workingDirectory}\n⌥-click: open in the current pane`}
-        onClick={(event) => onSelect(session.id, { newTab: event.altKey })}
+        title={`${session.name} — ${AGENT_LABEL[session.agentType]} · ${meta.label}${shortcut}\n${session.workingDirectory}\n${optionClickHint(openSessionIn)}`}
+        onClick={(event) => onSelect(session.id, { optionHeld: event.altKey })}
         className={cn(
           'app-no-drag flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-md pr-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
           nested ? 'pl-8' : 'pl-2.5',

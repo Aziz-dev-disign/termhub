@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import type { AgentInfo, AgentLaunch, AgentType, Project, SessionStartup } from '@termhub/shared';
 import { MAX_STARTUP_COMMAND_LENGTH } from '@termhub/shared/constants';
-import { BookOpen, FolderOpen, Info, Loader2, RefreshCw, Undo2 } from 'lucide-react';
+import { BookOpen, FolderOpen, Info, Loader2, RefreshCw, Settings2, Undo2 } from 'lucide-react';
 
 import { AgentIcon } from '@renderer/components/agents/AgentIcon';
 import { Button } from '@renderer/components/ui/button';
@@ -37,10 +37,13 @@ import {
 } from '@renderer/lib/session-status';
 import { getTermHubApi } from '@renderer/lib/termhub-api';
 import { cn } from '@renderer/lib/utils';
+import { initialAgent, isAgentSelectable } from '@renderer/lib/workspace-preferences';
 import { useAgentsStore } from '@renderer/stores/agents-store';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useTerminalStore } from '@renderer/stores/terminal-store';
+import { useUiStore } from '@renderer/stores/ui-store';
+import { useWorkspacePreferencesStore } from '@renderer/stores/workspace-preferences-store';
 
 import { DialogError, FieldHint, FieldLabel } from './form';
 
@@ -53,16 +56,6 @@ const LAUNCH_MODES: { mode: LaunchMode; label: string }[] = [
   { mode: 'picker', label: 'Pick a conversation' },
 ];
 
-/**
- * Whether an agent can be chosen. The shell stays usable when detection is
- * unknown (not loaded / listing failed): it is the Phase 4 behavior and Main
- * validates anyway. Agents need a positive detection.
- */
-function isSelectable(agentType: AgentType, info: AgentInfo | null): boolean {
-  if (info === null) return agentType === 'shell';
-  return info.status === 'available';
-}
-
 interface NewSessionDialogProps {
   /** Preselected project (the selected one), or null to default to the first usable project. */
   initialProjectId: string | null;
@@ -72,8 +65,10 @@ interface NewSessionDialogProps {
 /**
  * Creates a TermHub session (CDC §8.4): name, project, agent, working
  * directory, then either the start mode (shell) or the launch mode (agent).
- * Agents are enabled only when Main detected them as available; detection
- * is refreshed when the dialog opens and on demand.
+ * Agents are enabled only when Main detected them as available and they are
+ * not disabled in Settings > Agents & CLI; detection is refreshed when the
+ * dialog opens and on demand. The default agent (Settings > Workspace &
+ * Sessions) is preselected when it can be chosen, else the shell.
  */
 export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialogProps) {
   const projects = useProjectsStore((s) => s.projects);
@@ -84,6 +79,8 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
   const agentsError = useAgentsStore((s) => s.error);
   const loadAgents = useAgentsStore((s) => s.load);
   const openDocs = useAgentsStore((s) => s.openDocs);
+  const workspacePrefs = useWorkspacePreferencesStore((s) => s.preferences);
+  const loadWorkspacePrefs = useWorkspacePreferencesStore((s) => s.load);
 
   useEffect(() => {
     void loadAgents({ refresh: true });
@@ -101,7 +98,8 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
   const [customCwd, setCustomCwd] = useState<string | null>(null);
   const [mode, setMode] = useState<StartMode>('shell');
   const [command, setCommand] = useState('');
-  const [selectedAgent, setSelectedAgent] = useState<AgentType>('shell');
+  /** null = not chosen yet: follows the default agent (detection may still be running). */
+  const [selectedAgent, setSelectedAgent] = useState<AgentType | null>(null);
   const [selectedLaunch, setSelectedLaunch] = useState<LaunchMode>('new');
   const [externalId, setExternalId] = useState('');
   const [error, setError] = useState<AppError | null>(null);
@@ -122,9 +120,12 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
   const externalIdErrorId = useId();
   const externalIdHintId = useId();
 
-  // Effective choices: a choice that detection no longer allows falls back
-  // (agent -> shell, launch mode -> new) instead of being sent.
-  const agentType: AgentType = isSelectable(selectedAgent, findAgent(agents, selectedAgent)) ? selectedAgent : 'shell';
+  // Effective choices: a choice that detection or Settings no longer allow
+  // falls back (agent -> shell, launch mode -> new) instead of being sent.
+  const wantedAgent = selectedAgent ?? initialAgent(workspacePrefs, agents);
+  const agentType: AgentType = isAgentSelectable(wantedAgent, findAgent(agents, wantedAgent), workspacePrefs)
+    ? wantedAgent
+    : 'shell';
   const agentInfo = findAgent(agents, agentType);
   const isAgent = isAgentSession(agentType);
   const launchMode: LaunchMode =
@@ -219,6 +220,8 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
     if (result.error.code === 'AGENT_UNAVAILABLE' || result.error.code === 'AGENT_RESUME_UNSUPPORTED') {
       void loadAgents({ refresh: true });
     }
+    // Disabled in Settings meanwhile (e.g. from another window): show it as disabled.
+    if (result.error.code === 'AGENT_DISABLED') void loadWorkspacePrefs();
   };
 
   return (
@@ -304,12 +307,17 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
                     info={info}
                     detecting={agents === null && agentsLoading}
                     checked={agentType === type}
-                    selectable={isSelectable(type, info)}
+                    disabledInSettings={type !== 'shell' && !workspacePrefs.enabledAgents[type]}
+                    selectable={isAgentSelectable(type, info, workspacePrefs)}
                     onSelect={() => {
                       setSelectedAgent(type);
                       setError(null);
                     }}
                     onOpenDocs={() => void showDocs(type)}
+                    onOpenSettings={() => {
+                      onClose();
+                      useUiStore.getState().openSettings('agents');
+                    }}
                   />
                 );
               })}
@@ -560,19 +568,34 @@ interface AgentCardProps {
   /** First detection still running (nothing known yet). */
   detecting: boolean;
   checked: boolean;
+  /** Turned off in Settings > Agents & CLI (new sessions only). */
+  disabledInSettings: boolean;
   selectable: boolean;
   onSelect: () => void;
   onOpenDocs: () => void;
+  onOpenSettings: () => void;
 }
 
 /**
  * One agent choice: a native radio (`new-session-agent-<type>`, carrying
  * `data-agent-status`) with the detected version, or the reason it cannot be
- * used and a link to its official install guide.
+ * used and a link to its official install guide. An agent disabled in Settings
+ * says so (whatever its detection) with a link to Settings > Agents & CLI.
  */
-function AgentCard({ agentType, info, detecting, checked, selectable, onSelect, onOpenDocs }: AgentCardProps) {
+function AgentCard({
+  agentType,
+  info,
+  detecting,
+  checked,
+  disabledInSettings,
+  selectable,
+  onSelect,
+  onOpenDocs,
+  onOpenSettings,
+}: AgentCardProps) {
   const status = info?.status ?? (detecting ? 'detecting' : 'unknown');
   const hint = (() => {
+    if (disabledInSettings) return 'Disabled in Settings';
     if (!info) {
       if (agentType === 'shell') return 'Login shell';
       return detecting ? 'Detecting…' : 'Not detected';
@@ -583,12 +606,13 @@ function AgentCard({ agentType, info, detecting, checked, selectable, onSelect, 
     }
     return AGENT_STATUS_LABEL[info.status];
   })();
-  const showDocs = agentType !== 'shell' && info !== null && info.status !== 'available';
+  const showDocs = !disabledInSettings && agentType !== 'shell' && info !== null && info.status !== 'available';
 
   return (
     <div
       data-testid={`new-session-agent-card-${agentType}`}
       data-agent-status={status}
+      data-disabled-in-settings={disabledInSettings ? 'true' : undefined}
       className={cn(
         'flex min-w-0 flex-col rounded-md border transition-colors',
         checked ? 'border-primary/60 bg-primary/8' : 'border-border',
@@ -624,7 +648,7 @@ function AgentCard({ agentType, info, detecting, checked, selectable, onSelect, 
             data-testid={`new-session-agent-${agentType}-status`}
             className={cn(
               'block truncate text-2xs',
-              info && info.status !== 'available' ? 'text-warning' : 'text-muted-foreground',
+              !disabledInSettings && info && info.status !== 'available' ? 'text-warning' : 'text-muted-foreground',
               info?.status === 'available' && info.version && 'font-mono',
             )}
           >
@@ -632,7 +656,7 @@ function AgentCard({ agentType, info, detecting, checked, selectable, onSelect, 
           </span>
         </span>
       </label>
-      {info && info.status !== 'available' && info.reason ? (
+      {!disabledInSettings && info && info.status !== 'available' && info.reason ? (
         <p
           data-testid={`new-session-agent-${agentType}-reason`}
           className="line-clamp-2 px-2.5 text-2xs break-words text-muted-foreground select-text"
@@ -651,6 +675,18 @@ function AgentCard({ agentType, info, detecting, checked, selectable, onSelect, 
         >
           <BookOpen />
           Install guide
+        </button>
+      ) : null}
+      {disabledInSettings ? (
+        <button
+          type="button"
+          data-testid={`new-session-agent-${agentType}-settings`}
+          onClick={onOpenSettings}
+          title="Open Settings › Agents & CLI to enable it for new sessions"
+          className="mx-1.5 mt-0.5 mb-1.5 inline-flex w-fit items-center gap-1 rounded-sm px-1 py-0.5 text-2xs text-primary outline-none hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3"
+        >
+          <Settings2 />
+          Agents & CLI settings
         </button>
       ) : null}
     </div>

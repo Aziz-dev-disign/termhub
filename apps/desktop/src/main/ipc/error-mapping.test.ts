@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SessionNotFoundError, SessionNotManagedError, TmuxNotFoundError } from '@termhub/terminal-engine';
 import {
+  AgentDisabledError,
   ClientNotFoundError,
   DatabaseUnavailableError,
   ImportNotAvailableError,
@@ -58,6 +59,8 @@ describe('toIpcFailure', () => {
     [new ThemeLimitError(100), 'THEME_LIMIT'],
     [new LoginItemUnsupportedError('development'), 'LOGIN_ITEM_UNSUPPORTED'],
     [new LoginItemFailedError('Operation not permitted'), 'LOGIN_ITEM_FAILED'],
+    [new AgentDisabledError('claude-code'), 'AGENT_DISABLED'],
+    [new AgentDisabledError('codex'), 'AGENT_DISABLED'],
   ])('maps %s to %s keeping its message', (err, code) => {
     expect(toIpcFailure(err)).toEqual({ ok: false, error: { code, message: err.message } });
   });

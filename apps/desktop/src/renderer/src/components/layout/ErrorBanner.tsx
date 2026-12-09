@@ -21,6 +21,7 @@ const CONTEXT_LABEL: Record<ErrorContext, string> = {
   appearance: 'Terminal appearance',
   general: 'General settings',
   'ui-appearance': 'Application appearance',
+  'workspace-preferences': 'Workspace settings',
 };
 
 /**

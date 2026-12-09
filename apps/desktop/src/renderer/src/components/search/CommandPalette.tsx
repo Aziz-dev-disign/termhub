@@ -13,9 +13,11 @@ import { moveSelection, rankEntries, type PaletteEntry } from '@renderer/lib/pal
 import { AGENT_LABEL, isLiveSession, SESSION_STATUS_META } from '@renderer/lib/session-status';
 import { shortSessionId } from '@renderer/lib/tmux-names';
 import { cn } from '@renderer/lib/utils';
+import { openTargetPhrase } from '@renderer/lib/workspace-preferences';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useUiStore } from '@renderer/stores/ui-store';
+import { useWorkspacePreferencesStore } from '@renderer/stores/workspace-preferences-store';
 
 type ActionId = 'new-session' | 'new-project' | 'settings';
 
@@ -82,9 +84,10 @@ const KIND_LABEL: Record<Item['kind'], string> = {
 
 /**
  * Global search (Cmd+K, CDC §14): projects, TermHub sessions, unlinked tmux
- * sessions and actions. Up/Down to move, Enter to open (a session opens in a new
- * tab), Option+Enter to show it in the current pane, Esc to close. Opening only shows / attaches: it
- * never starts or restarts a session.
+ * sessions and actions. Up/Down to move, Enter to open (a session opens where
+ * Settings > Workspace & Sessions > Open sessions in says: a new tab by
+ * default), Option+Enter to open it the other way, Esc to close. Opening only
+ * shows / attaches: it never starts or restarts a session.
  */
 export function CommandPalette() {
   const open = useUiStore((s) => s.paletteOpen);
@@ -101,6 +104,7 @@ function PaletteContent({ onDone }: { onDone: () => void }) {
   const sessions = useSessionsStore((s) => s.sessions);
   const unlinked = useSessionsStore((s) => s.unlinked);
   const databaseAvailable = useSessionsStore((s) => s.databaseAvailable);
+  const openSessionIn = useWorkspacePreferencesStore((s) => s.preferences.openSessionIn);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
@@ -120,15 +124,15 @@ function PaletteContent({ onDone }: { onDone: () => void }) {
     node?.scrollIntoView({ block: 'nearest' });
   }, [current]);
 
-  const run = (item: Item, newTab: boolean): void => {
+  const run = (item: Item, optionHeld: boolean): void => {
     ranRef.current = true;
     onDone();
     switch (item.kind) {
       case 'session':
-        void openInWorkspace({ kind: 'session', sessionId: item.session.id }, newTab);
+        void openInWorkspace({ kind: 'session', sessionId: item.session.id }, optionHeld);
         return;
       case 'unlinked':
-        void openInWorkspace({ kind: 'unlinked', tmuxName: item.tmux.name }, newTab);
+        void openInWorkspace({ kind: 'unlinked', tmuxName: item.tmux.name }, optionHeld);
         return;
       case 'project': {
         const projectsStore = useProjectsStore.getState();
@@ -214,7 +218,7 @@ function PaletteContent({ onDone }: { onDone: () => void }) {
               index={index}
               selected={index === current}
               onHover={() => setSelected(index)}
-              onRun={(newTab) => run(item, newTab)}
+              onRun={(optionHeld) => run(item, optionHeld)}
             />
           ))
         )}
@@ -232,7 +236,7 @@ function PaletteContent({ onDone }: { onDone: () => void }) {
         </span>
         <span className="flex items-center gap-1">
           <Kbd>⌥↵</Kbd>
-          open in current pane
+          <span data-testid="command-palette-option-hint">open {openTargetPhrase(openSessionIn, true)}</span>
         </span>
       </div>
     </DialogContent>
@@ -263,7 +267,8 @@ interface PaletteRowProps {
   index: number;
   selected: boolean;
   onHover: () => void;
-  onRun: (newTab: boolean) => void;
+  /** `optionHeld`: ⌥-click (opens the other way than the Open sessions in setting). */
+  onRun: (optionHeld: boolean) => void;
 }
 
 function PaletteRow({ item, index, selected, onHover, onRun }: PaletteRowProps) {

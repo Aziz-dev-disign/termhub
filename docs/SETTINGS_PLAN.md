@@ -42,8 +42,8 @@ the progress of each lot. One branch from an up-to-date `main` and one PR per lo
 | 1 | Seven-section navigation, Diagnostics, read-only Shortcuts | Done (PR #15) |
 | 2 | Terminal + terminal appearance (themes, typography, cursor, scrolling, inheritance, editor, JSON import/export) | Done (PR #16) |
 | 3 | General (launch at login, confirm before quitting, restore and deletion switches) | Done (PR #17) |
-| 4 | Application appearance (accent, UI font size, animations, light theme) | Done, awaiting review |
-| 5 | Workspace & Sessions, Agents & CLI | To do |
+| 4 | Application appearance (accent, UI font size, animations, light theme) | Done (PR #18) |
+| 5 | Workspace & Sessions, Agents & CLI | Done, awaiting review |
 | 6 | Language (System / English / Français) | To do |
 
 ## Lot 1: what was delivered
@@ -161,3 +161,26 @@ unsupported (logged).
 Not in this lot: UI density and sidebar appearance (§4.1), `color-scheme`
 for native form controls. Known limits: the real macOS appearance switch and
 Reduce motion are covered by unit tests and the fake only.
+
+## Lot 5: what was delivered
+
+- **Contract** (`@termhub/shared/workspace-preferences`), stored under
+  `workspace.preferences`; defaults = previous behavior.
+- **Open sessions in** New tab / Current pane: plain click in the sidebar
+  and palette, and new sessions from the dialog, follow it; ⌥-click does the
+  other one. The project view "Open" button keeps showing the session in the
+  current pane (unchanged). Empty active pane / no tab / tab limit → active
+  pane, as before.
+- **Live tabs** 1–6: lowering detaches the older tabs' clients at once
+  (tmux is never stopped); showing such a tab re-attaches behind the loader;
+  raising re-attaches at once.
+- **Default agent** preselected in New session when enabled and available,
+  otherwise the shell (with a note in Settings).
+- **Enabled agents**: Claude Code and Codex can be disabled for new sessions
+  only. The dialog shows "Disabled in Settings" with a link; Main refuses
+  `sessions.create` with `AGENT_DISABLED` before any detection, tmux or
+  database work. Existing sessions (stop, restart, resume) are untouched; the
+  shell is always enabled; nothing installs or authenticates an agent.
+
+Not in this lot (decision): manual executable paths, free launch
+arguments, customizable shortcuts.
