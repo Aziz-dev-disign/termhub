@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path';
 import { DISABLE_FALLBACK_ENV, EXTRA_PATH_ENV } from '@termhub/agents';
 import { GIT_PATH_ENV } from '@termhub/git';
+import { FAKE_LOGIN_ITEM_MODES, type FakeLoginItemMode } from './services/login-item';
 
 /** Test-only hook: absolute path of the tmux executable. */
 export const TMUX_PATH_ENV = 'TERMHUB_TMUX_PATH';
@@ -14,6 +15,13 @@ export const IMPORT_SOURCE_ENV = 'TERMHUB_IMPORT_SOURCE';
 export const UPDATE_URL_ENV = 'TERMHUB_UPDATE_URL';
 /** Test-only hook (update notice): delay of the first check after startup, in ms (0..600000). */
 export const UPDATE_INITIAL_DELAY_ENV = 'TERMHUB_UPDATE_INITIAL_DELAY_MS';
+/**
+ * Test-only hook (Settings lot 3): replaces the macOS login item with an
+ * in-memory fake (`not-registered` | `enabled` | `requires-approval` |
+ * `not-found` | `fail`; see createFakeLoginItemBackend). Tests never touch
+ * the real login items. Anything else is ignored.
+ */
+export const LOGIN_ITEM_FAKE_ENV = 'TERMHUB_LOGIN_ITEM_FAKE';
 
 /**
  * Every `TERMHUB_*` variable read by TermHub, apart from TERMHUB_TMUX_SOCKET
@@ -27,6 +35,7 @@ export const TEST_HOOK_ENV_NAMES = [
   IMPORT_SOURCE_ENV,
   UPDATE_URL_ENV,
   UPDATE_INITIAL_DELAY_ENV,
+  LOGIN_ITEM_FAKE_ENV,
 ] as const;
 
 /**
@@ -47,6 +56,8 @@ export interface TestHooks {
   updateUrl?: string;
   /** TERMHUB_UPDATE_INITIAL_DELAY_MS, only an integer in 0..600000. */
   updateInitialDelayMs?: number;
+  /** TERMHUB_LOGIN_ITEM_FAKE, only one of FAKE_LOGIN_ITEM_MODES. */
+  loginItemFake?: FakeLoginItemMode;
 }
 
 const MAX_UPDATE_INITIAL_DELAY_MS = 600_000;
@@ -74,6 +85,10 @@ function parseDelay(raw: string | undefined): number | undefined {
   return value <= MAX_UPDATE_INITIAL_DELAY_MS ? value : undefined;
 }
 
+function parseLoginItemFake(raw: string | undefined): FakeLoginItemMode | undefined {
+  return FAKE_LOGIN_ITEM_MODES.find((mode) => mode === raw);
+}
+
 function nonEmpty(env: NodeJS.ProcessEnv, name: string): string | undefined {
   const value = env[name];
   return value === undefined || value === '' ? undefined : value;
@@ -86,6 +101,7 @@ export function readTestHooks(isPackaged: boolean, env: NodeJS.ProcessEnv = proc
   const importSource = nonEmpty(env, IMPORT_SOURCE_ENV);
   const updateUrl = nonEmpty(env, UPDATE_URL_ENV);
   const updateInitialDelayMs = parseDelay(nonEmpty(env, UPDATE_INITIAL_DELAY_ENV));
+  const loginItemFake = parseLoginItemFake(nonEmpty(env, LOGIN_ITEM_FAKE_ENV));
   return {
     ...(tmuxPath !== undefined ? { tmuxPath } : {}),
     ...(gitPath !== undefined ? { gitPath } : {}),
@@ -93,6 +109,7 @@ export function readTestHooks(isPackaged: boolean, env: NodeJS.ProcessEnv = proc
     ...(importSource !== undefined && isAbsolute(importSource) ? { importSource } : {}),
     ...(updateUrl !== undefined && isLoopbackTestUrl(updateUrl) ? { updateUrl } : {}),
     ...(updateInitialDelayMs !== undefined ? { updateInitialDelayMs } : {}),
+    ...(loginItemFake !== undefined ? { loginItemFake } : {}),
   };
 }
 

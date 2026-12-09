@@ -15,7 +15,12 @@ import {
 } from '../../apps/desktop/src/renderer/src/lib/settings-sections';
 
 function menuItems(): MenuItemConstructorOptions[] {
-  const template = buildAppMenuTemplate({ appName: 'TermHub', isDev: false, sendCommand: () => undefined });
+  const template = buildAppMenuTemplate({
+    appName: 'TermHub',
+    isDev: false,
+    sendCommand: () => undefined,
+    requestQuit: () => undefined,
+  });
   return template.flatMap((top) => (Array.isArray(top.submenu) ? top.submenu : []));
 }
 

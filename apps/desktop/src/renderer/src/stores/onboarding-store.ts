@@ -137,7 +137,7 @@ export const useOnboardingStore = create<OnboardingState>()((set, get) => ({
     await Promise.all([
       useSystemStore.getState().load(),
       // init: list + restore the imported selected project.
-      useProjectsStore.getState().init(),
+      useProjectsStore.getState().init({ explicit: true }),
       useSessionsStore.getState().load(),
       useUnreadableRecordsStore.getState().load(),
     ]);

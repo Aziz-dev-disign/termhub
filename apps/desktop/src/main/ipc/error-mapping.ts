@@ -12,6 +12,8 @@ import {
   DatabaseUnavailableError,
   ImportNotAvailableError,
   InvalidRequestError,
+  LoginItemFailedError,
+  LoginItemUnsupportedError,
   ProjectHasLiveSessionsError,
   ProjectHasSessionsError,
   ProjectNotFoundError,
@@ -95,6 +97,9 @@ const MAPPINGS: ReadonlyArray<readonly [ErrorClass, string, IpcErrorCode, string
   [ThemeExistsError, 'ThemeExistsError', 'THEME_EXISTS'],
   [ThemeBuiltinError, 'ThemeBuiltinError', 'THEME_BUILTIN'],
   [ThemeLimitError, 'ThemeLimitError', 'THEME_LIMIT'],
+  // Settings lot 3 — General.
+  [LoginItemUnsupportedError, 'LoginItemUnsupportedError', 'LOGIN_ITEM_UNSUPPORTED'],
+  [LoginItemFailedError, 'LoginItemFailedError', 'LOGIN_ITEM_FAILED'],
 ];
 
 /**

@@ -110,6 +110,7 @@ export function RecoveryPanel() {
 
 function RecoveryItem({ session, engineOk }: { session: TermHubSession; engineOk: boolean }) {
   const openDialog = useSessionsStore((s) => s.openDialog);
+  const requestDelete = useSessionsStore((s) => s.requestDelete);
   const projectName = useProjectsStore((s) => s.projects.find((p) => p.id === session.projectId)?.name ?? null);
   const agents = useAgentsStore((s) => s.agents);
   const agentSession = isAgentSession(session.agentType);
@@ -181,7 +182,7 @@ function RecoveryItem({ session, engineOk }: { session: TermHubSession; engineOk
           variant="ghost"
           size="sm"
           data-testid="recovery-delete-btn"
-          onClick={() => openDialog({ kind: 'delete', sessionId: session.id })}
+          onClick={() => void requestDelete(session.id)}
         >
           <Trash2 />
           Delete metadata…

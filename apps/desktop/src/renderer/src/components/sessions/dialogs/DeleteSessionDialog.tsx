@@ -24,10 +24,19 @@ import { DialogError, SessionSummary } from './form';
  * it first): the button is disabled up front from the known status, and Main
  * re-checks (SESSION_IS_LIVE) after reconciling. Nothing is killed here.
  */
-export function DeleteSessionDialog({ session, onClose }: { session: TermHubSession; onClose: () => void }) {
+export function DeleteSessionDialog({
+  session,
+  initialError = null,
+  onClose,
+}: {
+  session: TermHubSession;
+  /** A deletion without confirmation (Settings > General) failed: shown at once. */
+  initialError?: AppError | null;
+  onClose: () => void;
+}) {
   const remove = useSessionsStore((s) => s.remove);
   const openDialog = useSessionsStore((s) => s.openDialog);
-  const [error, setError] = useState<AppError | null>(null);
+  const [error, setError] = useState<AppError | null>(initialError);
   const [submitting, setSubmitting] = useState(false);
 
   const live = isLiveSession(session) || error?.code === 'SESSION_IS_LIVE';

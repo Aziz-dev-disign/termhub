@@ -10,6 +10,7 @@ import type {
   SetSessionAppearanceRequest,
   SetTerminalBehaviorRequest,
 } from './appearance';
+import type { GeneralState, SetGeneralPreferencesRequest, SetLaunchAtLoginRequest } from './general';
 import type { IpcResult } from './result';
 import { PROJECT_COLORS, PROJECT_ICONS, type ProjectColor, type ProjectIcon } from './constants';
 
@@ -143,6 +144,12 @@ export const InvokeChannel = {
   AppearanceSaveTheme: 'appearance:save-theme',
   AppearanceDeleteTheme: 'appearance:delete-theme',
   AppearanceExportTheme: 'appearance:export-theme',
+  // Settings lot 3 — General
+  GeneralGetState: 'general:get-state',
+  GeneralSetPreferences: 'general:set-preferences',
+  GeneralSetLaunchAtLogin: 'general:set-launch-at-login',
+  /** Opens System Settings > General > Login Items (fixed URL, no argument). */
+  GeneralOpenLoginItemsSettings: 'general:open-login-items-settings',
 } as const;
 
 /** Renderer -> Main, fire-and-forget (ipcRenderer.send / ipcMain.on). */
@@ -168,6 +175,8 @@ export const EventChannel = {
   UpdatesChanged: 'updates:changed',
   /** Settings lot 2: appearance state changed (payload: AppearanceState), sent to every window. */
   AppearanceChanged: 'appearance:changed',
+  /** Settings lot 3: General state changed (payload: GeneralState), sent to every window. */
+  GeneralChanged: 'general:changed',
 } as const;
 
 export type InvokeChannelName = (typeof InvokeChannel)[keyof typeof InvokeChannel];
@@ -1165,6 +1174,17 @@ export interface TermHubApi {
     deleteTheme(req: DeleteCustomThemeRequest): Promise<IpcResult<AppearanceState>>;
     exportTheme(req: ExportThemeRequest): Promise<IpcResult<ExportThemeResult>>;
     onChanged(listener: (state: AppearanceState) => void): Unsubscribe;
+  };
+  /**
+   * Settings lot 3: General preferences and the macOS login item. Mutations
+   * return the new state and also emit `onChanged` to all windows.
+   */
+  general: {
+    getState(): Promise<IpcResult<GeneralState>>;
+    setPreferences(req: SetGeneralPreferencesRequest): Promise<IpcResult<GeneralState>>;
+    setLaunchAtLogin(req: SetLaunchAtLoginRequest): Promise<IpcResult<GeneralState>>;
+    openLoginItemsSettings(): Promise<IpcResult<{ opened: true }>>;
+    onChanged(listener: (state: GeneralState) => void): Unsubscribe;
   };
   /** Phase 8 (review fix): unreadable rows that still hold a unique key. */
   records: {

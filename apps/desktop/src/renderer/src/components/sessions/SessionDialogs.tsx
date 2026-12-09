@@ -48,7 +48,9 @@ export function SessionDialogs() {
         />
       );
     case 'delete':
-      return <DeleteSessionDialog key={session.id} session={session} onClose={closeDialog} />;
+      return (
+        <DeleteSessionDialog key={session.id} session={session} initialError={dialog.error ?? null} onClose={closeDialog} />
+      );
     case 'stop':
       return (
         <StopSessionDialog

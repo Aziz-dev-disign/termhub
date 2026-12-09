@@ -19,6 +19,7 @@ const CONTEXT_LABEL: Record<ErrorContext, string> = {
   updates: 'Update check',
   'terminal-art': 'Terminal Art',
   appearance: 'Terminal appearance',
+  general: 'General settings',
 };
 
 /**

@@ -12,7 +12,13 @@ import {
 } from '@termhub/agents';
 import { openDatabase } from '@termhub/database';
 import { createGitClient } from '@termhub/git';
-import { EventChannel, type AppearanceState, type SessionsChangedEvent, type UpdateStatus } from '@termhub/shared';
+import {
+  EventChannel,
+  type AppearanceState,
+  type GeneralState,
+  type SessionsChangedEvent,
+  type UpdateStatus,
+} from '@termhub/shared';
 import {
   buildTmuxConfig,
   createTerminalEngine,
@@ -35,7 +41,9 @@ import { ClaudeUsageService } from '../services/claude-usage-service';
 import { DatabaseRecovery } from '../services/database-recovery';
 import { DATABASE_FILE_NAME, DatabaseService } from '../services/database-service';
 import { DevDataImportService } from '../services/dev-data-import';
+import { GeneralService } from '../services/general-service';
 import { GitService } from '../services/git-service';
+import { resolveLoginItemSupport } from '../services/login-item';
 import { ProjectService } from '../services/project-service';
 import { SessionService } from '../services/session-service';
 import { SystemInfoService } from '../services/system-info-service';
@@ -78,7 +86,8 @@ const DATABASE_CLOSE_TIMEOUT_MS = 1000;
  *      detection lazy and cached: nothing is started), git (read-only, lazy),
  *      tmux re-check and dev-data import (Phase 10) -> AppContext
  *   8. IPC handlers, native application menu (set once; renderer-owned
- *      shortcuts are never menu accelerators)
+ *      shortcuts are never menu accelerators; ⌘Q asks for confirmation when
+ *      the General preference says so, then goes through `before-quit`)
  *   9. terminal engine warm-up (async, non-fatal): write <userData>/tmux.conf,
  *      create the engine with it, ensure the tmux server runs
  *  10. main window
@@ -323,6 +332,25 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
       logger: createLogger('appearance'),
       broadcast: broadcastAppearanceChanged,
     }),
+    // Settings lot 3: preferences only; the login item is read from macOS every
+    // time. Development builds never register a login item (it would be the
+    // Electron binary); TERMHUB_LOGIN_ITEM_FAKE (tests, unpackaged only) swaps
+    // in an in-memory fake so tests never touch the real login items.
+    general: new GeneralService({
+      database,
+      logger: createLogger('general'),
+      broadcast: broadcastGeneralChanged,
+      loginItem: resolveLoginItemSupport({
+        isPackaged: app.isPackaged,
+        platform: process.platform,
+        fakeMode: hooks.loginItemFake,
+        // Looked up when used, never in a development build.
+        electron: () => ({
+          getLoginItemSettings: (options) => app.getLoginItemSettings(options),
+          setLoginItemSettings: (settings) => app.setLoginItemSettings(settings),
+        }),
+      }),
+    }),
   };
 }
 
@@ -353,6 +381,15 @@ function broadcastAppearanceChanged(state: AppearanceState): void {
     const contents = window.webContents;
     if (contents.isDestroyed()) continue;
     contents.send(EventChannel.AppearanceChanged, state);
+  }
+}
+
+/** Settings lot 3: `general:changed` (full state) to every window (all are created by us and trusted). */
+function broadcastGeneralChanged(state: GeneralState): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    const contents = window.webContents;
+    if (contents.isDestroyed()) continue;
+    contents.send(EventChannel.GeneralChanged, state);
   }
 }
 

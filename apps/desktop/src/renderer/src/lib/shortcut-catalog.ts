@@ -218,7 +218,7 @@ export const SHORTCUT_CATALOG: readonly ShortcutEntry[] = [
     label: 'Quit TermHub',
     keys: ['⌘', 'Q'],
     note: 'Terminal views are detached; tmux sessions keep running.',
-    source: { kind: 'menu', role: 'quit' },
+    source: { kind: 'menu', accelerator: 'CmdOrCtrl+Q' },
   },
   {
     id: 'close-window',

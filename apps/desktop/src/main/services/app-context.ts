@@ -7,6 +7,7 @@ import type { ClaudeUsageService } from './claude-usage-service';
 import type { DatabaseRecovery } from './database-recovery';
 import type { DatabaseService } from './database-service';
 import type { DevDataImportService } from './dev-data-import';
+import type { GeneralService } from './general-service';
 import type { GitService } from './git-service';
 import type { ProjectService } from './project-service';
 import type { SessionService } from './session-service';
@@ -54,4 +55,6 @@ export interface AppContext {
   readonly terminalArt: TerminalArtService;
   /** Settings lot 2: terminal appearance (Session > Project > Global) and behavior preferences. */
   readonly appearance: AppearanceService;
+  /** Settings lot 3: General preferences (restore, quit / deletion confirmations) and the macOS login item. */
+  readonly general: GeneralService;
 }

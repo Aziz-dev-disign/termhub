@@ -14,6 +14,7 @@ import { useUiStore } from '@renderer/stores/ui-store';
 import { AgentsSection } from './AgentsSection';
 import { TerminalDefaultsPanel, WindowAndQuitPanel, WorkspaceDefaultsPanel } from './CurrentBehavior';
 import { DiagnosticsSection } from './DiagnosticsSection';
+import { ConfirmationSettings, StartupSettings } from './GeneralSettings';
 import { ShortcutsSection } from './ShortcutsSection';
 import { TerminalBehaviorSettings } from './TerminalBehaviorSettings';
 
@@ -32,8 +33,10 @@ function sectionContent(id: SettingsSectionId): ReactNode {
     case 'general':
       return (
         <>
-          <UpdatesSection />
+          <StartupSettings />
+          <ConfirmationSettings />
           <WindowAndQuitPanel />
+          <UpdatesSection />
         </>
       );
     case 'appearance':

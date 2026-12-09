@@ -268,3 +268,30 @@ export class ThemeLimitError extends Error {
     super(`At most ${max} custom themes are kept. Delete one before adding another.`);
   }
 }
+
+// ---------------------------------------------------------------------------
+// Settings lot 3 — General (launch at login).
+// ---------------------------------------------------------------------------
+
+export class LoginItemUnsupportedError extends Error {
+  override readonly name = 'LoginItemUnsupportedError';
+  constructor(reason: 'development' | 'unsupported') {
+    super(
+      reason === 'development'
+        ? 'Launch at login is only available in the installed app.'
+        : 'Launch at login is not supported on this system.',
+    );
+  }
+}
+
+/** macOS refused the change. The message is the system's (or a fixed one), never a path or a secret. */
+export class LoginItemFailedError extends Error {
+  override readonly name = 'LoginItemFailedError';
+  constructor(systemMessage?: string) {
+    super(
+      systemMessage && systemMessage.trim() !== ''
+        ? `macOS refused to change the login item: ${systemMessage.trim()}`
+        : 'macOS did not apply the login item change.',
+    );
+  }
+}

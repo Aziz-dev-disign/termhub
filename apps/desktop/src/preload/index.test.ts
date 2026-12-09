@@ -152,3 +152,31 @@ describe('preload Settings lot 2 appearance API', () => {
     expect(handlers.size).toBe(0);
   });
 });
+
+describe('preload Settings lot 3 general API', () => {
+  it('general.getState / openLoginItemsSettings invoke their channel without payload', async () => {
+    await api.general.getState();
+    expect(invoke).toHaveBeenLastCalledWith('general:get-state');
+    await api.general.openLoginItemsSettings();
+    expect(invoke).toHaveBeenLastCalledWith('general:open-login-items-settings');
+  });
+
+  it.each([
+    ['setPreferences', 'general:set-preferences', { patch: { confirmBeforeQuit: false } }],
+    ['setLaunchAtLogin', 'general:set-launch-at-login', { enabled: true }],
+  ] as const)('general.%s invokes %s with the request only', async (method, channel, req) => {
+    await (api.general[method] as (r: unknown) => Promise<unknown>)(req);
+    expect(invoke).toHaveBeenLastCalledWith(channel, req);
+  });
+
+  it('general.onChanged forwards the payload only and removes its listener on unsubscribe', () => {
+    const received: unknown[] = [];
+    const unsubscribe = api.general.onChanged((state) => received.push(state));
+    const handlers = listeners.get('general:changed')!;
+    expect(handlers.size).toBe(1);
+    for (const handler of handlers) handler({ sender: 'ipc-event' }, { preferences: {} });
+    expect(received).toEqual([{ preferences: {} }]);
+    unsubscribe();
+    expect(handlers.size).toBe(0);
+  });
+});

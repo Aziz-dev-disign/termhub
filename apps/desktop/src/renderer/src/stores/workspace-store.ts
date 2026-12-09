@@ -39,6 +39,7 @@ import {
   type SplitDirection,
   type SplitPath,
 } from '@renderer/lib/workspace-layout';
+import { useGeneralStore } from '@renderer/stores/general-store';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { forgetPaneSize, paneSizeOf, useTerminalStore } from '@renderer/stores/terminal-store';
@@ -295,10 +296,23 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
     saveTimer = setTimeout(() => void saveNow(), SAVE_DEBOUNCE_MS);
   }
 
-  async function restore(): Promise<void> {
+  /**
+   * `startup`: the launch restore, which honors Settings > General > Restore
+   * workspace on startup. When it is off the window starts on an empty
+   * workspace; the saved layout is NOT overwritten until the user changes
+   * the workspace (nothing saved is deleted up front). Sessions are still
+   * listed and reconciled with tmux by the sessions store either way.
+   * Without `startup` (explicit reload after the dev data import) the saved
+   * layout is always read.
+   */
+  async function restore(startup: boolean): Promise<void> {
     const api = getTermHubApi();
     let next: LayoutState = { tabs: [], activeTabId: null };
-    if (api) {
+    const restoreSaved = startup ? (await useGeneralStore.getState().ensureLoaded()).restoreWorkspace : true;
+    if (!restoreSaved) {
+      // The first save compares with this: an untouched empty workspace is not saved.
+      lastSaved = JSON.stringify(toSerializedLayout(next));
+    } else if (api) {
       try {
         const result = await api.workspace.get();
         if (result.ok) {
@@ -332,11 +346,11 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
     focusRequest: 0,
     recentTabIds: [],
 
-    reloadSaved: () => restore(),
+    reloadSaved: () => restore(false),
 
     init: () => {
       let disposed = false;
-      void restore();
+      void restore(true);
 
       const unsubscribeSessions = useSessionsStore.subscribe((s, prev) => {
         if (disposed) return;

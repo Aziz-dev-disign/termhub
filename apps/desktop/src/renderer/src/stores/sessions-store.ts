@@ -12,7 +12,9 @@ import type {
 
 import type { RestartAgentAction } from '@renderer/lib/agents';
 import { fromThrown, preloadMissing, toAppError, type AppError } from '@renderer/lib/app-error';
+import { sessionDeletionMode } from '@renderer/lib/general-settings';
 import { getTermHubApi } from '@renderer/lib/termhub-api';
+import { useGeneralStore } from '@renderer/stores/general-store';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { setSessionsRefresher, useTerminalStore } from '@renderer/stores/terminal-store';
 import { useUiStore } from '@renderer/stores/ui-store';
@@ -34,7 +36,8 @@ export type SessionDialogState =
   | { kind: 'stop'; sessionId: string }
   /** `agentAction`: preselected choice (Phase 8 "Resume conversation"); the user still confirms. */
   | { kind: 'restart'; sessionId: string; agentAction?: RestartAgentAction }
-  | { kind: 'delete'; sessionId: string }
+  /** `error`: a deletion without confirmation failed (shown by the dialog). */
+  | { kind: 'delete'; sessionId: string; error?: AppError }
   | { kind: 'adopt'; sessionName: string }
   | { kind: 'stop-unlinked'; sessionName: string };
 
@@ -77,6 +80,14 @@ interface SessionsState {
   ) => Promise<ActionResult<TermHubSession>>;
   /** Metadata only (confirmed by the caller); refused by Main while live. */
   remove: (id: string) => Promise<ActionResult<void>>;
+  /**
+   * Settings lot 3: the single entry point of every "Delete…" for a session.
+   * Opens the confirmation dialog, except when Settings > General > Confirm
+   * before deleting sessions is off AND the session is already stopped: then
+   * its metadata is deleted at once. If that fails (e.g. SESSION_IS_LIVE,
+   * Main having seen it come back), the dialog opens with the error.
+   */
+  requestDelete: (id: string) => Promise<void>;
   adopt: (req: AdoptSessionRequest) => Promise<ActionResult<TermHubSession>>;
   /**
    * Shows a session in the Workspace (`openSession(…, 'active-pane')`): a
@@ -285,6 +296,17 @@ export const useSessionsStore = create<SessionsState>()((set, get) => {
       }
       void get().load();
       return result;
+    },
+
+    requestDelete: async (id) => {
+      const session = get().sessions.find((x) => x.id === id);
+      const { preferences } = useGeneralStore.getState();
+      if (sessionDeletionMode(preferences, session) === 'dialog') {
+        get().openDialog({ kind: 'delete', sessionId: id });
+        return;
+      }
+      const result = await get().remove(id);
+      if (!result.ok) get().openDialog({ kind: 'delete', sessionId: id, error: result.error });
     },
 
     adopt: async (req) => {
