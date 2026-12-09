@@ -29,11 +29,16 @@ import { moveSelection, rankEntries, type PaletteEntry } from '@renderer/lib/pal
 import { AGENT_LABEL, isLiveSession, SESSION_STATUS_META } from '@renderer/lib/session-status';
 import { shortSessionId } from '@renderer/lib/tmux-names';
 import { cn } from '@renderer/lib/utils';
+import { isPaletteActionAvailable, type PaletteActionContext } from '@renderer/lib/palette-actions';
+import { terminalActions } from '@renderer/lib/terminal-registry';
+import { canAddTab, splitBlockedReason } from '@renderer/lib/workspace-layout';
 import { openTargetPhrase } from '@renderer/lib/workspace-preferences';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useUiStore } from '@renderer/stores/ui-store';
+import { useTerminalStore } from '@renderer/stores/terminal-store';
 import { useWorkspacePreferencesStore } from '@renderer/stores/workspace-preferences-store';
+import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 
 interface PaletteAction {
   id: string;
@@ -71,7 +76,7 @@ function buildItems(
   projects: readonly Project[],
   sessions: readonly TermHubSession[],
   unlinked: readonly TmuxSessionInfo[],
-  canCreateSession: boolean,
+  actionContext: PaletteActionContext,
 ): Item[] {
   const byId = new Map(projects.map((p) => [p.id, p]));
   const items: Item[] = [];
@@ -101,10 +106,23 @@ function buildItems(
     items.push({ kind: 'project', id: project.id, name: project.name, fields: [project.path], project });
   }
   for (const action of ACTIONS) {
-    if (action.id === 'new-session' && !canCreateSession) continue;
+    if (!isPaletteActionAvailable(action.id, actionContext)) continue;
     items.push({ kind: 'action', id: action.id, name: action.name, fields: action.keywords, action });
   }
   return items;
+}
+
+function currentActionContext(canCreateSession: boolean): PaletteActionContext {
+  const workspace = useWorkspaceStore.getState();
+  const activeTab = workspace.tabs.find((t) => t.id === workspace.activeTabId);
+  return {
+    canCreateSession,
+    tabCount: workspace.tabs.length,
+    canAddTab: canAddTab(workspace),
+    canSplit: splitBlockedReason(activeTab) === null,
+    hasActiveTerminal: terminalActions(useTerminalStore.getState().activePaneId) !== undefined,
+    inWorkspace: useUiStore.getState().view === 'workspace',
+  };
 }
 
 const KIND_LABEL: Record<Item['kind'], string> = {
@@ -143,9 +161,11 @@ function PaletteContent({ onDone }: { onDone: () => void }) {
   /** An item was run: focus is then owned by what it opened, not restored. */
   const ranRef = useRef(false);
 
+  // Read once when the palette opens: the state cannot change underneath it.
+  const [actionContext] = useState(() => currentActionContext(databaseAvailable && projects.length > 0));
   const items = useMemo(
-    () => buildItems(projects, sessions, unlinked, databaseAvailable && projects.length > 0),
-    [projects, sessions, unlinked, databaseAvailable],
+    () => buildItems(projects, sessions, unlinked, actionContext),
+    [projects, sessions, unlinked, actionContext],
   );
   const results = useMemo(() => rankEntries(items, query).map((r) => r.entry), [items, query]);
   const current = selected >= 0 && selected < results.length ? selected : results.length > 0 ? 0 : -1;

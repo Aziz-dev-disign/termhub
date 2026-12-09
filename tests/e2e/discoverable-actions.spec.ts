@@ -309,6 +309,19 @@ test('terminal context menu, tab bar split buttons (disabled at 4 panes) and pal
   await expect(panes(page)).toHaveCount(4);
   await expect(activePane(page)).toHaveAttribute('data-pane-state', 'empty');
 
+  // Actions that would do nothing are not listed: 4 panes (no split), the
+  // active pane is empty (no find / clear), a single tab (no next / previous).
+  await page.keyboard.press('Meta+k');
+  await expect(page.getByTestId('command-palette')).toBeVisible();
+  const listed = async (id: string) =>
+    page.locator(`[data-testid="command-palette-item"][data-kind="action"][data-id="${id}"]`).count();
+  for (const id of ['split-right', 'split-down', 'find', 'clear-terminal', 'next-tab', 'previous-tab']) {
+    expect(await listed(id), id).toBe(0);
+  }
+  for (const id of ['new-tab', 'settings', 'keyboard-shortcuts']) expect(await listed(id), id).toBe(1);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('command-palette')).toBeHidden();
+
   // Context menu: New tab; palette: Previous tab / New tab.
   await rightClickTerminal(page, a);
   await page.getByTestId('terminal-menu-new-tab').click();
