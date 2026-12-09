@@ -13,7 +13,9 @@ import {
   DialogTitle,
 } from '@renderer/components/ui/dialog';
 import { IconButton } from '@renderer/components/ui/icon-button';
+import { errorMessage } from '@renderer/lib/app-error';
 import { cn } from '@renderer/lib/utils';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 import { useRecoveryStore } from '@renderer/stores/recovery-store';
 import { useSystemStore } from '@renderer/stores/system-store';
 import { useUiStore } from '@renderer/stores/ui-store';
@@ -31,6 +33,7 @@ function fileName(path: string): string {
  */
 export function DatabaseErrorDetails({ database, showPath }: { database: DatabaseError; showPath: boolean }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const m = useMessages();
   return (
     <div data-testid="database-error" data-recoverable={database.recoverable ? 'true' : 'false'} className="grid gap-2">
       {showPath ? (
@@ -40,8 +43,7 @@ export function DatabaseErrorDetails({ database, showPath }: { database: Databas
         </div>
       ) : null}
       <p className="text-xs text-muted-foreground">
-        TermHub keeps working without saving: projects and session records are not available and changes are not
-        kept. Your tmux sessions are not affected; they are listed as unlinked.
+        {m.recovery.database.keepsWorking}
       </p>
       {database.recoverable ? (
         <>
@@ -53,14 +55,13 @@ export function DatabaseErrorDetails({ database, showPath }: { database: Databas
             onClick={() => setConfirmOpen(true)}
           >
             <ArchiveRestore />
-            Set aside and start a new database…
+            {m.recovery.database.setAside}
           </Button>
           {confirmOpen ? <RecoverDatabaseDialog database={database} onClose={() => setConfirmOpen(false)} /> : null}
         </>
       ) : (
         <p className="text-xs text-muted-foreground">
-          A new database would not fix this (for example a permission or disk problem). Fix the cause, then restart
-          TermHub.
+          {m.recovery.database.notRecoverable}
         </p>
       )}
     </div>
@@ -73,6 +74,9 @@ function RecoverDatabaseDialog({ database, onClose }: { database: DatabaseError;
   const resetError = useRecoveryStore((s) => s.resetDatabaseRecoveryError);
   const running = state.phase === 'running';
   const name = fileName(database.path);
+  const m = useMessages();
+  const language = useLanguage();
+  const t = m.recovery.database;
 
   const close = (): void => {
     if (running) return;
@@ -84,18 +88,20 @@ function RecoverDatabaseDialog({ database, onClose }: { database: DatabaseError;
     <Dialog open onOpenChange={(open) => (open ? undefined : close())}>
       <DialogContent data-testid="database-recover-dialog" showCloseButton={!running}>
         <DialogHeader>
-          <DialogTitle>Set the database aside?</DialogTitle>
-          <DialogDescription>TermHub starts again with a new, empty database.</DialogDescription>
+          <DialogTitle>{t.dialogTitle}</DialogTitle>
+          <DialogDescription>{t.dialogDescription}</DialogDescription>
         </DialogHeader>
         <ul className="grid list-disc gap-1.5 pl-5 text-sm text-foreground/85">
           <li>
-            <span className="font-mono text-xs break-all select-text">{name}</span> and its{' '}
-            <span className="font-mono text-xs">-wal</span> / <span className="font-mono text-xs">-shm</span> files
-            are renamed to <span className="font-mono text-xs break-all">{name}.corrupt-&lt;date&gt;</span> in the same
-            folder. Nothing is deleted.
+            <span className="font-mono text-xs break-all select-text">{name}</span>
+            {t.andIts}
+            <span className="font-mono text-xs">-wal</span> / <span className="font-mono text-xs">-shm</span>
+            {t.filesRenamed}
+            <span className="font-mono text-xs break-all">{name}.corrupt-&lt;date&gt;</span>
+            {t.inSameFolder}
           </li>
-          <li>Projects and session records from the old file are no longer listed (they stay in that file).</li>
-          <li>Running tmux sessions are not touched: they appear as unlinked sessions you can adopt.</li>
+          <li>{t.oldRecords}</li>
+          <li>{t.tmuxUntouched}</li>
         </ul>
         {state.phase === 'error' ? (
           <div
@@ -107,20 +113,20 @@ function RecoverDatabaseDialog({ database, onClose }: { database: DatabaseError;
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
             <span className="min-w-0 break-words select-text">
               {state.error.code === 'DATABASE_NOT_RECOVERABLE'
-                ? `Recovery refused: ${state.error.message}`
-                : `Recovery failed: ${state.error.message}`}
+                ? t.refused(errorMessage(state.error, language))
+                : t.failed(errorMessage(state.error, language))}
             </span>
           </div>
         ) : null}
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="ghost" autoFocus disabled={running}>
-              Cancel
+              {m.common.cancel}
             </Button>
           </DialogClose>
           <Button data-testid="database-recover-confirm" disabled={running} onClick={() => void recover()}>
             {running ? <Loader2 className="animate-spin" /> : <ArchiveRestore />}
-            Set aside and start new
+            {t.confirm}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -130,12 +136,13 @@ function RecoverDatabaseDialog({ database, onClose }: { database: DatabaseError;
 
 /** Success message of the recovery, with the set-aside file path. */
 export function DatabaseRecoveredDetails({ backupPath }: { backupPath: string }) {
+  const m = useMessages();
   return (
     <div data-testid="database-recovered" data-backup-path={backupPath} className="grid gap-1 text-xs">
-      <p className="text-foreground/90">A new database was created. The unreadable file was kept as:</p>
+      <p className="text-foreground/90">{m.recovery.database.recoveredKeptAs}</p>
       <span className="font-mono break-all text-foreground/85 select-text">{backupPath}</span>
       <p className="text-muted-foreground">
-        Live tmux sessions are listed as unlinked; adopt them to attach them to a project again.
+        {m.recovery.database.recoveredUnlinked}
       </p>
     </div>
   );
@@ -152,6 +159,7 @@ export function DatabaseNotice() {
   const dismissed = useRecoveryStore((s) => s.databaseNoticeDismissed);
   const dismiss = useRecoveryStore((s) => s.dismissDatabaseNotice);
   const diagnosticsOpen = useUiStore((s) => s.view === 'settings' && s.settingsSection === 'diagnostics');
+  const m = useMessages();
 
   if (diagnosticsOpen || dismissed || !info) return null;
   const database = info.database;
@@ -175,9 +183,9 @@ export function DatabaseNotice() {
           <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" />
         )}
         <h2 id="database-notice-title" className="flex-1 text-sm font-medium">
-          {isError ? 'The local database cannot be read' : 'New database ready'}
+          {isError ? m.recovery.database.noticeError : m.recovery.database.noticeRecovered}
         </h2>
-        <IconButton label="Dismiss (details stay in Settings)" data-testid="database-notice-dismiss" onClick={dismiss}>
+        <IconButton label={m.recovery.database.noticeDismiss} data-testid="database-notice-dismiss" onClick={dismiss}>
           <X />
         </IconButton>
       </header>
@@ -189,7 +197,7 @@ export function DatabaseNotice() {
       {isError ? (
         <p className="flex gap-1.5 text-2xs text-subtle-foreground">
           <Info className="mt-px size-3 shrink-0" />
-          Terminals keep working; nothing is saved until the database is usable.
+          {m.recovery.database.noticeFooter}
         </p>
       ) : null}
     </section>

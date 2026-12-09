@@ -19,6 +19,7 @@ import { useProjectsStore } from '@renderer/stores/projects-store';
 import { setSessionsRefresher, useTerminalStore } from '@renderer/stores/terminal-store';
 import { useUiStore } from '@renderer/stores/ui-store';
 import { useWorkspaceStore } from '@renderer/stores/workspace-store';
+import { getMessages } from '@renderer/stores/language-store';
 
 /**
  * TermHub sessions (Phase 4). Main is the source of truth: it reconciles every
@@ -345,7 +346,7 @@ function notFound(): AppError {
   return {
     context: 'session',
     code: 'SESSION_RECORD_NOT_FOUND',
-    message: 'This session no longer exists. The list has been refreshed.',
+    message: getMessages().sessions.errors.sessionNotFound,
   };
 }
 

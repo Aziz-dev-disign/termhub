@@ -11,7 +11,8 @@
     "./appearance": "./src/appearance.ts",
     "./general": "./src/general.ts",
     "./ui-appearance": "./src/ui-appearance.ts",
-    "./workspace-preferences": "./src/workspace-preferences.ts"
+    "./workspace-preferences": "./src/workspace-preferences.ts",
+    "./language": "./src/language.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

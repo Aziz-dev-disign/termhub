@@ -1,6 +1,7 @@
 import { Loader2 } from 'lucide-react';
 
 import { cn } from '@renderer/lib/utils';
+import { useMessages } from '@renderer/stores/language-store';
 
 /** Widths of the skeleton lines (a terminal-like ragged block). */
 const SKELETON_WIDTHS = ['62%', '78%', '44%', '70%', '36%'];
@@ -13,11 +14,12 @@ const SKELETON_WIDTHS = ['62%', '78%', '44%', '70%', '36%'];
  * through to the terminal underneath (focus is never lost to the loader).
  */
 export function PaneLoader({ label, className }: { label: string; className?: string }) {
+  const m = useMessages();
   return (
     <div
       data-testid="terminal-attaching"
       role="status"
-      aria-label={`Loading ${label}`}
+      aria-label={m.workspace.pane.loadingLabel(label)}
       className={cn('pointer-events-none absolute inset-0 z-10 flex flex-col bg-background pt-3 pr-4 pl-4', className)}
     >
       <div className="flex animate-[th-fade-in_180ms_ease-out_120ms_both] flex-col gap-2.5">
@@ -31,7 +33,7 @@ export function PaneLoader({ label, className }: { label: string; className?: st
       </div>
       <div className="mt-auto mb-3 flex animate-[th-fade-in_180ms_ease-out_250ms_both] items-center gap-2 text-xs text-muted-foreground">
         <Loader2 className="size-3.5 animate-spin text-primary" />
-        <span className="truncate">Loading {label}…</span>
+        <span className="truncate">{m.workspace.pane.loading(label)}</span>
       </div>
     </div>
   );

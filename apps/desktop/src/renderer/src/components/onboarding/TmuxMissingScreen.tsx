@@ -10,6 +10,7 @@ import { useSystemStore } from '@renderer/stores/system-store';
 import { useUiStore } from '@renderer/stores/ui-store';
 
 import { CopyableCommand } from './CopyableCommand';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 
 function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
@@ -30,6 +31,8 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
  * and asks Main to look again.
  */
 export function TmuxMissingScreen() {
+  const t = useMessages().onboarding.tmuxMissing;
+  const language = useLanguage();
   const reason = useSystemStore((s) => (s.info && !s.info.tmux.available ? s.info.tmux.reason : null));
   const settingsOpen = useUiStore((s) => s.view === 'settings');
   const recheck = useOnboardingStore((s) => s.tmuxRecheck);
@@ -37,7 +40,7 @@ export function TmuxMissingScreen() {
 
   if (reason === null || settingsOpen) return null;
   const running = recheck.phase === 'running';
-  const outcome = recheckOutcome(recheck);
+  const outcome = recheckOutcome(recheck, language);
 
   return (
     <section
@@ -52,29 +55,27 @@ export function TmuxMissingScreen() {
             <SquareTerminal />
           </div>
           <h1 id="tmux-missing-title" className="text-lg font-semibold tracking-tight">
-            TermHub needs tmux
+            {t.title}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Every TermHub session runs inside tmux, which keeps it alive when you close a tab or quit TermHub. tmux is
-            not installed with TermHub: install it once, then check again. Your projects stay available in the
-            sidebar meanwhile.
+            {t.description}
           </p>
           <p className="font-mono text-2xs break-words text-subtle-foreground select-text">{reason}</p>
         </header>
 
         <ol className="grid gap-4">
-          <Step n={1} title="Only if Homebrew is not installed: install Homebrew">
+          <Step n={1} title={t.homebrewStep}>
             <p className="text-xs text-muted-foreground">
-              Run in Terminal. It is the official command from brew.sh; it asks for your password and may install the
-              Xcode Command Line Tools. Skip this step if <span className="font-mono">brew --version</span> already
-              works.
+              {t.homebrewHint}
+              <span className="font-mono">brew --version</span>
+              {t.homebrewHintAfter}
             </p>
             <CopyableCommand command={HOMEBREW_INSTALL_COMMAND} copyTestId="homebrew-install-copy-btn" />
           </Step>
-          <Step n={2} title="Install tmux">
+          <Step n={2} title={t.tmuxStep}>
             <CopyableCommand command={TMUX_INSTALL_COMMAND} copyTestId="tmux-install-copy-btn" />
           </Step>
-          <Step n={3} title="Check again">
+          <Step n={3} title={t.recheckStep}>
             <p className="text-xs text-muted-foreground">No restart needed: TermHub looks for tmux again.</p>
             <Button
               className="w-fit"
@@ -84,7 +85,7 @@ export function TmuxMissingScreen() {
               onClick={() => void runRecheck()}
             >
               {running ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-              {running ? 'Checking…' : 'Check again'}
+              {running ? t.checking : t.checkAgain}
             </Button>
             {outcome ? (
               <p
@@ -110,10 +111,12 @@ export function TmuxMissingScreen() {
 
 /** Confirmation after "Check again" found tmux (the missing screen is gone then). */
 export function TmuxFoundNotice() {
+  const t = useMessages().onboarding.tmuxMissing;
+  const language = useLanguage();
   const recheck = useOnboardingStore((s) => s.tmuxRecheck);
   const dismissed = useOnboardingStore((s) => s.tmuxFoundNoticeDismissed);
   const dismiss = useOnboardingStore((s) => s.dismissTmuxFoundNotice);
-  const outcome = recheckOutcome(recheck);
+  const outcome = recheckOutcome(recheck, language);
   if (dismissed || !outcome?.available) return null;
   return (
     <section
@@ -124,7 +127,7 @@ export function TmuxFoundNotice() {
     >
       <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" />
       <span className="min-w-0 flex-1 break-words">{outcome.message}</span>
-      <IconButton label="Dismiss" data-testid="tmux-recheck-result-dismiss" onClick={dismiss}>
+      <IconButton label={t.dismiss} data-testid="tmux-recheck-result-dismiss" onClick={dismiss}>
         <X />
       </IconButton>
     </section>

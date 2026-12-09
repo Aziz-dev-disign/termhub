@@ -12,19 +12,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@renderer/components/ui/dialog';
-import type { AppError } from '@renderer/lib/app-error';
+import { errorMessage, type AppError } from '@renderer/lib/app-error';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 
 import { ProjectAvatar } from './ProjectAvatar';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 
 interface DeleteProjectDialogProps {
   project: Project;
   onClose: () => void;
-}
-
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
 }
 
 /**
@@ -38,6 +35,9 @@ function plural(count: number, one: string, many: string): string {
  *   no force option).
  */
 export function DeleteProjectDialog({ project, onClose }: DeleteProjectDialogProps) {
+  const m = useMessages();
+  const language = useLanguage();
+  const t = m.projects.delete;
   const remove = useProjectsStore((s) => s.remove);
   const [error, setError] = useState<AppError | null>(null);
   const [confirmSessions, setConfirmSessions] = useState(false);
@@ -70,10 +70,8 @@ export function DeleteProjectDialog({ project, onClose }: DeleteProjectDialogPro
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent data-testid="delete-project-dialog">
         <DialogHeader>
-          <DialogTitle>Remove project from TermHub?</DialogTitle>
-          <DialogDescription>
-            TermHub forgets this project. Nothing is deleted on disk.
-          </DialogDescription>
+          <DialogTitle>{t.title}</DialogTitle>
+          <DialogDescription>{t.description}</DialogDescription>
         </DialogHeader>
 
         <div className="flex items-center gap-3 rounded-md border border-border-subtle bg-background/60 px-3 py-2.5">
@@ -90,13 +88,14 @@ export function DeleteProjectDialog({ project, onClose }: DeleteProjectDialogPro
           <li className="flex gap-2">
             <Info className="mt-0.5 size-3.5 shrink-0 text-info" />
             <span>
-              The folder <span className="font-medium text-foreground/90">is never deleted</span>. Your
-              files stay exactly where they are.
+              {t.folderBefore}
+              <span className="font-medium text-foreground/90">{t.folderNeverDeleted}</span>
+              {t.folderAfter}
             </span>
           </li>
           <li className="flex gap-2">
             <Info className="mt-0.5 size-3.5 shrink-0 text-info" />
-            <span>Running tmux processes are not stopped.</span>
+            <span>{t.processesKept}</span>
           </li>
         </ul>
 
@@ -118,22 +117,18 @@ export function DeleteProjectDialog({ project, onClose }: DeleteProjectDialogPro
               <p className="min-w-0 break-words select-text">
                 {needsSessionConfirm ? (
                   <>
-                    This project has{' '}
-                    <span className="font-medium text-foreground">
-                      {plural(project.sessionCount, 'saved session record', 'saved session records')}
-                    </span>
-                    . Removing the project also removes them.
+                    {t.hasPrefix}
+                    <span className="font-medium text-foreground">{t.savedRecords(project.sessionCount)}</span>
+                    {t.savedRecordsSuffix}
                   </>
                 ) : blockedByLive ? (
                   <>
-                    This project has{' '}
-                    <span className="font-medium text-foreground">
-                      {plural(project.liveSessionCount, 'live session', 'live sessions')}
-                    </span>
-                    . Stop them first, then remove the project.
+                    {t.hasPrefix}
+                    <span className="font-medium text-foreground">{t.liveSessions(project.liveSessionCount)}</span>
+                    {t.liveSessionsSuffix}
                   </>
                 ) : (
-                  error?.message
+                  error && errorMessage(error, language)
                 )}
               </p>
             </div>
@@ -147,7 +142,7 @@ export function DeleteProjectDialog({ project, onClose }: DeleteProjectDialogPro
                   onChange={(event) => setConfirmSessions(event.target.checked)}
                   className="size-3.5 accent-[var(--th-destructive)]"
                 />
-                Also remove {plural(project.sessionCount, 'saved session record', 'saved session records')}
+                {t.alsoRemove(project.sessionCount)}
               </label>
             ) : null}
           </div>
@@ -156,7 +151,7 @@ export function DeleteProjectDialog({ project, onClose }: DeleteProjectDialogPro
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="ghost" autoFocus>
-              {blockedByLive ? 'Close' : 'Cancel'}
+              {blockedByLive ? m.common.close : m.common.cancel}
             </Button>
           </DialogClose>
           <Button
@@ -166,7 +161,7 @@ export function DeleteProjectDialog({ project, onClose }: DeleteProjectDialogPro
             onClick={() => void onConfirm()}
           >
             {submitting ? <Loader2 className="animate-spin" /> : null}
-            Remove from TermHub
+            {t.confirm}
           </Button>
         </DialogFooter>
       </DialogContent>

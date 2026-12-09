@@ -7,10 +7,10 @@ import { Badge } from '@renderer/components/ui/badge';
 import { Button } from '@renderer/components/ui/button';
 import { Panel, PanelContent, PanelHeader } from '@renderer/components/ui/panel';
 import { StatusIndicator } from '@renderer/components/ui/status-indicator';
-import { AGENT_STATUS_LABEL } from '@renderer/lib/agents';
-import type { AppError } from '@renderer/lib/app-error';
+import { errorMessage, type AppError } from '@renderer/lib/app-error';
 import { cn } from '@renderer/lib/utils';
 import { useAgentsStore } from '@renderer/stores/agents-store';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 
 import { Switch } from './settings-ui';
 import { PreferenceErrorLine, useWorkspacePreferenceUpdate, WorkspacePreferencesLoadError } from './WorkspaceSettings';
@@ -30,6 +30,9 @@ export function AgentsSection() {
   const openDocs = useAgentsStore((s) => s.openDocs);
   const [docsError, setDocsError] = useState<AppError | null>(null);
   const { preferences, busy, error: prefsError, update } = useWorkspacePreferenceUpdate();
+  const m = useMessages();
+  const t = m.settings.agents;
+  const language = useLanguage();
 
   useEffect(() => {
     void load();
@@ -43,8 +46,8 @@ export function AgentsSection() {
   return (
     <Panel data-testid="agents-panel">
       <PanelHeader
-        title="Agents"
-        description="CLI agents found in your login shell PATH. TermHub never installs or signs in to an agent. Turning an agent off only hides it from new sessions: existing ones keep working."
+        title={t.title}
+        description={t.description}
         aside={
           <Button
             variant="ghost"
@@ -54,7 +57,7 @@ export function AgentsSection() {
             onClick={() => void load({ refresh: true })}
           >
             <RefreshCw className={cn(loading && 'animate-spin')} />
-            {loading ? 'Detecting…' : 'Refresh'}
+            {loading ? t.detecting : m.settings.common.refresh}
           </Button>
         }
       />
@@ -62,12 +65,12 @@ export function AgentsSection() {
         <WorkspacePreferencesLoadError />
         {error ? (
           <p data-testid="agents-panel-error" className="py-2 text-sm text-destructive select-text">
-            <span className="font-mono text-2xs">{error.code}</span> — {error.message}
+            <span className="font-mono text-2xs">{error.code}</span> — {errorMessage(error, language)}
           </p>
         ) : null}
         {docsError ? (
           <p className="py-2 text-sm text-destructive select-text">
-            Could not open the install guide: {docsError.message}
+            {t.docsError} {errorMessage(docsError, language)}
           </p>
         ) : null}
         {agents ? (
@@ -86,7 +89,7 @@ export function AgentsSection() {
             ))}
           </ul>
         ) : !error ? (
-          <p className="py-2 text-sm text-muted-foreground">Detecting agents…</p>
+          <p className="py-2 text-sm text-muted-foreground">{t.detectingAgents}</p>
         ) : null}
         <PreferenceErrorLine error={prefsError} testId="agents-enabled-error" />
       </PanelContent>
@@ -106,6 +109,8 @@ interface AgentRowProps {
 function AgentRow({ agent, enabled, busy, onToggle, onOpenDocs }: AgentRowProps) {
   const ok = agent.status === 'available';
   const isShell = agent.agentType === 'shell';
+  const m = useMessages();
+  const t = m.settings.agents;
   return (
     <li
       data-testid="agent-row"
@@ -125,7 +130,7 @@ function AgentRow({ agent, enabled, busy, onToggle, onOpenDocs }: AgentRowProps)
         <span className="flex flex-wrap items-center gap-2">
           <Badge variant={ok ? 'success' : agent.status === 'missing' ? 'secondary' : 'warning'}>
             <StatusIndicator state={ok ? 'running' : agent.status === 'missing' ? 'neutral' : 'recovery_required'} />
-            {AGENT_STATUS_LABEL[agent.status]}
+            {m.agents.status[agent.status]}
           </Badge>
           {agent.version ? (
             <span data-testid="agent-row-version" className="font-mono text-xs text-foreground/80 select-text">
@@ -148,15 +153,11 @@ function AgentRow({ agent, enabled, busy, onToggle, onOpenDocs }: AgentRowProps)
             checked={enabled}
             disabled={isShell || busy}
             onChange={onToggle}
-            label={`${agent.name}: enabled for new sessions`}
+            label={t.enabledSwitch(agent.name)}
             testId="agent-row-enabled"
           />
           <span data-testid="agent-row-enabled-label" className="text-xs text-muted-foreground">
-            {isShell
-              ? 'Enabled for new sessions (always)'
-              : enabled
-                ? 'Enabled for new sessions'
-                : 'Disabled for new sessions; existing sessions are not affected'}
+            {isShell ? t.enabledAlways : enabled ? t.enabled : t.disabled}
           </span>
         </span>
       </div>
@@ -165,11 +166,11 @@ function AgentRow({ agent, enabled, busy, onToggle, onOpenDocs }: AgentRowProps)
           variant="ghost"
           size="sm"
           data-testid="agent-row-docs"
-          title={`Open the official ${agent.name} documentation in your browser`}
+          title={t.docsTitle(agent.name)}
           onClick={onOpenDocs}
         >
           <BookOpen />
-          {ok ? 'Docs' : 'Install guide'}
+          {ok ? t.docs : t.installGuide}
         </Button>
       ) : (
         <span />

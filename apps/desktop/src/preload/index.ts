@@ -73,6 +73,8 @@ const InvokeChannel = {
   UiAppearanceSet: 'ui-appearance:set',
   WorkspacePreferencesGet: 'workspace-preferences:get',
   WorkspacePreferencesSet: 'workspace-preferences:set',
+  LanguageGetState: 'language:get-state',
+  LanguageSet: 'language:set',
 } as const satisfies typeof InvokeChannelMap;
 
 const SendChannel = {
@@ -94,6 +96,7 @@ const EventChannel = {
   GeneralChanged: 'general:changed',
   UiAppearanceChanged: 'ui-appearance:changed',
   WorkspacePreferencesChanged: 'workspace-preferences:changed',
+  LanguageChanged: 'language:changed',
 } as const satisfies typeof EventChannelMap;
 
 type EventChannelName = (typeof EventChannel)[keyof typeof EventChannel];
@@ -149,6 +152,11 @@ const api: TermHubApi = {
     get: () => ipcRenderer.invoke(InvokeChannel.WorkspacePreferencesGet),
     set: (req) => ipcRenderer.invoke(InvokeChannel.WorkspacePreferencesSet, req),
     onChanged: (listener) => subscribe(EventChannel.WorkspacePreferencesChanged, listener),
+  },
+  language: {
+    getState: () => ipcRenderer.invoke(InvokeChannel.LanguageGetState),
+    set: (req) => ipcRenderer.invoke(InvokeChannel.LanguageSet, req),
+    onChanged: (listener) => subscribe(EventChannel.LanguageChanged, listener),
   },
   records: {
     listUnreadable: () => ipcRenderer.invoke(InvokeChannel.RecordsListUnreadable),

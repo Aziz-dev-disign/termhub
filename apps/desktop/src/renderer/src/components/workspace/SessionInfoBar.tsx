@@ -11,40 +11,43 @@ import { StatusIndicator, type IndicatorState } from '@renderer/components/ui/st
 import { SessionStatusBadge } from '@renderer/components/sessions/SessionStatusBadge';
 import { useSessionDetails } from '@renderer/hooks/use-session-details';
 import type { PaneSession } from '@renderer/hooks/use-shown-session';
+import { formatDateTime } from '@renderer/lib/i18n/format';
+import type { Messages } from '@renderer/lib/i18n/messages';
 import type { PaneViewState } from '@renderer/lib/pane-state';
+import type { Language } from '@termhub/shared/language';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 
 import { StopSessionDialog, type StopTarget } from './StopSessionDialog';
 
-/** `terminal-status` badge of the ACTIVE pane (`data-status` keeps the Phase 3 values). */
+/** `terminal-status` badge of the ACTIVE pane (`data-status` keeps the Phase 3 values). Labels: `m.workspace.clientStatus`. */
 const STATUS: Record<
   PaneViewState | 'idle',
   {
-    label: string;
     variant: 'success' | 'default' | 'secondary' | 'warning' | 'destructive';
     indicator: IndicatorState;
   }
 > = {
-  idle: { label: 'No client', variant: 'secondary', indicator: 'neutral' },
-  empty: { label: 'No client', variant: 'secondary', indicator: 'neutral' },
-  attaching: { label: 'Attaching', variant: 'default', indicator: 'pending' },
-  attached: { label: 'Attached', variant: 'success', indicator: 'running' },
-  detached: { label: 'Detached', variant: 'secondary', indicator: 'detached' },
-  exited: { label: 'Disconnected', variant: 'warning', indicator: 'detached' },
-  ended: { label: 'Session ended', variant: 'secondary', indicator: 'neutral' },
-  error: { label: 'Error', variant: 'destructive', indicator: 'error' },
+  idle: { variant: 'secondary', indicator: 'neutral' },
+  empty: { variant: 'secondary', indicator: 'neutral' },
+  attaching: { variant: 'default', indicator: 'pending' },
+  attached: { variant: 'success', indicator: 'running' },
+  detached: { variant: 'secondary', indicator: 'detached' },
+  exited: { variant: 'warning', indicator: 'detached' },
+  ended: { variant: 'secondary', indicator: 'neutral' },
+  error: { variant: 'destructive', indicator: 'error' },
 };
 
-function formatRelative(epochMs: number, now: number): string {
+function formatRelative(epochMs: number, now: number, m: Messages['workspace']['activity'], language: Language): string {
   const seconds = Math.max(0, Math.round((now - epochMs) / 1000));
-  if (seconds < 5) return 'just now';
-  if (seconds < 60) return `${seconds}s ago`;
+  if (seconds < 5) return m.justNow;
+  if (seconds < 60) return m.secondsAgo(seconds);
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 60) return m.minutesAgo(minutes);
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return new Date(epochMs).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  if (hours < 24) return m.hoursAgo(hours);
+  return formatDateTime(language, epochMs, { month: 'short', day: 'numeric' });
 }
 
 function DetailItem({
@@ -76,6 +79,9 @@ function DetailItem({
 /** Live details of the attached session; always rendered with the terminal so it never resizes it. */
 function SessionDetailsRow({ details }: { details: TmuxSessionDetails | null }) {
   const placeholder = '—';
+  const m = useMessages();
+  const language = useLanguage();
+  const t = m.workspace.infoBar;
   return (
     <div
       data-testid="session-info"
@@ -83,7 +89,7 @@ function SessionDetailsRow({ details }: { details: TmuxSessionDetails | null }) 
     >
       <DetailItem
         icon={<SquareTerminal />}
-        label="Current command"
+        label={t.currentCommand}
         testId="session-info-command"
         className="max-w-[12rem] shrink-0"
       >
@@ -91,29 +97,29 @@ function SessionDetailsRow({ details }: { details: TmuxSessionDetails | null }) 
       </DetailItem>
       <DetailItem
         icon={<Folder />}
-        label={details ? `Working directory: ${details.paneCurrentPath}` : 'Working directory'}
+        label={details ? t.workingDirectoryIs(details.paneCurrentPath) : t.workingDirectory}
         testId="session-info-cwd"
         className="flex-1"
       >
         {details?.paneCurrentPath || placeholder}
       </DetailItem>
-      <DetailItem icon={<Hash />} label="Pane process id" testId="session-info-pid" className="shrink-0">
+      <DetailItem icon={<Hash />} label={t.panePid} testId="session-info-pid" className="shrink-0">
         {details ? String(details.panePid) : placeholder}
       </DetailItem>
-      <DetailItem icon={<Maximize2 />} label="Pane size (columns × rows)" className="shrink-0">
+      <DetailItem icon={<Maximize2 />} label={t.paneSize} className="shrink-0">
         {details ? `${details.width}×${details.height}` : placeholder}
       </DetailItem>
       <DetailItem
         icon={<Activity />}
-        label={details ? `Last activity: ${new Date(details.activityAt).toLocaleString()}` : 'Last activity'}
+        label={details ? t.lastActivityAt(formatDateTime(language, details.activityAt)) : t.lastActivity}
         testId="session-info-activity"
         className="shrink-0"
       >
-        {details ? formatRelative(details.activityAt, Date.now()) : placeholder}
+        {details ? formatRelative(details.activityAt, Date.now(), m.workspace.activity, language) : placeholder}
       </DetailItem>
       {details?.paneDead ? (
         <Badge variant="warning" data-testid="session-info-pane-dead">
-          Process exited
+          {t.processExited}
         </Badge>
       ) : null}
     </div>
@@ -126,6 +132,7 @@ function SessionDetailsRow({ details }: { details: TmuxSessionDetails | null }) 
  */
 function ExternalSessionId({ id }: { id: string }) {
   const [copied, setCopied] = useState(false);
+  const m = useMessages();
   const copy = (): void => {
     // Copy refused (rare): the id stays selectable in the tooltip / text.
     if (!copyText(id)) return;
@@ -138,8 +145,8 @@ function ExternalSessionId({ id }: { id: string }) {
       data-testid="session-info-external-id"
       data-external-id={id}
       onClick={copy}
-      title={`Agent conversation id: ${id}\nClick to copy`}
-      aria-label={copied ? 'Conversation id copied' : `Copy agent conversation id ${id}`}
+      title={m.workspace.infoBar.conversationIdTitle(id)}
+      aria-label={copied ? m.workspace.infoBar.conversationIdCopied : m.workspace.infoBar.copyConversationId(id)}
       className="app-no-drag flex max-w-[11rem] min-w-0 shrink items-center gap-1 rounded-sm px-1 py-px font-mono text-2xs text-subtle-foreground outline-none hover:bg-surface-3 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3 [&_svg]:shrink-0"
     >
       <span className="min-w-0 truncate">{id}</span>
@@ -163,6 +170,8 @@ export function SessionInfoBar({ pane }: { pane: PaneSession | null }) {
 
   const { details } = useSessionDetails(currentClient?.sessionName ?? null, currentClient?.clientId ?? null);
   const [stopOpen, setStopOpen] = useState(false);
+  const m = useMessages();
+  const t = m.workspace.infoBar;
 
   /** `data-status` values of Phase 3/4: idle without a pane or for an empty pane. */
   const status: PaneViewState | 'idle' = !pane || pane.state === 'empty' ? 'idle' : pane.state;
@@ -184,7 +193,7 @@ export function SessionInfoBar({ pane }: { pane: PaneSession | null }) {
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <Badge variant={meta.variant} data-testid="terminal-status" data-status={status}>
             <StatusIndicator state={meta.indicator} />
-            {meta.label}
+            {m.workspace.clientStatus[status]}
           </Badge>
           {record ? (
             <>
@@ -206,7 +215,7 @@ export function SessionInfoBar({ pane }: { pane: PaneSession | null }) {
               <span
                 data-testid="session-info-tmux"
                 className="app-no-drag min-w-0 shrink-[3] truncate font-mono text-2xs text-subtle-foreground select-text"
-                title={`tmux session ${record.tmuxSessionName}`}
+                title={t.tmuxSessionTitle(record.tmuxSessionName)}
               >
                 {record.tmuxSessionName}
               </span>
@@ -222,19 +231,18 @@ export function SessionInfoBar({ pane }: { pane: PaneSession | null }) {
               </span>
               {unlinked ? (
                 <>
-                  <Badge variant="outline" title="Managed tmux session that belongs to no project">
-                    Unlinked
+                  <Badge variant="outline" title={t.unlinkedTitle}>
+                    {t.unlinked}
                   </Badge>
                   <Separator orientation="vertical" className="h-3.5" />
                   <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
-                    {unlinked.windows} {unlinked.windows === 1 ? 'window' : 'windows'} ·{' '}
-                    {unlinked.attachedClients} {unlinked.attachedClients === 1 ? 'client' : 'clients'}
+                    {t.windows(unlinked.windows)} · {t.clients(unlinked.attachedClients)}
                   </span>
                 </>
               ) : null}
             </>
           ) : (
-            <span className="text-sm text-muted-foreground">{pane ? 'Empty pane' : 'No session selected'}</span>
+            <span className="text-sm text-muted-foreground">{pane ? t.emptyPane : t.noSessionSelected}</span>
           )}
         </div>
 
@@ -245,10 +253,10 @@ export function SessionInfoBar({ pane }: { pane: PaneSession | null }) {
             data-testid="detach-btn"
             disabled={busy}
             onClick={() => void detachPane(pane?.paneId)}
-            title="Detach this view. The tmux session keeps running."
+            title={t.detachTitle}
           >
             <Unplug />
-            Detach
+            {t.detach}
           </Button>
         ) : null}
         {canReattach && tmuxName ? (
@@ -258,10 +266,10 @@ export function SessionInfoBar({ pane }: { pane: PaneSession | null }) {
             data-testid="reattach-btn"
             disabled={busy}
             onClick={() => void attachPane(pane?.paneId)}
-            title={`Attach a new view to ${record?.name ?? tmuxName}`}
+            title={t.reattachTitle(record?.name ?? tmuxName)}
           >
             <RotateCcw />
-            Re-attach
+            {t.reattach}
           </Button>
         ) : null}
         {canStop ? (
@@ -272,10 +280,10 @@ export function SessionInfoBar({ pane }: { pane: PaneSession | null }) {
             className="text-destructive hover:bg-destructive/12 hover:text-destructive"
             disabled={busy}
             onClick={() => setStopOpen(true)}
-            title="Stop the tmux session and its processes"
+            title={t.stopTitle}
           >
             <Square />
-            Stop session…
+            {t.stopSession}
           </Button>
         ) : null}
       </header>

@@ -10,15 +10,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@renderer/components/ui/dialog';
-import type { AppError } from '@renderer/lib/app-error';
+import { errorMessage, type AppError } from '@renderer/lib/app-error';
 import {
   deleteBlockedReason,
   deleteConsequences,
   describeUnreadableError,
   recordDetails,
-  TABLE_LABEL,
 } from '@renderer/lib/unreadable-records';
 import { cn } from '@renderer/lib/utils';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 import { useUnreadableRecordsStore } from '@renderer/stores/unreadable-records-store';
 
 /**
@@ -40,15 +40,16 @@ function ReviewDialog() {
   const close = useUnreadableRecordsStore((s) => s.closeDialog);
   const askDelete = useUnreadableRecordsStore((s) => s.askDelete);
   const confirmTarget = useUnreadableRecordsStore((s) => s.confirmTarget);
+  const m = useMessages();
+  const t = m.recovery.unreadable;
 
   return (
     <Dialog open onOpenChange={(next) => (next ? undefined : close())}>
       <DialogContent data-testid="unreadable-records-dialog" className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Unreadable records</DialogTitle>
+          <DialogTitle>{t.title}</DialogTitle>
           <DialogDescription>
-            These TermHub records could not be read, so they are hidden. They still reserve their tmux session or
-            folder. Nothing was deleted.
+            {t.description}
           </DialogDescription>
         </DialogHeader>
 
@@ -57,11 +58,11 @@ function ReviewDialog() {
         {records === null ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             {loading ? <Loader2 className="size-3.5 animate-spin" /> : null}
-            {loading ? 'Loading…' : 'The list is not available.'}
+            {loading ? t.loading : t.notAvailable}
           </p>
         ) : records.length === 0 ? (
           <p data-testid="unreadable-records-empty" className="text-sm text-muted-foreground">
-            No unreadable records remain.
+            {t.empty}
           </p>
         ) : (
           <ul className="max-h-80 divide-y divide-border-subtle/70 overflow-y-auto rounded-md border border-border-subtle bg-background/60">
@@ -74,13 +75,13 @@ function ReviewDialog() {
         <p className="flex gap-2 text-xs text-muted-foreground">
           <Info className="mt-px size-3.5 shrink-0 text-info" />
           <span>
-            Deleting a record removes TermHub metadata only. It never stops a tmux session and never touches files.
+            {t.deleteInfo}
           </span>
         </p>
 
         <DialogFooter>
           <Button variant="ghost" autoFocus onClick={close}>
-            Close
+            {m.common.close}
           </Button>
         </DialogFooter>
         {/* Nested inside the content: Radix stacks it as the topmost layer. */}
@@ -91,7 +92,9 @@ function ReviewDialog() {
 }
 
 function RecordItem({ record, onDelete }: { record: UnreadableRecord; onDelete: () => void }) {
-  const blocked = deleteBlockedReason(record);
+  const m = useMessages();
+  const t = m.recovery.unreadable;
+  const blocked = deleteBlockedReason(record, t);
   return (
     <li
       data-testid="unreadable-record-item"
@@ -101,7 +104,7 @@ function RecordItem({ record, onDelete }: { record: UnreadableRecord; onDelete: 
     >
       <div className="flex items-center gap-2 text-sm">
         <span className="shrink-0 rounded-sm border border-border-subtle px-1.5 py-px text-2xs font-medium text-muted-foreground">
-          {TABLE_LABEL[record.table]}
+          {t.table[record.table]}
         </span>
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground/85 select-text" title={record.id}>
           {record.id}
@@ -111,15 +114,15 @@ function RecordItem({ record, onDelete }: { record: UnreadableRecord; onDelete: 
           variant="outline"
           data-testid="unreadable-record-delete-btn"
           disabled={blocked !== null}
-          title={blocked ?? 'Delete this record…'}
+          title={blocked ?? t.deleteTitle}
           onClick={onDelete}
         >
           <Trash2 />
-          Delete…
+          {t.delete}
         </Button>
       </div>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-2xs">
-        {recordDetails(record).map((d) => (
+        {recordDetails(record, t).map((d) => (
           <div key={d.label} className="contents">
             <dt className="text-subtle-foreground">{d.label}</dt>
             <dd className="truncate font-mono text-foreground/80 select-text" title={d.value}>
@@ -129,12 +132,12 @@ function RecordItem({ record, onDelete }: { record: UnreadableRecord; onDelete: 
         ))}
         {record.table === 'projects' ? (
           <div className="contents">
-            <dt className="text-subtle-foreground">Used by</dt>
+            <dt className="text-subtle-foreground">{t.usedBy}</dt>
             <dd
               data-testid="unreadable-record-usage"
               className={cn(record.referencingSessions > 0 ? 'text-warning' : 'text-foreground/80')}
             >
-              {record.referencingSessions} {record.referencingSessions === 1 ? 'session' : 'sessions'}
+              {t.sessionCount(record.referencingSessions)}
             </dd>
           </div>
         ) : null}
@@ -153,16 +156,18 @@ function ConfirmDeleteDialog({ record }: { record: UnreadableRecord }) {
   const deleteError = useUnreadableRecordsStore((s) => s.deleteError);
   const cancel = useUnreadableRecordsStore((s) => s.cancelDelete);
   const confirm = useUnreadableRecordsStore((s) => s.confirmDelete);
+  const m = useMessages();
+  const t = m.recovery.unreadable;
 
   return (
     <Dialog open onOpenChange={(next) => (next || deleting ? undefined : cancel())}>
       <DialogContent data-testid="unreadable-record-delete-dialog" showCloseButton={!deleting}>
         <DialogHeader>
-          <DialogTitle>Delete this unreadable {record.table === 'sessions' ? 'session' : 'project'} record?</DialogTitle>
+          <DialogTitle>{t.confirmTitle(record.table)}</DialogTitle>
           <DialogDescription className="font-mono text-xs break-all select-text">{record.id}</DialogDescription>
         </DialogHeader>
         <ul className="grid gap-1.5 text-sm text-foreground/90">
-          {deleteConsequences(record).map((line) => (
+          {deleteConsequences(record, t).map((line) => (
             <li key={line} className="flex gap-2">
               <span aria-hidden className="mt-2 size-1 shrink-0 rounded-full bg-muted-foreground" />
               <span className="min-w-0 break-words">{line}</span>
@@ -172,7 +177,7 @@ function ConfirmDeleteDialog({ record }: { record: UnreadableRecord }) {
         {deleteError ? <RecordError error={deleteError} /> : null}
         <DialogFooter>
           <Button variant="ghost" autoFocus disabled={deleting} onClick={cancel}>
-            Cancel
+            {m.common.cancel}
           </Button>
           <Button
             variant="destructive"
@@ -181,7 +186,7 @@ function ConfirmDeleteDialog({ record }: { record: UnreadableRecord }) {
             onClick={() => void confirm()}
           >
             {deleting ? <Loader2 className="animate-spin" /> : <Trash2 />}
-            Delete record
+            {t.confirm}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -190,6 +195,8 @@ function ConfirmDeleteDialog({ record }: { record: UnreadableRecord }) {
 }
 
 function RecordError({ error }: { error: AppError }) {
+  const m = useMessages();
+  const language = useLanguage();
   return (
     <div
       role="alert"
@@ -198,7 +205,7 @@ function RecordError({ error }: { error: AppError }) {
       className="flex items-start gap-2 rounded-md border border-destructive/35 bg-destructive/8 px-3 py-2 text-sm"
     >
       <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
-      <span className="min-w-0 break-words select-text">{describeUnreadableError(error)}</span>
+      <span className="min-w-0 break-words select-text">{describeUnreadableError(error, errorMessage(error, language), m.recovery.unreadable)}</span>
     </div>
   );
 }
@@ -209,6 +216,7 @@ function RecordError({ error }: { error: AppError }) {
  */
 export function UnreadableConflictReviewButton({ className }: { className?: string }) {
   const openDialog = useUnreadableRecordsStore((s) => s.openDialog);
+  const m = useMessages();
   return (
     <Button
       size="sm"
@@ -218,7 +226,7 @@ export function UnreadableConflictReviewButton({ className }: { className?: stri
       onClick={openDialog}
     >
       <SearchCheck />
-      Review unreadable records…
+      {m.recovery.unreadable.reviewConflict}
     </Button>
   );
 }

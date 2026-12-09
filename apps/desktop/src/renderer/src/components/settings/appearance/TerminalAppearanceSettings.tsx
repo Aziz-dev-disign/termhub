@@ -39,7 +39,6 @@ import {
 import {
   choicesWith,
   isOverridden,
-  scopeLabel,
   scopeView,
   withOverride,
   withoutOverride,
@@ -47,10 +46,13 @@ import {
   type ScopeView,
 } from '@renderer/lib/appearance-scope';
 import { detectMonospaceFonts, isFontAvailable, validateFontName } from '@renderer/lib/font-detection';
+import { errorMessage } from '@renderer/lib/app-error';
+import type { Messages } from '@renderer/lib/i18n/messages';
 import { BUNDLED_TERMINAL_FONT } from '@renderer/lib/terminal-appearance';
 import { duplicateTheme, parseThemeFile, type ThemeFileParse } from '@renderer/lib/theme-utils';
 import { cn } from '@renderer/lib/utils';
 import { useAppearanceStore, type ActionResult } from '@renderer/stores/appearance-store';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useUiStore, type AppearanceScopeSelection } from '@renderer/stores/ui-store';
@@ -71,16 +73,10 @@ const LETTER_SPACINGS = Array.from(
 );
 const CUSTOM_FONT = '__custom__';
 
-const WEIGHT_LABELS: Record<TerminalAppearance['fontWeight'], string> = {
-  normal: 'Normal',
-  medium: 'Medium',
-  bold: 'Bold',
-};
-const CURSOR_LABELS: Record<TerminalAppearance['cursorStyle'], string> = {
-  block: 'Block',
-  underline: 'Underline',
-  bar: 'Bar',
-};
+const WEIGHTS: ReadonlyArray<TerminalAppearance['fontWeight']> = ['normal', 'medium', 'bold'];
+const CURSOR_STYLES: ReadonlyArray<TerminalAppearance['cursorStyle']> = ['block', 'underline', 'bar'];
+
+type TerminalAppearanceTexts = Messages['settings']['terminalAppearance'];
 
 function encodeScope(scope: AppearanceScopeSelection): string {
   if (scope.kind === 'project') return `project:${scope.projectId}`;
@@ -94,24 +90,29 @@ function decodeScope(value: string): AppearanceScopeSelection {
   return { kind: 'global' };
 }
 
-function formatValue(key: TerminalAppearanceKey, value: TerminalAppearance, themes: readonly TerminalTheme[]): string {
+function formatValue(
+  key: TerminalAppearanceKey,
+  value: TerminalAppearance,
+  themes: readonly TerminalTheme[],
+  t: TerminalAppearanceTexts,
+): string {
   switch (key) {
     case 'themeId':
       return resolveTerminalTheme(value.themeId, themes.filter((t) => !isBuiltinThemeId(t.id))).name;
     case 'fontFamily':
       return value.fontFamily;
     case 'fontSize':
-      return `${value.fontSize} px`;
+      return t.px(value.fontSize);
     case 'fontWeight':
-      return WEIGHT_LABELS[value.fontWeight];
+      return t.weights[value.fontWeight];
     case 'lineHeight':
       return String(value.lineHeight);
     case 'letterSpacing':
-      return `${value.letterSpacing} px`;
+      return t.px(value.letterSpacing);
     case 'cursorStyle':
-      return CURSOR_LABELS[value.cursorStyle];
+      return t.cursorStyles[value.cursorStyle];
     case 'cursorBlink':
-      return value.cursorBlink ? 'Blinking' : 'Steady';
+      return value.cursorBlink ? t.blinking : t.steady;
   }
 }
 
@@ -127,26 +128,27 @@ function InheritanceLine({
   themes: readonly TerminalTheme[];
   onReset: () => void;
 }) {
+  const t = useMessages().settings.terminalAppearance;
   if (view.scope === 'global') return null;
-  const inheritedFrom = scopeLabel(view.inherited.source[propertyKey]);
-  const inheritedValue = formatValue(propertyKey, view.inherited.value, themes);
+  const inheritedFrom = t.scopeNames[view.inherited.source[propertyKey]];
+  const inheritedValue = formatValue(propertyKey, view.inherited.value, themes, t);
   if (!isOverridden(view, propertyKey)) {
     return (
       <span data-testid={`appearance-inherited-${propertyKey}`}>
-        Inherited from {inheritedFrom}: {inheritedValue}
+        {t.inherited(inheritedFrom, inheritedValue)}
       </span>
     );
   }
   return (
     <span className="flex flex-wrap items-center gap-1.5">
-      <Badge variant="default">Overridden in this {view.scope}</Badge>
+      <Badge variant="default">{t.overridden[view.scope]}</Badge>
       <button
         type="button"
         data-testid={`appearance-reset-${propertyKey}`}
         onClick={onReset}
         className="text-primary underline-offset-2 outline-none hover:underline focus-visible:underline"
       >
-        Use inherited ({inheritedFrom}: {inheritedValue})
+        {t.useInherited(inheritedFrom, inheritedValue)}
       </button>
     </span>
   );
@@ -160,6 +162,9 @@ function InheritanceLine({
  * only: processes, tmux sessions, buffers and scrollback are untouched).
  */
 export function TerminalAppearanceSettings() {
+  const m = useMessages();
+  const t = m.settings.terminalAppearance;
+  const language = useLanguage();
   const state = useAppearanceStore((s) => s.state);
   const loaded = useAppearanceStore((s) => s.loaded);
   const loadError = useAppearanceStore((s) => s.error);
@@ -203,7 +208,7 @@ export function TerminalAppearanceSettings() {
       setActionError(null);
       return true;
     }
-    setActionError(`${result.error.code}: ${result.error.message}`);
+    setActionError(`${result.error.code}: ${errorMessage(result.error, language)}`);
     return false;
   };
 
@@ -258,23 +263,23 @@ export function TerminalAppearanceSettings() {
   const onImportFile = async (file: File): Promise<void> => {
     setNotice(null);
     if (file.size > MAX_THEME_FILE_BYTES) {
-      setImporting({ fileName: file.name, parsed: parseThemeFile('', file.size, state.customThemes) });
+      setImporting({ fileName: file.name, parsed: parseThemeFile('', file.size, state.customThemes, m.settings.themeFile) });
       return;
     }
     let text: string;
     try {
       text = await file.text();
     } catch {
-      setImporting({ fileName: file.name, parsed: { ok: false, errors: ['The file could not be read.'] } });
+      setImporting({ fileName: file.name, parsed: { ok: false, errors: [t.fileUnreadable] } });
       return;
     }
-    setImporting({ fileName: file.name, parsed: parseThemeFile(text, file.size, state.customThemes) });
+    setImporting({ fileName: file.name, parsed: parseThemeFile(text, file.size, state.customThemes, m.settings.themeFile) });
   };
 
   const onExport = async (theme: TerminalTheme): Promise<void> => {
     const result = await exportTheme(theme.id);
     if (!report(result) || !result.ok) return;
-    setNotice(result.data.saved ? `“${theme.name}” exported to ${result.data.fileName}.` : null);
+    setNotice(result.data.saved ? t.exported(theme.name, result.data.fileName) : null);
   };
 
   const openEditor = (target: ThemeEditorTarget): void => {
@@ -285,31 +290,31 @@ export function TerminalAppearanceSettings() {
   return (
     <Panel data-testid="terminal-appearance-panel" data-scope={view.scope}>
       <PanelHeader
-        title="Terminal appearance"
-        description="Theme, font and cursor of the terminals. Changes apply live: processes, tmux sessions and scrollback are not affected."
+        title={t.title}
+        description={t.description}
       />
       <PanelContent className="space-y-3">
         {loadError && !loaded ? (
           <p data-testid="appearance-load-error" className="text-sm text-destructive select-text">
-            Appearance settings are unavailable (<span className="font-mono text-2xs">{loadError.code}</span>):{' '}
-            {loadError.message} Terminals use the default appearance.
+            {t.unavailable} (<span className="font-mono text-2xs">{loadError.code}</span>):{' '}
+            {errorMessage(loadError, language)} {t.usesDefault}
           </p>
         ) : null}
 
         <Field
-          label="Scope"
+          label={t.scope}
           hint={
             view.scope === 'global'
-              ? 'The default for every terminal. Projects and sessions can override any property.'
+              ? t.scopeHintGlobal
               : view.scope === 'project'
-                ? 'Overrides for the sessions of this project. Other properties are inherited from Global.'
-                : 'Overrides for this session only. Other properties are inherited from its project, then Global.'
+                ? t.scopeHintProject
+                : t.scopeHintSession
           }
         >
           <div className="flex items-center gap-2">
             <NativeSelect
               data-testid="appearance-scope-select"
-              aria-label="Appearance scope"
+              aria-label={t.scopeControl}
               value={encodeScope(
                 target.kind === 'global'
                   ? { kind: 'global' }
@@ -323,9 +328,9 @@ export function TerminalAppearanceSettings() {
                 setSelection(decodeScope(event.target.value));
               }}
             >
-              <option value="global">Global</option>
+              <option value="global">{t.scopeNames.global}</option>
               {projects.length > 0 ? (
-                <optgroup label="Projects">
+                <optgroup label={t.projects}>
                   {projects.map((project) => (
                     <option key={project.id} value={`project:${project.id}`}>
                       {project.name}
@@ -334,7 +339,7 @@ export function TerminalAppearanceSettings() {
                 </optgroup>
               ) : null}
               {sessions.length > 0 ? (
-                <optgroup label="Sessions">
+                <optgroup label={t.sessions}>
                   {sessions.map((session) => {
                     const project = projects.find((p) => p.id === session.projectId);
                     return (
@@ -355,7 +360,7 @@ export function TerminalAppearanceSettings() {
                 onClick={() => setConfirmReset(true)}
               >
                 <RotateCcw />
-                Reset all overrides
+                {t.resetAll}
               </Button>
             ) : null}
           </div>
@@ -363,7 +368,7 @@ export function TerminalAppearanceSettings() {
 
         <div data-testid={`appearance-field-themeId`}>
           <div className="mb-1.5 flex items-center justify-between gap-2">
-            <p className="text-sm text-muted-foreground">Theme</p>
+            <p className="text-sm text-muted-foreground">{t.theme}</p>
             <div className="flex items-center gap-1.5">
               <input
                 ref={fileInputRef}
@@ -384,13 +389,13 @@ export function TerminalAppearanceSettings() {
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Upload />
-                Import…
+                {t.import}
               </Button>
             </div>
           </div>
           <div
             role="radiogroup"
-            aria-label="Terminal theme"
+            aria-label={t.themeControl}
             data-testid="theme-grid"
             className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2"
           >
@@ -420,7 +425,7 @@ export function TerminalAppearanceSettings() {
                     <span className="mt-1 flex items-center gap-1 pr-5">
                       <span className="truncate text-xs font-medium">{theme.name}</span>
                     </span>
-                    <span className="text-2xs text-subtle-foreground">{builtin ? 'Built-in' : 'Custom'}</span>
+                    <span className="text-2xs text-subtle-foreground">{builtin ? t.builtin : t.custom}</span>
                   </button>
                   <ThemeCardMenu
                     theme={theme}
@@ -436,7 +441,7 @@ export function TerminalAppearanceSettings() {
           </div>
           <div className="mt-1 text-xs text-subtle-foreground" data-testid="appearance-control-themeId" data-source={view.effective.source.themeId}>
             {view.scope === 'global' ? (
-              'Built-in themes cannot be changed: duplicate one to customize it.'
+              t.builtinHint
             ) : (
               <InheritanceLine view={view} propertyKey="themeId" themes={allThemes} onReset={() => resetValue('themeId')} />
             )}
@@ -446,11 +451,11 @@ export function TerminalAppearanceSettings() {
         <div>
           {field(
             'fontFamily',
-            'Font',
+            t.font,
             <div className="space-y-1.5">
               <NativeSelect
                 data-testid="appearance-font-select"
-                aria-label="Font"
+                aria-label={t.font}
                 value={customFont !== null ? CUSTOM_FONT : value.fontFamily}
                 onChange={(event) => {
                   if (event.target.value === CUSTOM_FONT) {
@@ -465,11 +470,11 @@ export function TerminalAppearanceSettings() {
                   .filter((f) => f.available)
                   .map((f) => (
                     <option key={f.family} value={f.family}>
-                      {f.family === BUNDLED_TERMINAL_FONT ? `${f.family} (bundled)` : f.family}
+                      {f.family === BUNDLED_TERMINAL_FONT ? t.bundled(f.family) : f.family}
                     </option>
                   ))}
-                {!fontKnown ? <option value={value.fontFamily}>{value.fontFamily} (custom)</option> : null}
-                <option value={CUSTOM_FONT}>Other font…</option>
+                {!fontKnown ? <option value={value.fontFamily}>{t.customFont(value.fontFamily)}</option> : null}
+                <option value={CUSTOM_FONT}>{t.otherFont}</option>
               </NativeSelect>
               {customFont !== null ? (
                 <CustomFontEntry
@@ -484,48 +489,48 @@ export function TerminalAppearanceSettings() {
             </div>,
             !fontDetected ? (
               <span data-testid="appearance-font-status" className="text-warning">
-                “{value.fontFamily}” is not detected — falls back to {BUNDLED_TERMINAL_FONT}.
+                {t.fontNotDetected(value.fontFamily, BUNDLED_TERMINAL_FONT)}
               </span>
             ) : undefined,
           )}
           {field(
             'fontSize',
-            'Font size',
+            t.fontSize,
             <NativeSelect
               data-testid="appearance-font-size"
-              aria-label="Font size"
+              aria-label={t.fontSize}
               value={String(value.fontSize)}
               onChange={(event) => setValue('fontSize', Number(event.target.value))}
             >
               {choicesWith(FONT_SIZES, value.fontSize).map((size) => (
                 <option key={size} value={size}>
-                  {size} px
+                  {t.px(size)}
                 </option>
               ))}
             </NativeSelect>,
           )}
           {field(
             'fontWeight',
-            'Font weight',
+            t.fontWeight,
             <NativeSelect
               data-testid="appearance-font-weight"
-              aria-label="Font weight"
+              aria-label={t.fontWeight}
               value={value.fontWeight}
               onChange={(event) => setValue('fontWeight', event.target.value as TerminalAppearance['fontWeight'])}
             >
-              {(Object.keys(WEIGHT_LABELS) as Array<TerminalAppearance['fontWeight']>).map((weight) => (
+              {WEIGHTS.map((weight) => (
                 <option key={weight} value={weight}>
-                  {WEIGHT_LABELS[weight]}
+                  {t.weights[weight]}
                 </option>
               ))}
             </NativeSelect>,
           )}
           {field(
             'lineHeight',
-            'Line height',
+            t.lineHeight,
             <NativeSelect
               data-testid="appearance-line-height"
-              aria-label="Line height"
+              aria-label={t.lineHeight}
               value={String(value.lineHeight)}
               onChange={(event) => setValue('lineHeight', Number(event.target.value))}
             >
@@ -538,50 +543,50 @@ export function TerminalAppearanceSettings() {
           )}
           {field(
             'letterSpacing',
-            'Letter spacing',
+            t.letterSpacing,
             <NativeSelect
               data-testid="appearance-letter-spacing"
-              aria-label="Letter spacing"
+              aria-label={t.letterSpacing}
               value={String(value.letterSpacing)}
               onChange={(event) => setValue('letterSpacing', Number(event.target.value))}
             >
               {choicesWith(LETTER_SPACINGS, value.letterSpacing).map((spacing) => (
                 <option key={spacing} value={spacing}>
-                  {spacing} px
+                  {t.px(spacing)}
                 </option>
               ))}
             </NativeSelect>,
           )}
           {field(
             'cursorStyle',
-            'Cursor',
+            t.cursor,
             <NativeSelect
               data-testid="appearance-cursor-style"
-              aria-label="Cursor style"
+              aria-label={t.cursorControl}
               value={value.cursorStyle}
               onChange={(event) => setValue('cursorStyle', event.target.value as TerminalAppearance['cursorStyle'])}
             >
-              {(Object.keys(CURSOR_LABELS) as Array<TerminalAppearance['cursorStyle']>).map((style) => (
+              {CURSOR_STYLES.map((style) => (
                 <option key={style} value={style}>
-                  {CURSOR_LABELS[style]}
+                  {t.cursorStyles[style]}
                 </option>
               ))}
             </NativeSelect>,
           )}
           {field(
             'cursorBlink',
-            'Cursor blinking',
+            t.cursorBlinking,
             <Switch
               checked={value.cursorBlink}
               onChange={(checked) => setValue('cursorBlink', checked)}
-              label="Cursor blinking"
+              label={t.cursorBlinking}
               testId="appearance-cursor-blink"
             />,
           )}
         </div>
 
         <div>
-          <p className="mb-1.5 text-sm text-muted-foreground">Preview</p>
+          <p className="mb-1.5 text-sm text-muted-foreground">{m.settings.common.preview}</p>
           <TerminalPreview appearance={value} theme={effectiveTheme} />
         </div>
 
@@ -649,6 +654,7 @@ function ThemeCardMenu({
   onExport: () => void;
   onDelete: () => void;
 }) {
+  const t = useMessages().settings.terminalAppearance;
   const pending = useRef<(() => void) | null>(null);
   return (
     <DropdownMenu modal={false}>
@@ -675,17 +681,17 @@ function ThemeCardMenu({
       >
         <DropdownMenuItem data-testid="theme-action-duplicate" onSelect={() => (pending.current = onDuplicate)}>
           <Copy />
-          Duplicate…
+          {t.duplicate}
         </DropdownMenuItem>
         {!builtin ? (
           <DropdownMenuItem data-testid="theme-action-edit" onSelect={() => (pending.current = onEdit)}>
             <Pencil />
-            Edit…
+            {t.edit}
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem data-testid="theme-action-export" onSelect={onExport}>
           <Download />
-          Export…
+          {t.export}
         </DropdownMenuItem>
         {!builtin ? (
           <>
@@ -696,7 +702,7 @@ function ThemeCardMenu({
               onSelect={() => (pending.current = onDelete)}
             >
               <Trash2 />
-              Delete…
+              {t.delete}
             </DropdownMenuItem>
           </>
         ) : null}
@@ -714,10 +720,12 @@ function CustomFontEntry({
   onApply: (family: string) => void;
   onCancel: () => void;
 }) {
+  const m = useMessages();
+  const t = m.settings.terminalAppearance;
   const [text, setText] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const apply = (): void => {
-    const result = validateFontName(text);
+    const result = validateFontName(text, t.fontNameInvalid);
     if (!result.ok) {
       setError(result.message);
       return;
@@ -729,8 +737,8 @@ function CustomFontEntry({
       <div className="flex items-center gap-1.5">
         <Input
           data-testid="appearance-font-custom-input"
-          aria-label="Font name"
-          placeholder="Font name, e.g. Fira Code"
+          aria-label={t.fontName}
+          placeholder={t.fontNamePlaceholder}
           value={text}
           maxLength={64}
           aria-invalid={error ? true : undefined}
@@ -748,10 +756,10 @@ function CustomFontEntry({
           }}
         />
         <Button size="sm" data-testid="appearance-font-custom-apply" onClick={apply}>
-          Apply
+          {m.settings.common.apply}
         </Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
+          {m.settings.common.cancel}
         </Button>
       </div>
       {error ? <p className="text-xs text-destructive">{error}</p> : null}
@@ -770,22 +778,25 @@ function ResetOverridesDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const m = useMessages();
+  const t = m.settings.terminalAppearance;
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onCancel())}>
       <DialogContent data-testid="reset-overrides-dialog">
         <DialogHeader>
-          <DialogTitle>Reset all overrides of this {scope}?</DialogTitle>
+          <DialogTitle>{t.resetTitle[scope]}</DialogTitle>
           <DialogDescription>
-            {count} propert{count > 1 ? 'ies return' : 'y returns'} to the inherited value
-            {scope === 'session' ? ' (project, then Global)' : ' (Global)'}. Terminals keep running.
+            {t.resetCount(count)}
+            {scope === 'session' ? t.resetSourceSession : t.resetSourceProject}
+            {t.resetKeepRunning}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={onCancel} data-testid="reset-overrides-cancel">
-            Cancel
+            {m.settings.common.cancel}
           </Button>
           <Button onClick={onConfirm} data-testid="reset-overrides-confirm">
-            Reset overrides
+            {t.resetConfirm}
           </Button>
         </DialogFooter>
       </DialogContent>

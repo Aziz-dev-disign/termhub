@@ -1,12 +1,12 @@
 import type { CSSProperties } from 'react';
 import {
   PROJECT_ICON_COMPONENTS,
-  PROJECT_ICON_LABELS,
   PROJECT_ICONS,
   type ProjectIcon,
 } from '@renderer/lib/project-appearance';
 import { handleRadioGroupKeyDown } from '@renderer/lib/roving-radio';
 import { cn } from '@renderer/lib/utils';
+import { useMessages } from '@renderer/stores/language-store';
 
 interface IconPickerProps {
   value: ProjectIcon | null;
@@ -18,6 +18,7 @@ interface IconPickerProps {
 
 /** Radio group over the allowlisted project icons. */
 export function IconPicker({ value, onChange, color, labelledBy }: IconPickerProps) {
+  const labels = useMessages().projects.iconLabels;
   const focusable = value ?? PROJECT_ICONS[0];
   return (
     <div
@@ -35,8 +36,8 @@ export function IconPicker({ value, onChange, color, labelledBy }: IconPickerPro
             type="button"
             role="radio"
             aria-checked={checked}
-            aria-label={PROJECT_ICON_LABELS[icon]}
-            title={PROJECT_ICON_LABELS[icon]}
+            aria-label={labels[icon]}
+            title={labels[icon]}
             tabIndex={icon === focusable ? 0 : -1}
             data-testid="project-icon-option"
             data-icon={icon}

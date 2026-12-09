@@ -76,10 +76,6 @@ export function withoutOverride(
   return next;
 }
 
-export function scopeLabel(scope: AppearanceScope): string {
-  return scope === 'global' ? 'Global' : scope === 'project' ? 'Project' : 'Session';
-}
-
 /** Numeric choices for a select: the presets plus the current value when it is not one of them. */
 export function choicesWith(presets: readonly number[], current: number): number[] {
   return presets.includes(current) ? [...presets] : [...presets, current].sort((a, b) => a - b);

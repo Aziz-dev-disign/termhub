@@ -13,6 +13,7 @@ import type {
 import type { GeneralState, SetGeneralPreferencesRequest, SetLaunchAtLoginRequest } from './general';
 import type { SetUiAppearanceRequest, UiAppearanceState } from './ui-appearance';
 import type { SetWorkspacePreferencesRequest, WorkspacePreferences } from './workspace-preferences';
+import type { LanguageState, SetLanguageRequest } from './language';
 import type { IpcResult } from './result';
 import { PROJECT_COLORS, PROJECT_ICONS, type ProjectColor, type ProjectIcon } from './constants';
 
@@ -159,6 +160,9 @@ export const InvokeChannel = {
   // Settings lot 5 — workspace & sessions, agents
   WorkspacePreferencesGet: 'workspace-preferences:get',
   WorkspacePreferencesSet: 'workspace-preferences:set',
+  // Settings lot 6 — language
+  LanguageGetState: 'language:get-state',
+  LanguageSet: 'language:set',
 } as const;
 
 /** Renderer -> Main, fire-and-forget (ipcRenderer.send / ipcMain.on). */
@@ -193,6 +197,8 @@ export const EventChannel = {
   UiAppearanceChanged: 'ui-appearance:changed',
   /** Settings lot 5: workspace / agent preferences changed (payload: WorkspacePreferences). */
   WorkspacePreferencesChanged: 'workspace-preferences:changed',
+  /** Settings lot 6: language preference or resolved language changed (payload: LanguageState). */
+  LanguageChanged: 'language:changed',
 } as const;
 
 export type InvokeChannelName = (typeof InvokeChannel)[keyof typeof InvokeChannel];
@@ -1219,6 +1225,15 @@ export interface TermHubApi {
     get(): Promise<IpcResult<WorkspacePreferences>>;
     set(req: SetWorkspacePreferencesRequest): Promise<IpcResult<WorkspacePreferences>>;
     onChanged(listener: (prefs: WorkspacePreferences) => void): Unsubscribe;
+  };
+  /**
+   * Settings lot 6: interface language. `set` returns the new state, rebuilds
+   * the native menu and emits `onChanged` to all windows.
+   */
+  language: {
+    getState(): Promise<IpcResult<LanguageState>>;
+    set(req: SetLanguageRequest): Promise<IpcResult<LanguageState>>;
+    onChanged(listener: (state: LanguageState) => void): Unsubscribe;
   };
   /** Phase 8 (review fix): unreadable rows that still hold a unique key. */
   records: {

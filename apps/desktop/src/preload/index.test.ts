@@ -235,3 +235,28 @@ describe('preload Settings lot 5 workspacePreferences API', () => {
     expect(handlers.size).toBe(0);
   });
 });
+
+describe('preload Settings lot 6 language API', () => {
+  it('language.getState invokes language:get-state without payload', async () => {
+    await api.language.getState();
+    expect(invoke).toHaveBeenLastCalledWith('language:get-state');
+  });
+
+  it('language.set invokes language:set with the request only', async () => {
+    const req = { preference: 'fr' } as const;
+    await api.language.set(req);
+    expect(invoke).toHaveBeenLastCalledWith('language:set', req);
+  });
+
+  it('language.onChanged forwards the payload only and removes its listener on unsubscribe', () => {
+    const received: unknown[] = [];
+    const unsubscribe = api.language.onChanged((state) => received.push(state));
+    const handlers = listeners.get('language:changed')!;
+    expect(handlers.size).toBe(1);
+    const payload = { preference: 'system', resolved: 'fr' };
+    for (const handler of handlers) handler({ sender: 'ipc-event' }, payload);
+    expect(received).toEqual([payload]);
+    unsubscribe();
+    expect(handlers.size).toBe(0);
+  });
+});

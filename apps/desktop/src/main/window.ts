@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, type MessageBoxOptions } from 'electron';
 import { CrashWindowPolicy, RendererRecovery, type RecoveryChoice } from './lifecycle/renderer-recovery';
+import type { MainMessages } from './i18n';
 import { createLogger } from './logger';
 import { APP_INDEX_URL } from './security/app-protocol';
 import { hardenWebContents } from './security/hardening';
@@ -22,18 +23,18 @@ function watchQuit(): void {
 
 /**
  * Native choice after repeated renderer crashes. `dialog` is looked up at call
- * time (e2e tests stub `dialog.showMessageBox` from the main context).
+ * time (e2e tests stub `dialog.showMessageBox` from the main context). Texts in
+ * the interface language at the time it opens (Settings lot 6).
  */
-async function promptRecovery(win: BrowserWindow): Promise<RecoveryChoice> {
+async function promptRecovery(win: BrowserWindow, m: MainMessages['rendererRecovery']): Promise<RecoveryChoice> {
   const options: MessageBoxOptions = {
     type: 'warning',
-    buttons: ['Reload', 'Quit'],
+    buttons: [m.reload, m.quit],
     defaultId: 0,
     cancelId: 0,
     noLink: true,
-    message: 'TermHub’s window stopped unexpectedly several times.',
-    detail:
-      'Your terminal sessions are still running in tmux. Reload the window to reattach them, or quit TermHub (sessions keep running).',
+    message: m.message,
+    detail: m.detail,
   };
   const result = win.isDestroyed()
     ? await dialog.showMessageBox(options)
@@ -42,7 +43,7 @@ async function promptRecovery(win: BrowserWindow): Promise<RecoveryChoice> {
 }
 
 export function createMainWindow(
-  ctx: Pick<AppContext, 'config' | 'senderValidator' | 'terminal' | 'uiAppearance'>,
+  ctx: Pick<AppContext, 'config' | 'senderValidator' | 'terminal' | 'uiAppearance' | 'language'>,
 ): BrowserWindow {
   const { senderValidator, terminal } = ctx;
   const { devServerUrl } = ctx.config;
@@ -95,7 +96,7 @@ export function createMainWindow(
     releaseClients: () => terminal.releaseOwner(ownerId),
     reload: () => contents.reload(),
     quit: () => app.quit(),
-    promptUser: () => promptRecovery(win),
+    promptUser: () => promptRecovery(win, ctx.language.messages().rendererRecovery),
     logger: log,
   });
   contents.on('render-process-gone', (_event, details) => {

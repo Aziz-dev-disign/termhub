@@ -6,6 +6,7 @@ import { Button } from '@renderer/components/ui/button';
 import { isAgentSession } from '@renderer/lib/agents';
 import { AGENT_LABEL } from '@renderer/lib/session-status';
 import { EmptyState } from '@renderer/components/ui/empty-state';
+import { useMessages } from '@renderer/stores/language-store';
 import { useEngineStatus } from '@renderer/stores/system-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 
@@ -27,6 +28,8 @@ export function SessionEndedPanel({
   const exit = lastExit?.sessionName === session.tmuxSessionName ? lastExit : null;
   const engine = useEngineStatus();
   const agent = isAgentSession(session.agentType) ? AGENT_LABEL[session.agentType] : null;
+  const m = useMessages();
+  const t = m.workspace.ended;
 
   const content = (() => {
     switch (session.status) {
@@ -34,24 +37,22 @@ export function SessionEndedPanel({
         return {
           tone: 'warning' as const,
           icon: <History />,
-          title: 'Session lost',
-          message:
-            'This session was lost (Mac restart or tmux server stopped). The previous process and its memory state cannot be restored.',
+          title: t.lostTitle,
+          message: t.lostMessage,
         };
       case 'error':
         return {
           tone: 'destructive' as const,
           icon: <AlertTriangle />,
-          title: 'Session error',
-          message:
-            'The last operation on this session failed, and its tmux session does not exist. You can try to restart it.',
+          title: t.errorTitle,
+          message: t.errorMessage,
         };
       default:
         return {
           tone: 'default' as const,
           icon: <CircleSlash />,
-          title: 'Session ended',
-          message: 'The process exited.',
+          title: t.endedTitle,
+          message: t.endedMessage,
         };
     }
   })();
@@ -69,31 +70,28 @@ export function SessionEndedPanel({
           <p data-testid="session-ended-message">{content.message}</p>
           {exit ? (
             <p className="mt-1">
-              Exit code <span className="font-mono text-foreground/85">{exit.exitCode}</span>
+              {t.exitCode} <span className="font-mono text-foreground/85">{exit.exitCode}</span>
               {exit.signal !== null ? (
                 <>
                   {' '}
-                  · signal <span className="font-mono text-foreground/85">{exit.signal}</span>
+                  · {m.workspace.empty.signal} <span className="font-mono text-foreground/85">{exit.signal}</span>
                 </>
               ) : null}
             </p>
           ) : null}
           <p className="mt-2">
-            Restarting opens a new shell in{' '}
+            {t.restartOpensIn}
             <span className="font-mono text-foreground/85 select-text">{session.workingDirectory}</span>
             {agent
-              ? `; you choose whether ${agent} starts again.`
+              ? t.chooseAgent(agent)
               : session.startup.mode === 'command'
-                ? '; you choose whether the startup command runs again.'
-                : '.'}
+                ? t.chooseCommand
+                : t.period}
           </p>
           {session.startupUnreadable ? <StartupUnreadableNotice className="mt-2 text-left" /> : null}
           {agent ? (
             <p data-testid="session-ended-agent-hint" className="mt-1">
-              The {agent} conversation itself may still be resumable from {agent}&apos;s own history: Restart… lets you
-              ask {agent} to resume it
-              {session.externalSessionId ? ' (TermHub recorded its conversation id)' : ''}. Whether it works depends on{' '}
-              {agent}, not on TermHub.
+              {t.agentHint(agent, session.externalSessionId !== null)}
             </p>
           ) : null}
         </>
@@ -106,11 +104,11 @@ export function SessionEndedPanel({
             onClick={() => openDialog({ kind: 'restart', sessionId: session.id })}
           >
             <RotateCcw />
-            Restart…
+            {t.restart}
           </Button>
           <Button variant="ghost" onClick={() => void requestDelete(session.id)}>
             <Trash2 />
-            Delete…
+            {t.delete}
           </Button>
         </>
       }

@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { SessionItem } from '@renderer/components/sessions/SessionItem';
 import { openInWorkspace } from '@renderer/lib/open-in-workspace';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
+import { useMessages } from '@renderer/stores/language-store';
 
 /**
  * Sessions of an expanded sidebar project, inline under its row: status dot,
@@ -10,6 +11,7 @@ import { useSessionsStore } from '@renderer/stores/sessions-store';
  * Sessions > Open sessions in says (a new tab by default); ⌥-click the other way.
  */
 export function ProjectSessionsInline({ projectId }: { projectId: string }) {
+  const t = useMessages().projects.inline;
   const all = useSessionsStore((s) => s.sessions);
   const loaded = useSessionsStore((s) => s.loaded);
   const databaseAvailable = useSessionsStore((s) => s.databaseAvailable);
@@ -20,11 +22,11 @@ export function ProjectSessionsInline({ projectId }: { projectId: string }) {
     void openInWorkspace({ kind: 'session', sessionId }, optionHeld);
 
   const notice = !loaded
-    ? 'Loading…'
+    ? t.loading
     : !databaseAvailable
-      ? 'Database unavailable.'
+      ? t.databaseUnavailable
       : sessions.length === 0
-        ? 'No sessions yet.'
+        ? t.empty
         : null;
 
   return (
@@ -34,7 +36,7 @@ export function ProjectSessionsInline({ projectId }: { projectId: string }) {
       data-project-id={projectId}
       data-count={loaded ? sessions.length : undefined}
       role="group"
-      aria-label="Sessions"
+      aria-label={t.label}
       className="pb-1"
     >
       {notice !== null ? (

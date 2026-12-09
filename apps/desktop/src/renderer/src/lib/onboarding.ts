@@ -1,6 +1,9 @@
 import type { ImportCandidate, SystemInfo } from '@termhub/shared';
+import type { Language } from '@termhub/shared/language';
 
-import type { AppError } from '@renderer/lib/app-error';
+// Relative imports: this module is unit-tested without the `@renderer` alias.
+import { errorMessage, type AppError } from './app-error';
+import { MESSAGES } from './i18n/messages';
 
 /**
  * Phase 10 — packaged app onboarding: tmux prerequisite and the one-time
@@ -29,7 +32,8 @@ export interface RecheckOutcome {
 }
 
 /** Message shown after a recheck. null while idle / running. */
-export function recheckOutcome(state: TmuxRecheckState): RecheckOutcome | null {
+export function recheckOutcome(state: TmuxRecheckState, language: Language): RecheckOutcome | null {
+  const m = MESSAGES[language].onboarding;
   switch (state.phase) {
     case 'idle':
     case 'running':
@@ -37,7 +41,7 @@ export function recheckOutcome(state: TmuxRecheckState): RecheckOutcome | null {
     case 'error':
       return {
         available: false,
-        message: `The check could not run: ${state.error.message}`,
+        message: m.checkFailed(errorMessage(state.error, language)),
         errorCode: state.error.code,
       };
     case 'done': {
@@ -45,11 +49,11 @@ export function recheckOutcome(state: TmuxRecheckState): RecheckOutcome | null {
       if (tmux.available) {
         return {
           available: true,
-          message: `tmux ${tmux.version} found. Sessions are available.`,
+          message: m.tmuxFound(tmux.version),
           errorCode: null,
         };
       }
-      return { available: false, message: `tmux is still not available: ${tmux.reason}`, errorCode: null };
+      return { available: false, message: m.tmuxStillMissing(tmux.reason), errorCode: null };
     }
   }
 }
@@ -59,13 +63,9 @@ export interface ImportCounts {
   sessions: number;
 }
 
-function plural(count: number, singular: string, pluralForm: string): string {
-  return `${count} ${count === 1 ? singular : pluralForm}`;
-}
-
 /** "3 projects and 1 session". */
-export function formatImportCounts(counts: ImportCounts): string {
-  return `${plural(counts.projects, 'project', 'projects')} and ${plural(counts.sessions, 'session', 'sessions')}`;
+export function formatImportCounts(counts: ImportCounts, language: Language): string {
+  return MESSAGES[language].onboarding.importCounts(counts.projects, counts.sessions);
 }
 
 /** Counts to offer, or null when the candidate is not available. */
@@ -78,12 +78,14 @@ export function canRetryImport(error: AppError): boolean {
   return error.code !== 'IMPORT_NOT_AVAILABLE';
 }
 
-export function describeImportError(error: AppError): string {
-  if (error.code === 'IMPORT_NOT_AVAILABLE') return `Import is not possible: ${error.message}`;
-  return `Import failed: ${error.message} Your current data was kept.`;
+export function describeImportError(error: AppError, language: Language): string {
+  const m = MESSAGES[language].onboarding;
+  const detail = errorMessage(error, language);
+  if (error.code === 'IMPORT_NOT_AVAILABLE') return m.importNotPossible(detail);
+  return m.importFailed(detail);
 }
 
 /** Success line (the counts come from Main's result, never from the offer). */
-export function importSuccessText(imported: ImportCounts): string {
-  return `Imported ${formatImportCounts(imported)}. The development database was copied, not changed.`;
+export function importSuccessText(imported: ImportCounts, language: Language): string {
+  return MESSAGES[language].onboarding.importSuccess(formatImportCounts(imported, language));
 }

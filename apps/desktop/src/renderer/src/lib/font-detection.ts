@@ -100,9 +100,15 @@ export function isFontAvailable(family: string): boolean {
   return measure !== null && isFontInstalled(family, measure);
 }
 
-/** Free font entry: a validated family name, or an error message. */
-export function validateFontName(input: string): { ok: true; family: string } | { ok: false; message: string } {
+/**
+ * Free font entry: a validated family name, or an error message in the
+ * language of `invalidMessage` (`useMessages().settings.terminalAppearance.fontNameInvalid`).
+ */
+export function validateFontName(
+  input: string,
+  invalidMessage: string,
+): { ok: true; family: string } | { ok: false; message: string } {
   const parsed = FontFamilyNameSchema.safeParse(input);
   if (parsed.success) return { ok: true, family: parsed.data };
-  return { ok: false, message: 'Use a font name only: letters, digits, spaces and . _ + - (64 characters at most).' };
+  return { ok: false, message: invalidMessage };
 }

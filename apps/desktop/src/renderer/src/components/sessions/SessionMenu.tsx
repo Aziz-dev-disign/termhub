@@ -12,6 +12,7 @@ import {
 import { isLiveSession } from '@renderer/lib/session-status';
 import { useSessionsStore, type SessionDialogState } from '@renderer/stores/sessions-store';
 import { useUiStore } from '@renderer/stores/ui-store';
+import { useMessages } from '@renderer/stores/language-store';
 
 interface SessionMenuProps {
   session: TermHubSession;
@@ -32,6 +33,8 @@ export function SessionMenu({ session, open, onOpenChange, children }: SessionMe
   const openDialogNow = useSessionsStore((s) => s.openDialog);
   const requestDelete = useSessionsStore((s) => s.requestDelete);
   const live = isLiveSession(session);
+  const m = useMessages();
+  const t = m.sessions.menu;
   /**
    * The dialog opens once the menu has finished closing (Radix pattern for a
    * dialog launched from a menu item): the menu's focus restore must not run
@@ -48,7 +51,7 @@ export function SessionMenu({ session, open, onOpenChange, children }: SessionMe
       <DropdownMenuContent
         align="start"
         side="bottom"
-        aria-label={`${session.name} actions`}
+        aria-label={t.ariaLabel(session.name)}
         onCloseAutoFocus={(event) => {
           const dialog = pending.current;
           if (!dialog) return;
@@ -65,14 +68,14 @@ export function SessionMenu({ session, open, onOpenChange, children }: SessionMe
           onSelect={() => openDialog({ kind: 'rename', sessionId: session.id })}
         >
           <Pencil />
-          Rename…
+          {t.rename}
         </DropdownMenuItem>
         <DropdownMenuItem
           data-testid="session-action-appearance"
           onSelect={() => useUiStore.getState().openAppearanceSettings({ kind: 'session', sessionId: session.id })}
         >
           <Palette />
-          Terminal appearance…
+          {t.appearance}
         </DropdownMenuItem>
         {live ? (
           <DropdownMenuItem
@@ -80,7 +83,7 @@ export function SessionMenu({ session, open, onOpenChange, children }: SessionMe
             onSelect={() => openDialog({ kind: 'stop', sessionId: session.id })}
           >
             <Square />
-            Stop session…
+            {t.stop}
           </DropdownMenuItem>
         ) : (
           <DropdownMenuItem
@@ -88,7 +91,7 @@ export function SessionMenu({ session, open, onOpenChange, children }: SessionMe
             onSelect={() => openDialog({ kind: 'restart', sessionId: session.id })}
           >
             <RotateCcw />
-            Restart…
+            {t.restart}
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
@@ -98,7 +101,7 @@ export function SessionMenu({ session, open, onOpenChange, children }: SessionMe
           onSelect={() => openDialog({ kind: 'delete', sessionId: session.id })}
         >
           <Trash2 />
-          Delete…
+          {t.delete}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

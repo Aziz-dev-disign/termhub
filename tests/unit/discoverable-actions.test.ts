@@ -10,6 +10,9 @@ import {
   splitPaneInTree,
   type LayoutTab,
 } from '../../apps/desktop/src/renderer/src/lib/workspace-layout';
+import { MESSAGES } from '../../apps/desktop/src/renderer/src/lib/i18n/messages';
+
+const en = MESSAGES.en.workspace;
 
 function cmd(code: string, key: string, mods: { shiftKey?: boolean; altKey?: boolean } = {}): ShortcutEvent {
   return { code, key, metaKey: true, ctrlKey: false, shiftKey: mods.shiftKey ?? false, altKey: mods.altKey ?? false };
@@ -62,11 +65,12 @@ describe('tab bar split controls', () => {
 
   it('are enabled below the pane limit and disabled (with the reason) at it or without a tab', () => {
     let tab: LayoutTab = makeTab('tab-1', pane(1));
-    expect(splitBlockedReason(tab)).toBeNull();
+    expect(splitBlockedReason(tab, en)).toBeNull();
     for (let n = 2; n <= MAX_PANES_PER_TAB; n++) {
       tab = { ...tab, root: splitPaneInTree(tab.root, `pane-${n - 1}`, n % 2 ? 'row' : 'column', pane(n)) };
     }
-    expect(splitBlockedReason(tab)).toMatch(new RegExp(`${MAX_PANES_PER_TAB} panes`));
-    expect(splitBlockedReason(undefined)).toMatch(/No tab/);
+    expect(splitBlockedReason(tab, en)).toMatch(new RegExp(`${MAX_PANES_PER_TAB} panes`));
+    expect(splitBlockedReason(undefined, en)).toMatch(/No tab/);
+    expect(splitBlockedReason(undefined, MESSAGES.fr.workspace)).toMatch(/Aucun onglet/);
   });
 });

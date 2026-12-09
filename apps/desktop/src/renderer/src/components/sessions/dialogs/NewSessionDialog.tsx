@@ -17,7 +17,6 @@ import {
 import { Input } from '@renderer/components/ui/input';
 import { NativeSelect } from '@renderer/components/ui/select';
 import {
-  AGENT_STATUS_LABEL,
   AGENT_TYPES,
   DEFAULT_NAME_PREFIX,
   EXTERNAL_SESSION_ID_MAX_LENGTH,
@@ -27,7 +26,8 @@ import {
   validateExternalSessionId,
   type LaunchMode,
 } from '@renderer/lib/agents';
-import { fromThrown, preloadMissing, toAppError, type AppError } from '@renderer/lib/app-error';
+import { errorMessage, fromThrown, preloadMissing, toAppError, type AppError } from '@renderer/lib/app-error';
+import type { Messages } from '@renderer/lib/i18n/messages';
 import {
   AGENT_LABEL,
   defaultSessionName,
@@ -39,6 +39,7 @@ import { getTermHubApi } from '@renderer/lib/termhub-api';
 import { cn } from '@renderer/lib/utils';
 import { initialAgent, isAgentSelectable } from '@renderer/lib/workspace-preferences';
 import { useAgentsStore } from '@renderer/stores/agents-store';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useTerminalStore } from '@renderer/stores/terminal-store';
@@ -49,12 +50,10 @@ import { DialogError, FieldHint, FieldLabel } from './form';
 
 type StartMode = SessionStartup['mode'];
 
-const LAUNCH_MODES: { mode: LaunchMode; label: string }[] = [
-  { mode: 'new', label: 'New conversation' },
-  { mode: 'continue-last', label: 'Continue last' },
-  { mode: 'resume', label: 'Resume by id' },
-  { mode: 'picker', label: 'Pick a conversation' },
-];
+/** Order of the launch modes (labels: `m.sessions.create.launchModes`). */
+const LAUNCH_MODES: readonly LaunchMode[] = ['new', 'continue-last', 'resume', 'picker'];
+
+type CreateMessages = Messages['sessions']['create'];
 
 interface NewSessionDialogProps {
   /** Preselected project (the selected one), or null to default to the first usable project. */
@@ -81,6 +80,9 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
   const openDocs = useAgentsStore((s) => s.openDocs);
   const workspacePrefs = useWorkspacePreferencesStore((s) => s.preferences);
   const loadWorkspacePrefs = useWorkspacePreferencesStore((s) => s.load);
+  const m = useMessages();
+  const language = useLanguage();
+  const t = m.sessions.create;
 
   useEffect(() => {
     void loadAgents({ refresh: true });
@@ -136,19 +138,19 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
     sessions.filter((s) => s.projectId === projectId).map((s) => s.name),
     DEFAULT_NAME_PREFIX[agentType],
   );
-  const nameError = name.trim() === '' ? null : validateSessionName(name);
-  const commandError = !isAgent && mode === 'command' ? validateStartupCommand(command) : null;
+  const nameError = name.trim() === '' ? null : validateSessionName(name, m.sessions.validation);
+  const commandError = !isAgent && mode === 'command' ? validateStartupCommand(command, m.sessions.validation) : null;
   /** An empty command just keeps the submit disabled; other problems are explained. */
   const showCommandError = commandError !== null && command !== '';
-  const externalIdError = isAgent && launchMode === 'resume' ? validateExternalSessionId(externalId) : null;
+  const externalIdError = isAgent && launchMode === 'resume' ? validateExternalSessionId(externalId, m.agents.validation) : null;
   /** Same rule as the command: empty only keeps the submit disabled. */
   const showExternalIdError = externalIdError !== null && externalId.trim() !== '';
   const cwd = customCwd ?? project?.path ?? '';
   const projectError =
     project === null
-      ? 'Choose a project.'
+      ? t.chooseProject
       : !usable(project) && customCwd === null
-        ? 'The project folder is not available. Choose another working directory, or fix the project first.'
+        ? t.projectUnavailable
         : null;
   const canSubmit =
     !submitting && nameError === null && commandError === null && externalIdError === null && projectError === null;
@@ -233,15 +235,13 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
           noValidate
         >
           <DialogHeader>
-            <DialogTitle>New session</DialogTitle>
-            <DialogDescription>
-              A persistent tmux session. It keeps running when you detach or quit TermHub.
-            </DialogDescription>
+            <DialogTitle>{t.title}</DialogTitle>
+            <DialogDescription>{t.description}</DialogDescription>
           </DialogHeader>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="grid content-start gap-1.5">
-              <FieldLabel htmlFor={nameId}>Name</FieldLabel>
+              <FieldLabel htmlFor={nameId}>{m.sessions.fields.name}</FieldLabel>
               <Input
                 id={nameId}
                 data-testid="new-session-name"
@@ -260,7 +260,7 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
               ) : null}
             </div>
             <div className="grid content-start gap-1.5">
-              <FieldLabel htmlFor={projectFieldId}>Project</FieldLabel>
+              <FieldLabel htmlFor={projectFieldId}>{m.sessions.fields.project}</FieldLabel>
               <NativeSelect
                 id={projectFieldId}
                 data-testid="new-session-project"
@@ -273,7 +273,7 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
-                    {usable(p) ? '' : ' (folder unavailable)'}
+                    {usable(p) ? '' : t.folderUnavailableSuffix}
                   </option>
                 ))}
               </NativeSelect>
@@ -283,18 +283,18 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
           <div className="grid gap-1.5">
             <div className="flex items-center gap-2">
               <span id={agentLabelId} className="flex-1 text-sm font-medium text-foreground/90">
-                Agent
+                {t.agent}
               </span>
               <Button
                 variant="ghost"
                 size="sm"
                 data-testid="agents-refresh"
                 disabled={agentsLoading}
-                title="Detect the installed agents again"
+                title={t.detectAgain}
                 onClick={() => void loadAgents({ refresh: true })}
               >
                 <RefreshCw className={cn(agentsLoading && 'animate-spin')} />
-                {agentsLoading ? 'Detecting…' : 'Refresh'}
+                {agentsLoading ? t.detecting : t.refresh}
               </Button>
             </div>
             <div role="radiogroup" aria-labelledby={agentLabelId} className="grid grid-cols-3 gap-2">
@@ -324,14 +324,14 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
             </div>
             {agentsError && agents === null ? (
               <FieldHint tone="error">
-                Agent detection failed ({agentsError.code}): {agentsError.message}
+                {t.detectionFailed(agentsError.code, errorMessage(agentsError, language))}
               </FieldHint>
             ) : null}
           </div>
 
           <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
             <span id={cwdLabelId} className="text-sm font-medium text-foreground/90">
-              Working directory
+              {t.workingDirectory}
             </span>
             <div className="flex items-center gap-1.5" role="group" aria-labelledby={cwdLabelId}>
               <span
@@ -351,33 +351,33 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
                 onClick={() => void browse()}
               >
                 <FolderOpen />
-                Browse…
+                {t.browse}
               </Button>
               <Button
                 variant="ghost"
                 data-testid="new-session-cwd-reset"
                 disabled={customCwd === null || submitting}
-                title="Use the project folder"
+                title={t.useProjectFolder}
                 onClick={() => setCustomCwd(null)}
               >
                 <Undo2 />
-                Reset
+                {t.reset}
               </Button>
             </div>
             {projectError ? (
               <FieldHint tone="error">{projectError}</FieldHint>
             ) : (
-              <FieldHint>{customCwd === null ? 'The project folder (default).' : 'A custom folder.'}</FieldHint>
+              <FieldHint>{customCwd === null ? t.projectFolderDefault : t.customFolder}</FieldHint>
             )}
           </div>
 
           {isAgent && agentInfo ? (
             <div className="grid gap-1.5">
               <span id={launchLabelId} className="text-sm font-medium text-foreground/90">
-                Launch
+                {t.launch}
               </span>
               <div role="radiogroup" aria-labelledby={launchLabelId} className="grid grid-cols-2 gap-2">
-                {LAUNCH_MODES.map(({ mode: launch, label }) => {
+                {LAUNCH_MODES.map((launch) => {
                   const supported = supportsLaunchMode(agentInfo.capabilities, launch);
                   return (
                     <ChoiceCard
@@ -387,20 +387,20 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
                       checked={launchMode === launch}
                       disabled={!supported}
                       onChange={() => setSelectedLaunch(launch)}
-                      label={label}
-                      hint={supported ? launchHint(agentInfo, launch) : 'Not supported by this version'}
+                      label={t.launchModes[launch]}
+                      hint={supported ? launchHint(agentInfo, launch, t) : t.notSupported}
                     />
                   );
                 })}
               </div>
               {launchMode === 'resume' ? (
                 <div className="grid gap-1.5 pt-1">
-                  <FieldLabel htmlFor={externalIdId}>Conversation id</FieldLabel>
+                  <FieldLabel htmlFor={externalIdId}>{t.conversationId}</FieldLabel>
                   <Input
                     id={externalIdId}
                     data-testid="new-session-external-id"
                     value={externalId}
-                    placeholder={agentType === 'claude-code' ? 'Session id or name' : 'Session id (UUID) or name'}
+                    placeholder={agentType === 'claude-code' ? t.conversationIdPlaceholderClaude : t.conversationIdPlaceholder}
                     maxLength={EXTERNAL_SESSION_ID_MAX_LENGTH + 32}
                     spellCheck={false}
                     autoComplete="off"
@@ -415,17 +415,13 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
                     </FieldHint>
                   ) : null}
                   <FieldHint id={externalIdHintId}>
-                    An id from {agentName}&apos;s own history. TermHub passes it to {agentName} as is and does not
-                    check that the conversation exists.
+                    {t.conversationIdHint(agentName)}
                   </FieldHint>
                 </div>
               ) : null}
               <p className="flex gap-1.5 text-xs text-muted-foreground">
                 <Info className="mt-px size-3 shrink-0 text-info" />
-                <span>
-                  Your login shell starts in the working directory, then TermHub types the {agentName} command once.
-                  When {agentName} exits you are back in the shell. TermHub never sends prompts for you.
-                </span>
+                <span>{t.agentLaunchInfo(agentName)}</span>
               </p>
             </div>
           ) : null}
@@ -434,7 +430,7 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
             <>
               <div className="grid gap-1.5">
                 <span id={modeLabelId} className="text-sm font-medium text-foreground/90">
-                  Start mode
+                  {t.startMode}
                 </span>
                 <div role="radiogroup" aria-labelledby={modeLabelId} className="grid grid-cols-2 gap-2">
                   <ChoiceCard
@@ -442,23 +438,23 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
                     testId="new-session-mode-shell"
                     checked={mode === 'shell'}
                     onChange={() => setMode('shell')}
-                    label="Shell only"
-                    hint="Your login shell, nothing else"
+                    label={t.shellOnly}
+                    hint={t.shellOnlyHint}
                   />
                   <ChoiceCard
                     name="start-mode"
                     testId="new-session-mode-command"
                     checked={mode === 'command'}
                     onChange={() => setMode('command')}
-                    label="Run a command"
-                    hint="Typed once into the shell"
+                    label={t.runCommand}
+                    hint={t.runCommandHint}
                   />
                 </div>
               </div>
 
               {mode === 'command' ? (
                 <div className="grid gap-1.5">
-                  <FieldLabel htmlFor={commandId}>Command</FieldLabel>
+                  <FieldLabel htmlFor={commandId}>{t.command}</FieldLabel>
                   <Input
                     id={commandId}
                     data-testid="new-session-command"
@@ -477,10 +473,7 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
                   ) : null}
                   <p id={commandHintId} className="flex gap-1.5 text-xs text-muted-foreground">
                     <Info className="mt-px size-3 shrink-0 text-info" />
-                    <span>
-                      Typed once into your login shell, as if you typed it; when it ends you are back in the shell.
-                      Stored locally in plain text: do not put secrets in it.
-                    </span>
+                    <span>{t.commandInfo}</span>
                   </p>
                 </div>
               ) : null}
@@ -492,7 +485,7 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="ghost" disabled={submitting}>
-                Cancel
+                {m.common.cancel}
               </Button>
             </DialogClose>
             <Button
@@ -501,7 +494,7 @@ export function NewSessionDialog({ initialProjectId, onClose }: NewSessionDialog
               disabled={!canSubmit}
             >
               {submitting ? <Loader2 className="animate-spin" /> : null}
-              Create session
+              {t.submit}
             </Button>
           </DialogFooter>
         </form>
@@ -548,16 +541,16 @@ function ChoiceCard({ name, testId, checked, disabled, onChange, label, hint }: 
 }
 
 /** Hint of a supported launch mode (what the agent will do). */
-function launchHint(info: AgentInfo, mode: LaunchMode): string {
+function launchHint(info: AgentInfo, mode: LaunchMode, t: CreateMessages): string {
   switch (mode) {
     case 'new':
-      return info.capabilities.assignSessionId ? 'TermHub records its id' : 'A fresh conversation';
+      return info.capabilities.assignSessionId ? t.launchHints.recordsId : t.launchHints.fresh;
     case 'continue-last':
-      return 'Most recent in this directory';
+      return t.launchHints.continueLast;
     case 'resume':
-      return 'A conversation id you know';
+      return t.launchHints.resume;
     case 'picker':
-      return `${info.name}'s own picker`;
+      return t.launchHints.picker(info.name);
   }
 }
 
@@ -593,18 +586,20 @@ function AgentCard({
   onOpenDocs,
   onOpenSettings,
 }: AgentCardProps) {
+  const m = useMessages();
+  const t = m.sessions.create.agentCard;
   const status = info?.status ?? (detecting ? 'detecting' : 'unknown');
   const hint = (() => {
-    if (disabledInSettings) return 'Disabled in Settings';
+    if (disabledInSettings) return t.disabledInSettings;
     if (!info) {
-      if (agentType === 'shell') return 'Login shell';
-      return detecting ? 'Detecting…' : 'Not detected';
+      if (agentType === 'shell') return t.loginShell;
+      return detecting ? t.detecting : t.notDetected;
     }
     if (info.status === 'available') {
       if (info.version) return `v${info.version}`;
-      return agentType === 'shell' ? 'Login shell' : 'Available';
+      return agentType === 'shell' ? t.loginShell : m.agents.status.available;
     }
-    return AGENT_STATUS_LABEL[info.status];
+    return m.agents.status[info.status];
   })();
   const showDocs = !disabledInSettings && agentType !== 'shell' && info !== null && info.status !== 'available';
 
@@ -670,11 +665,11 @@ function AgentCard({
           type="button"
           data-testid={`agent-docs-${agentType}`}
           onClick={onOpenDocs}
-          title={`Open the official ${AGENT_LABEL[agentType]} install guide in your browser`}
+          title={t.installGuideTitle(AGENT_LABEL[agentType])}
           className="mx-1.5 mt-0.5 mb-1.5 inline-flex w-fit items-center gap-1 rounded-sm px-1 py-0.5 text-2xs text-primary outline-none hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3"
         >
           <BookOpen />
-          Install guide
+          {t.installGuide}
         </button>
       ) : null}
       {disabledInSettings ? (
@@ -682,11 +677,11 @@ function AgentCard({
           type="button"
           data-testid={`new-session-agent-${agentType}-settings`}
           onClick={onOpenSettings}
-          title="Open Settings › Agents & CLI to enable it for new sessions"
+          title={t.settingsTitle}
           className="mx-1.5 mt-0.5 mb-1.5 inline-flex w-fit items-center gap-1 rounded-sm px-1 py-0.5 text-2xs text-primary outline-none hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3"
         >
           <Settings2 />
-          Agents & CLI settings
+          {t.settings}
         </button>
       ) : null}
     </div>

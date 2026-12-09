@@ -8,14 +8,15 @@ import { TerminalArtSettings } from '@renderer/components/settings/TerminalArtSe
 import { ApplicationAppearanceSettings } from '@renderer/components/settings/appearance/ApplicationAppearanceSettings';
 import { TerminalAppearanceSettings } from '@renderer/components/settings/appearance/TerminalAppearanceSettings';
 import { UpdatesSection } from '@renderer/components/updates/UpdatesSection';
-import { SETTINGS_SECTIONS, settingsSectionInfo, type SettingsSectionId } from '@renderer/lib/settings-sections';
+import { settingsSectionInfo, settingsSections, type SettingsSectionId } from '@renderer/lib/settings-sections';
 import { cn } from '@renderer/lib/utils';
+import { useMessages } from '@renderer/stores/language-store';
 import { useUiStore } from '@renderer/stores/ui-store';
 
 import { AgentsSection } from './AgentsSection';
 import { TerminalDefaultsPanel, WindowAndQuitPanel, WorkspaceDefaultsPanel } from './CurrentBehavior';
 import { DiagnosticsSection } from './DiagnosticsSection';
-import { ConfirmationSettings, StartupSettings } from './GeneralSettings';
+import { ConfirmationSettings, LanguageSettings, StartupSettings } from './GeneralSettings';
 import { ShortcutsSection } from './ShortcutsSection';
 import { TerminalBehaviorSettings } from './TerminalBehaviorSettings';
 import { WorkspaceSessionsSettings } from './WorkspaceSettings';
@@ -35,6 +36,7 @@ function sectionContent(id: SettingsSectionId): ReactNode {
     case 'general':
       return (
         <>
+          <LanguageSettings />
           <StartupSettings />
           <ConfirmationSettings />
           <WindowAndQuitPanel />
@@ -77,24 +79,26 @@ export function SettingsPanel() {
   const navigate = useUiStore((s) => s.navigate);
   const section = useUiStore((s) => s.settingsSection);
   const setSection = useUiStore((s) => s.setSettingsSection);
-  const info = settingsSectionInfo(section);
+  const m = useMessages();
+  const t = m.settings.panel;
+  const info = settingsSectionInfo(m.settings.sections, section);
 
   return (
-    <section data-testid="view-settings" aria-label="Settings" className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section data-testid="view-settings" aria-label={t.title} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="app-drag flex h-titlebar shrink-0 items-center gap-2 border-b border-border-subtle pr-2.5 pl-4">
-        <h1 className="flex-1 text-base font-semibold tracking-tight">Settings</h1>
-        <IconButton label="Close settings (Esc)" onClick={() => navigate('workspace')}>
+        <h1 className="flex-1 text-base font-semibold tracking-tight">{t.title}</h1>
+        <IconButton label={t.close} onClick={() => navigate('workspace')}>
           <X />
         </IconButton>
       </header>
 
       <div className="flex min-h-0 flex-1">
         <nav
-          aria-label="Settings sections"
+          aria-label={t.nav}
           data-testid="settings-nav"
           className="flex w-[200px] shrink-0 flex-col gap-0.5 border-r border-border-subtle p-2"
         >
-          {SETTINGS_SECTIONS.map((item) => {
+          {settingsSections(m.settings.sections).map((item) => {
             const Icon = SECTION_ICONS[item.id];
             const active = item.id === section;
             return (
@@ -118,7 +122,7 @@ export function SettingsPanel() {
             );
           })}
           <p className="mt-auto flex flex-wrap items-center gap-1 px-2 pb-1 text-xs text-subtle-foreground">
-            <Kbd>⌘,</Kbd> opens · <Kbd>Esc</Kbd> closes
+            <Kbd>⌘,</Kbd> {t.opens} · <Kbd>{m.shortcuts.keyNames.Esc}</Kbd> {t.closes}
           </p>
         </nav>
 

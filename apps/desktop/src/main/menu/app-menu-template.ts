@@ -1,5 +1,6 @@
 import type { BaseWindow, MenuItemConstructorOptions } from 'electron';
 import type { MenuCommand } from '@termhub/shared';
+import type { MainMessages } from '../i18n/en';
 
 /**
  * Pure builder of the native macOS application menu (no Electron runtime
@@ -22,6 +23,11 @@ import type { MenuCommand } from '@termhub/shared';
  * supported, so a declared key would be consumed by the menu (swallowed or
  * run twice). Their keys are shown in the context menu, tooltips, the
  * command palette and Settings > Shortcuts instead.
+ *
+ * Settings lot 6: every label comes from the Main catalog (`m`), including
+ * role items (Electron's role defaults are English only). Ids, roles and
+ * accelerators never depend on the language; the menu is rebuilt when it
+ * changes.
  */
 
 /** Stable id of the "Close Pane" item (QA: `Menu.getApplicationMenu().getMenuItemById(...)`). */
@@ -39,6 +45,8 @@ export const commandMenuItemId = (command: Exclude<MenuCommand, 'close-pane'>): 
 
 export interface AppMenuOptions {
   appName: string;
+  /** Menu labels in the current language (Main catalog). */
+  m: MainMessages['menu'];
   /** Development (dev server): adds reload / toggleDevTools. */
   isDev: boolean;
   /** Forwards a command to the renderer of the target window. */
@@ -53,6 +61,7 @@ export interface AppMenuOptions {
 
 export function buildAppMenuTemplate({
   appName,
+  m,
   isDev,
   sendCommand,
   requestQuit,
@@ -69,90 +78,99 @@ export function buildAppMenuTemplate({
       label: appName,
       submenu: [
         // Explicit labels: role defaults use the bundle name ("Electron" in dev).
-        { role: 'about', label: `About ${appName}` },
+        { role: 'about', label: m.about(appName) },
         { type: 'separator' },
-        command('settings', 'Settings…'),
+        command('settings', m.settings),
         { type: 'separator' },
-        { role: 'hide', label: `Hide ${appName}` },
-        { role: 'hideOthers' },
-        { role: 'unhide' },
+        { role: 'hide', label: m.hide(appName) },
+        { role: 'hideOthers', label: m.hideOthers },
+        { role: 'unhide', label: m.showAll },
         { type: 'separator' },
         // Not the `quit` role: the confirmation (Settings > General) is only
         // for this explicit action. The Dock menu, a system shutdown or a
         // signal quit directly. Either way through `before-quit`: clients
         // detached, tmux sessions kept.
-        { id: QUIT_MENU_ITEM_ID, label: `Quit ${appName}`, accelerator: 'CmdOrCtrl+Q', click: () => requestQuit() },
+        { id: QUIT_MENU_ITEM_ID, label: m.quit(appName), accelerator: 'CmdOrCtrl+Q', click: () => requestQuit() },
       ],
     },
     {
-      label: 'File',
+      label: m.file,
       submenu: [
-        command('new-session', 'New Session…'),
-        command('new-project', 'New Project…'),
-        command('new-tab', 'New Tab'),
+        command('new-session', m.newSession),
+        command('new-project', m.newProject),
+        command('new-tab', m.newTab),
         { type: 'separator' },
         {
           id: CLOSE_PANE_MENU_ITEM_ID,
-          label: 'Close Pane',
+          label: m.closePane,
           accelerator: 'CmdOrCtrl+W',
           click: (_item, window) => sendCommand('close-pane', window),
         },
         // Explicit accelerator: the `close` role defaults to Cmd+W.
-        { label: 'Close Window', role: 'close', accelerator: 'CmdOrCtrl+Shift+W' },
+        { label: m.closeWindow, role: 'close', accelerator: 'CmdOrCtrl+Shift+W' },
       ],
     },
     {
-      label: 'Edit',
+      label: m.edit,
       submenu: [
-        { role: 'undo' },
-        { role: 'redo' },
+        { role: 'undo', label: m.undo },
+        { role: 'redo', label: m.redo },
         { type: 'separator' },
-        { role: 'cut' },
-        { role: 'copy' },
-        { role: 'paste' },
-        { role: 'pasteAndMatchStyle' },
-        { role: 'delete' },
-        { role: 'selectAll' },
+        { role: 'cut', label: m.cut },
+        { role: 'copy', label: m.copy },
+        { role: 'paste', label: m.paste },
+        { role: 'pasteAndMatchStyle', label: m.pasteAndMatchStyle },
+        { role: 'delete', label: m.delete },
+        { role: 'selectAll', label: m.selectAll },
         { type: 'separator' },
-        command('find', 'Find…'),
-        command('clear-terminal', 'Clear Terminal'),
+        command('find', m.find),
+        command('clear-terminal', m.clearTerminal),
       ],
     },
     {
-      label: 'View',
+      label: m.view,
       submenu: [
-        command('palette', 'Command Palette…'),
+        command('palette', m.commandPalette),
         { type: 'separator' },
-        command('split-right', 'Split Right'),
-        command('split-down', 'Split Down'),
+        command('split-right', m.splitRight),
+        command('split-down', m.splitDown),
         { type: 'separator' },
-        command('next-tab', 'Next Tab'),
-        command('previous-tab', 'Previous Tab'),
+        command('next-tab', m.nextTab),
+        command('previous-tab', m.previousTab),
         {
-          label: 'Move Focus',
+          label: m.moveFocus,
           submenu: [
-            command('focus-pane-left', 'Pane on the Left'),
-            command('focus-pane-right', 'Pane on the Right'),
-            command('focus-pane-up', 'Pane Above'),
-            command('focus-pane-down', 'Pane Below'),
+            command('focus-pane-left', m.paneLeft),
+            command('focus-pane-right', m.paneRight),
+            command('focus-pane-up', m.paneAbove),
+            command('focus-pane-down', m.paneBelow),
           ],
         },
         { type: 'separator' },
         ...(isDev
-          ? ([{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }] satisfies MenuItemConstructorOptions[])
+          ? ([
+              { role: 'reload', label: m.reload },
+              { role: 'toggleDevTools', label: m.toggleDevTools },
+              { type: 'separator' },
+            ] satisfies MenuItemConstructorOptions[])
           : []),
-        { role: 'togglefullscreen' },
+        { role: 'togglefullscreen', label: m.toggleFullScreen },
       ],
     },
     {
-      label: 'Window',
-      submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' }],
+      label: m.window,
+      submenu: [
+        { role: 'minimize', label: m.minimize },
+        { role: 'zoom', label: m.zoom },
+        { type: 'separator' },
+        { role: 'front', label: m.bringAllToFront },
+      ],
     },
     {
       // `help` role: macOS adds its search field to this menu.
       role: 'help',
-      label: 'Help',
-      submenu: [command('keyboard-shortcuts', 'Keyboard Shortcuts')],
+      label: m.help,
+      submenu: [command('keyboard-shortcuts', m.keyboardShortcuts)],
     },
   ];
 }

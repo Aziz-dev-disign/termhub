@@ -16,6 +16,7 @@ import {
   EventChannel,
   type AppearanceState,
   type GeneralState,
+  type LanguageState,
   type SessionsChangedEvent,
   type UiAppearanceState,
   type WorkspacePreferences,
@@ -29,6 +30,7 @@ import {
   type TerminalEngine,
 } from '@termhub/terminal-engine';
 import { InvalidConfigError, loadAppConfig, type AppConfig } from '../config';
+import { mainMessages } from '../i18n';
 import { registerIpcHandlers } from '../ipc';
 import { createLogger, describeError } from '../logger';
 import { installAppMenu } from '../menu/app-menu';
@@ -45,6 +47,7 @@ import { DATABASE_FILE_NAME, DatabaseService } from '../services/database-servic
 import { DevDataImportService } from '../services/dev-data-import';
 import { GeneralService } from '../services/general-service';
 import { GitService } from '../services/git-service';
+import { LanguageService, systemLanguageOrFallback } from '../services/language-service';
 import { resolveLoginItemSupport } from '../services/login-item';
 import { ProjectService } from '../services/project-service';
 import { SessionService } from '../services/session-service';
@@ -90,9 +93,11 @@ const DATABASE_CLOSE_TIMEOUT_MS = 1000;
  *      terminal, system info, projects, workspace, agents (registry,
  *      detection lazy and cached: nothing is started), git (read-only, lazy),
  *      tmux re-check and dev-data import (Phase 10) -> AppContext
- *   8. IPC handlers, native application menu (set once; renderer-owned
- *      shortcuts are never menu accelerators; ⌘Q asks for confirmation when
- *      the General preference says so, then goes through `before-quit`)
+ *   8. IPC handlers, native application menu (renderer-owned shortcuts are
+ *      never menu accelerators; ⌘Q asks for confirmation when the General
+ *      preference says so, then goes through `before-quit`). Its labels
+ *      follow the interface language (Settings lot 6): rebuilt, same ids /
+ *      accelerators, each time the language is set
  *   9. terminal engine warm-up (async, non-fatal): write <userData>/tmux.conf,
  *      create the engine with it, ensure the tmux server runs
  *  10. main window (background from the stored application appearance,
@@ -162,9 +167,28 @@ export function startApp(): void {
     .catch((err: unknown) => {
       // Unrecoverable startup failure (not the database: it degrades).
       log.error('startup failed', { error: describeError(err) });
-      dialog.showErrorBox('TermHub failed to start', 'An unexpected error occurred during startup.');
+      const m = mainMessages(context?.language.getLanguage() ?? startupLanguage()).startup;
+      dialog.showErrorBox(m.failedTitle, m.failedDetail);
       app.exit(1);
     });
+}
+
+/**
+ * Language of a message shown before the language preference can be read:
+ * the system's (test hook honoured), else English. Never throws.
+ */
+function startupLanguage(): ReturnType<typeof systemLanguageOrFallback> {
+  return systemLanguageOrFallback(() => systemLanguagesReader(readTestHooks(app.isPackaged))());
+}
+
+/**
+ * Settings lot 6: the macOS preferred languages, read at each call (no change
+ * event exists), or the TERMHUB_SYSTEM_LANGUAGES_FAKE test hook (unpackaged only).
+ */
+function systemLanguagesReader(hooks: TestHooks): () => readonly string[] {
+  const fake = hooks.systemLanguagesFake;
+  if (fake !== undefined) return () => fake;
+  return () => app.getPreferredSystemLanguages();
 }
 
 function loadConfigOrExit(): AppConfig | null {
@@ -173,7 +197,8 @@ function loadConfigOrExit(): AppConfig | null {
   } catch (err) {
     const message = err instanceof InvalidConfigError ? err.message : describeError(err);
     log.error('invalid configuration', { error: message });
-    dialog.showErrorBox('TermHub configuration error', message);
+    // The database is not open yet: the system language (or English).
+    dialog.showErrorBox(mainMessages(startupLanguage()).startup.configErrorTitle, message);
     app.exit(1);
     return null;
   }
@@ -380,7 +405,25 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
       broadcast: broadcastUiAppearanceChanged,
     }),
     workspacePreferences,
+    // Settings lot 6: TermHub's own texts only (never terminal output, names or
+    // paths). 'system' follows the macOS preferred languages, read at call time;
+    // TERMHUB_SYSTEM_LANGUAGES_FAKE (tests, unpackaged only) replaces them.
+    language: new LanguageService({
+      database,
+      logger: createLogger('language'),
+      systemLanguages: systemLanguagesReader(hooks),
+      broadcast: broadcastLanguageChanged,
+    }),
   };
+}
+
+/** Settings lot 6: `language:changed` (full state) to every window (all are created by us and trusted). */
+function broadcastLanguageChanged(state: LanguageState): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    const contents = window.webContents;
+    if (contents.isDestroyed()) continue;
+    contents.send(EventChannel.LanguageChanged, state);
+  }
 }
 
 /**

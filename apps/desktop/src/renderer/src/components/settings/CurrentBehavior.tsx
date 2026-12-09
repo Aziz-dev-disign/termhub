@@ -1,6 +1,7 @@
 import { Panel, PanelContent, PanelHeader } from '@renderer/components/ui/panel';
 import { describeStartup } from '@renderer/lib/general-settings';
 import { useGeneralStore } from '@renderer/stores/general-store';
+import { useMessages } from '@renderer/stores/language-store';
 
 import { Row } from './settings-ui';
 
@@ -11,29 +12,23 @@ import { Row } from './settings-ui';
  */
 
 export function WindowAndQuitPanel() {
+  const t = useMessages().settings.currentBehavior;
   return (
     <Panel data-testid="settings-window-quit">
       <PanelHeader
-        title="Window and quitting"
-        description="Closing the window and quitting TermHub are different actions."
+        title={t.windowTitle}
+        description={t.windowDescription}
       />
       <PanelContent>
         <dl>
-          <Row label="Close the window">
-            <span className="text-sm text-foreground/90">
-              ⇧⌘W or the red button: TermHub stays active and every session keeps running.
-            </span>
+          <Row label={t.closeWindow}>
+            <span className="text-sm text-foreground/90">{t.closeWindowText}</span>
           </Row>
-          <Row label="Quit TermHub">
-            <span className="text-sm text-foreground/90">
-              ⌘Q: terminal views are detached, tmux sessions keep running and are re-attached at the next launch.
-              Asks first unless turned off in Confirmations.
-            </span>
+          <Row label={t.quit}>
+            <span className="text-sm text-foreground/90">{t.quitText}</span>
           </Row>
-          <Row label="Stop a process">
-            <span className="text-sm text-foreground/90">
-              Only from a session’s menu, always with a confirmation.
-            </span>
+          <Row label={t.stopProcess}>
+            <span className="text-sm text-foreground/90">{t.stopProcessText}</span>
           </Row>
         </dl>
       </PanelContent>
@@ -47,21 +42,20 @@ export function WindowAndQuitPanel() {
  * configurable: they are no longer listed here).
  */
 export function TerminalDefaultsPanel() {
+  const t = useMessages().settings.currentBehavior;
   return (
     <Panel data-testid="settings-terminal-defaults">
-      <PanelHeader title="Current behavior" description="These terminal behaviors are not configurable." />
+      <PanelHeader title={t.title} description={t.terminalDescription} />
       <PanelContent>
         <dl>
-          <Row label="Dropped files">
-            <span className="text-sm text-foreground/90">Their quoted path is inserted, never run</span>
+          <Row label={t.droppedFiles}>
+            <span className="text-sm text-foreground/90">{t.droppedFilesText}</span>
           </Row>
-          <Row label="Clear (⇧⌘K)">
-            <span className="text-sm text-foreground/90">
-              Clears the terminal view only; the tmux session history is kept
-            </span>
+          <Row label={t.clear}>
+            <span className="text-sm text-foreground/90">{t.clearText}</span>
           </Row>
-          <Row label="Font, colors, cursor">
-            <span className="text-sm text-foreground/90">Settings › Appearance › Terminal appearance</span>
+          <Row label={t.fontColorsCursor}>
+            <span className="text-sm text-foreground/90">{t.fontColorsCursorText}</span>
           </Row>
         </dl>
       </PanelContent>
@@ -72,17 +66,19 @@ export function TerminalDefaultsPanel() {
 /** Workspace behavior that stays fixed (Settings lot 5 made opening, live tabs and the default agent configurable). */
 export function WorkspaceDefaultsPanel() {
   const restoreWorkspace = useGeneralStore((s) => s.preferences.restoreWorkspace);
+  const m = useMessages();
+  const t = m.settings.currentBehavior;
   return (
     <Panel data-testid="settings-workspace-defaults">
-      <PanelHeader title="Current behavior" description="These workspace behaviors are not configurable." />
+      <PanelHeader title={t.title} description={t.workspaceDescription} />
       <PanelContent>
         <dl>
-          <Row label="Closing a pane or tab">
-            <span className="text-sm text-foreground/90">Detaches the view only: the tmux session keeps running</span>
+          <Row label={t.closingPane}>
+            <span className="text-sm text-foreground/90">{t.closingPaneText}</span>
           </Row>
-          <Row label="Startup">
+          <Row label={t.startup}>
             <span data-testid="workspace-startup-behavior" className="text-sm text-foreground/90">
-              {describeStartup(restoreWorkspace)}
+              {describeStartup(restoreWorkspace, m.settings.general)}
             </span>
           </Row>
         </dl>

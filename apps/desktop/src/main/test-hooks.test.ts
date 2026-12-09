@@ -11,6 +11,7 @@ const ALL_HOOKS: NodeJS.ProcessEnv = {
   TERMHUB_UPDATE_INITIAL_DELAY_MS: '250',
   TERMHUB_LOGIN_ITEM_FAKE: 'requires-approval',
   TERMHUB_SYSTEM_APPEARANCE_FAKE: 'light',
+  TERMHUB_SYSTEM_LANGUAGES_FAKE: 'fr-FR,en-US',
 };
 
 describe('test hooks (Phase 10, L5)', () => {
@@ -34,6 +35,7 @@ describe('test hooks (Phase 10, L5)', () => {
       updateInitialDelayMs: 250,
       loginItemFake: 'requires-approval',
       systemAppearanceFake: 'light',
+      systemLanguagesFake: ['fr-FR', 'en-US'],
     });
     const env = { ...ALL_HOOKS, PATH: '/usr/bin' };
     expect(agentBaseEnv(false, env)).toBe(env);
@@ -50,6 +52,7 @@ describe('test hooks (Phase 10, L5)', () => {
         TERMHUB_UPDATE_INITIAL_DELAY_MS: '',
         TERMHUB_LOGIN_ITEM_FAKE: '',
         TERMHUB_SYSTEM_APPEARANCE_FAKE: '',
+        TERMHUB_SYSTEM_LANGUAGES_FAKE: '',
       }),
     ).toEqual({ agentDisableFallback: false });
   });
@@ -94,5 +97,16 @@ describe('test hooks (Phase 10, L5)', () => {
     for (const bad of ['Dark', 'system', '1', 'light ']) {
       expect(readTestHooks(false, { TERMHUB_SYSTEM_APPEARANCE_FAKE: bad }).systemAppearanceFake, bad).toBeUndefined();
     }
+  });
+
+  it('the system languages fake hook keeps well-formed tags only, in order', () => {
+    const read = (value: string) => readTestHooks(false, { TERMHUB_SYSTEM_LANGUAGES_FAKE: value }).systemLanguagesFake;
+    expect(read('fr-FR')).toEqual(['fr-FR']);
+    expect(read(' de-DE , fr , zh-Hans-CN ,en_US')).toEqual(['de-DE', 'fr', 'zh-Hans-CN', 'en_US']);
+    expect(read('fr-FR,$(rm -rf),en')).toEqual(['fr-FR', 'en']);
+    for (const bad of [',', ' ', 'f', 'français', '"fr"', '12-FR']) {
+      expect(read(bad), bad).toBeUndefined();
+    }
+    expect(read(Array.from({ length: 40 }, () => 'en').join(','))).toHaveLength(16);
   });
 });

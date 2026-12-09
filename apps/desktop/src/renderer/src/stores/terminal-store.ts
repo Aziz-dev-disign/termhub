@@ -4,6 +4,7 @@ import type { IpcResult, TerminalExitedEvent, Unsubscribe } from '@termhub/share
 import { fromThrown, preloadMissing, toAppError, type AppError } from '@renderer/lib/app-error';
 import { getTermHubApi } from '@renderer/lib/termhub-api';
 import { discardTerminalData, startTerminalDataBus } from '@renderer/lib/terminal-data-bus';
+import { getMessages } from '@renderer/stores/language-store';
 
 export type { AppError } from '@renderer/lib/app-error';
 
@@ -518,7 +519,7 @@ export const useTerminalStore = create<TerminalState>()((set, get) => {
         )?.[0] ?? null;
       let outcome: EndResult<T> = {
         ok: false,
-        error: { context: 'stop', code: 'IPC_FAILURE', message: 'The stop request did not run.' },
+        error: { context: 'stop', code: 'IPC_FAILURE', message: getMessages().terminal.stopDidNotRun },
       };
       if (paneId === null) {
         outcome = await runEnd(null, sessionName, 0, request);

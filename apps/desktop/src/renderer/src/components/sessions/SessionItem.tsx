@@ -11,6 +11,7 @@ import { useWorkspacePreferencesStore } from '@renderer/stores/workspace-prefere
 
 import { SessionMenu } from './SessionMenu';
 import { SessionStatusBadge } from './SessionStatusBadge';
+import { useMessages } from '@renderer/stores/language-store';
 
 interface SessionItemProps {
   session: TermHubSession;
@@ -39,6 +40,7 @@ export function SessionItem({
   const meta = SESSION_STATUS_META[session.status];
   const shortcut = shortcutIndex !== null ? ` (⌘${shortcutIndex})` : '';
   const openSessionIn = useWorkspacePreferencesStore((s) => s.preferences.openSessionIn);
+  const m = useMessages();
 
   return (
     <div
@@ -65,7 +67,7 @@ export function SessionItem({
       ) : null}
       <button
         type="button"
-        title={`${session.name} — ${AGENT_LABEL[session.agentType]} · ${meta.label}${shortcut}\n${session.workingDirectory}\n${optionClickHint(openSessionIn)}`}
+        title={`${session.name} — ${AGENT_LABEL[session.agentType]} · ${m.sessions.status[session.status].label}${shortcut}\n${session.workingDirectory}\n${optionClickHint(openSessionIn, m.workspace)}`}
         onClick={(event) => onSelect(session.id, { optionHeld: event.altKey })}
         className={cn(
           'app-no-drag flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-md pr-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
@@ -93,8 +95,8 @@ export function SessionItem({
       <SessionMenu session={session} open={menuOpen} onOpenChange={setMenuOpen}>
         <button
           type="button"
-          aria-label={`Actions for ${session.name}`}
-          title="Actions"
+          aria-label={m.sessions.item.actionsFor(session.name)}
+          title={m.sessions.item.actions}
           data-testid="session-menu-trigger"
           className={cn(
             'app-no-drag absolute right-1 inline-flex size-6 items-center justify-center rounded-sm text-muted-foreground outline-none transition-opacity',

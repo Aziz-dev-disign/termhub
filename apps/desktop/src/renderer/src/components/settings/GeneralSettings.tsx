@@ -1,22 +1,101 @@
 import { useEffect, useState } from 'react';
-import type { GeneralPreferences } from '@termhub/shared';
+import type { GeneralPreferences, LanguagePreference } from '@termhub/shared';
+import { LANGUAGE_NATIVE_NAME, LanguagePreferenceSchema } from '@termhub/shared/language';
 import { ExternalLink } from 'lucide-react';
 
 import { Button } from '@renderer/components/ui/button';
 import { Panel, PanelContent, PanelHeader } from '@renderer/components/ui/panel';
-import type { AppError } from '@renderer/lib/app-error';
+import { NativeSelect } from '@renderer/components/ui/select';
+import { errorMessage, type AppError } from '@renderer/lib/app-error';
 import { describeLoginItem } from '@renderer/lib/general-settings';
 import { cn } from '@renderer/lib/utils';
 import { useGeneralStore } from '@renderer/stores/general-store';
+import { useLanguage, useLanguageStore, useMessages } from '@renderer/stores/language-store';
 
 import { Field, Switch } from './settings-ui';
 
 function ErrorLine({ error, testId }: { error: AppError | null; testId: string }) {
+  const language = useLanguage();
   if (!error) return null;
   return (
     <p data-testid={testId} data-error-code={error.code} className="mt-1 text-xs text-destructive select-text">
-      <span className="font-mono text-2xs">{error.code}</span> — {error.message}
+      <span className="font-mono text-2xs">{error.code}</span> — {errorMessage(error, language)}
     </p>
+  );
+}
+
+/**
+ * Settings > General > Language (Settings lot 6): System (macOS preferred
+ * languages, English fallback) / English / Français. Applies at once in
+ * every window, without a restart. Language names are shown in their own
+ * language; the System option names the language it currently resolves to
+ * when that is known (System selected), Main being the source of truth.
+ */
+export function LanguageSettings() {
+  const m = useMessages();
+  const t = m.settings.language;
+  const language = useLanguage();
+  const preference = useLanguageStore((s) => s.preference);
+  const resolved = useLanguageStore((s) => s.resolved);
+  const loaded = useLanguageStore((s) => s.loaded);
+  const loadError = useLanguageStore((s) => s.error);
+  const setPreference = useLanguageStore((s) => s.setPreference);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<AppError | null>(null);
+
+  const change = (value: string): void => {
+    const parsed = LanguagePreferenceSchema.safeParse(value);
+    if (!parsed.success) return;
+    setBusy(true);
+    void setPreference(parsed.data).then((result) => {
+      setBusy(false);
+      setError(result.ok ? null : result.error);
+    });
+  };
+
+  const options: ReadonlyArray<{ value: LanguagePreference; label: string }> = [
+    {
+      value: 'system',
+      label: preference === 'system' ? t.system(LANGUAGE_NATIVE_NAME[resolved]) : m.settings.common.system,
+    },
+    { value: 'en', label: LANGUAGE_NATIVE_NAME.en },
+    { value: 'fr', label: LANGUAGE_NATIVE_NAME.fr },
+  ];
+
+  return (
+    <Panel data-testid="settings-general-language">
+      <PanelHeader title={t.title} description={t.description} />
+      <PanelContent>
+        {loadError && !loaded ? (
+          <p
+            data-testid="language-load-error"
+            data-error-code={loadError.code}
+            className="pb-2 text-sm text-destructive select-text"
+          >
+            {t.unavailable} (<span className="font-mono text-2xs">{loadError.code}</span>):{' '}
+            {errorMessage(loadError, language)}
+          </p>
+        ) : null}
+        <Field label={t.label} testId="language-field" hint={preference === 'system' ? t.hintSystem : t.hintExplicit}>
+          <div className="w-48">
+            <NativeSelect
+              data-testid="language-select"
+              aria-label={t.label}
+              value={preference}
+              disabled={busy}
+              onChange={(event) => change(event.target.value)}
+            >
+              {options.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+          <ErrorLine error={error} testId="language-error" />
+        </Field>
+      </PanelContent>
+    </Panel>
   );
 }
 
@@ -45,11 +124,13 @@ function usePreferenceUpdate(): {
 function LoadError() {
   const loaded = useGeneralStore((s) => s.loaded);
   const error = useGeneralStore((s) => s.error);
+  const m = useMessages();
+  const language = useLanguage();
   if (loaded || !error) return null;
   return (
     <p data-testid="general-load-error" className="pb-2 text-sm text-destructive select-text">
-      General settings are unavailable (<span className="font-mono text-2xs">{error.code}</span>): {error.message}{' '}
-      TermHub uses the defaults.
+      {m.settings.general.unavailable} (<span className="font-mono text-2xs">{error.code}</span>):{' '}
+      {errorMessage(error, language)} {m.settings.common.usesDefaults}
     </p>
   );
 }
@@ -66,6 +147,8 @@ export function StartupSettings() {
   const setLaunchAtLogin = useGeneralStore((s) => s.setLaunchAtLogin);
   const openLoginItemsSettings = useGeneralStore((s) => s.openLoginItemsSettings);
   const { preferences, busy, error, update } = usePreferenceUpdate();
+  const m = useMessages();
+  const t = m.settings.general;
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginError, setLoginError] = useState<AppError | null>(null);
 
@@ -76,7 +159,7 @@ export function StartupSettings() {
     return () => window.removeEventListener('focus', onFocus);
   }, [load]);
 
-  const view = describeLoginItem(loginItem);
+  const view = describeLoginItem(loginItem, t);
 
   const toggleLogin = (enabled: boolean): void => {
     setLoginBusy(true);
@@ -92,11 +175,11 @@ export function StartupSettings() {
 
   return (
     <Panel data-testid="settings-general-startup">
-      <PanelHeader title="Startup" description="What happens when you log in and when TermHub starts." />
+      <PanelHeader title={t.startupTitle} description={t.startupDescription} />
       <PanelContent>
         <LoadError />
         <Field
-          label="Launch at login"
+          label={t.launchAtLogin}
           testId="general-login-item"
           hint={
             <span
@@ -123,28 +206,24 @@ export function StartupSettings() {
               checked={view.checked}
               disabled={view.disabled || loginBusy}
               onChange={toggleLogin}
-              label="Launch TermHub at login"
+              label={t.launchAtLoginSwitch}
               testId="general-launch-at-login"
             />
             {view.requiresApproval ? (
               <Button variant="outline" size="sm" data-testid="general-open-login-items" onClick={openSystemSettings}>
                 <ExternalLink />
-                Open Login Items settings
+                {t.openLoginItems}
               </Button>
             ) : null}
           </div>
           <ErrorLine error={loginError} testId="general-login-item-error" />
         </Field>
-        <Field
-          label="Restore workspace"
-          testId="general-restore-workspace-field"
-          hint="On: the last tabs, splits and selected project come back at startup. Off: TermHub starts on an empty workspace. Either way, sessions are checked against tmux and lost ones are listed."
-        >
+        <Field label={t.restoreWorkspace} testId="general-restore-workspace-field" hint={t.restoreWorkspaceHint}>
           <Switch
             checked={preferences.restoreWorkspace}
             disabled={busy}
             onChange={(restoreWorkspace) => update({ restoreWorkspace })}
-            label="Restore workspace on startup"
+            label={t.restoreWorkspaceSwitch}
             testId="general-restore-workspace"
           />
           <ErrorLine error={error} testId="general-startup-error" />
@@ -161,38 +240,33 @@ export function StartupSettings() {
  */
 export function ConfirmationSettings() {
   const { preferences, busy, error, update } = usePreferenceUpdate();
+  const t = useMessages().settings.general;
 
   return (
     <Panel data-testid="settings-general-confirmations">
-      <PanelHeader title="Confirmations" description="Dialogs shown before an action you might regret." />
+      <PanelHeader title={t.confirmationsTitle} description={t.confirmationsDescription} />
       <PanelContent>
-        <Field
-          label="Quitting"
-          hint="Only for ⌘Q or TermHub › Quit TermHub. Closing the window never asks. Quitting never stops your sessions."
-        >
+        <Field label={t.quitting} hint={t.quittingHint}>
           <Switch
             checked={preferences.confirmBeforeQuit}
             disabled={busy}
             onChange={(confirmBeforeQuit) => update({ confirmBeforeQuit })}
-            label="Confirm before quitting"
+            label={t.confirmQuit}
             testId="general-confirm-quit"
           />
         </Field>
-        <Field
-          label="Deleting sessions"
-          hint="Only for sessions that are already stopped: TermHub forgets their metadata. A running session must be stopped first, and stopping is always confirmed."
-        >
+        <Field label={t.deletingSessions} hint={t.deletingSessionsHint}>
           <Switch
             checked={preferences.confirmSessionDeletion}
             disabled={busy}
             onChange={(confirmSessionDeletion) => update({ confirmSessionDeletion })}
-            label="Confirm before deleting sessions"
+            label={t.confirmSessionDeletion}
             testId="general-confirm-session-deletion"
           />
         </Field>
-        <Field label="Deleting projects">
+        <Field label={t.deletingProjects}>
           <span data-testid="general-confirm-project-deletion" className="text-sm text-foreground/90">
-            Always confirmed
+            {t.alwaysConfirmed}
           </span>
         </Field>
         <ErrorLine error={error} testId="general-confirmations-error" />

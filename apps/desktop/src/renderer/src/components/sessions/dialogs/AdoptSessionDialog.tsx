@@ -21,6 +21,7 @@ import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 
 import { DialogError, FieldHint, FieldLabel, SessionSummary } from './form';
+import { useMessages } from '@renderer/stores/language-store';
 
 /** Links an unlinked managed tmux session to a project. It keeps running untouched. */
 export function AdoptSessionDialog({ sessionName, onClose }: { sessionName: string; onClose: () => void }) {
@@ -42,7 +43,9 @@ export function AdoptSessionDialog({ sessionName, onClose }: { sessionName: stri
   const nameId = useId();
   const nameHintId = useId();
 
-  const validation = validateSessionName(name);
+  const m = useMessages();
+  const t = m.sessions.adopt;
+  const validation = validateSessionName(name, m.sessions.validation);
   const canSubmit = !submitting && validation === null && projectId !== '';
 
   const onSubmit = async (event: FormEvent): Promise<void> => {
@@ -61,14 +64,14 @@ export function AdoptSessionDialog({ sessionName, onClose }: { sessionName: stri
       <DialogContent data-testid="adopt-session-dialog">
         <form onSubmit={(event) => void onSubmit(event)} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4" noValidate>
           <DialogHeader>
-            <DialogTitle>Add to a project</DialogTitle>
-            <DialogDescription>Links this tmux session to a project as a TermHub session.</DialogDescription>
+            <DialogTitle>{t.title}</DialogTitle>
+            <DialogDescription>{t.description}</DialogDescription>
           </DialogHeader>
 
-          <SessionSummary name="Unlinked tmux session" detail={sessionName} />
+          <SessionSummary name={t.summaryName} detail={sessionName} />
 
           <div className="grid gap-1.5">
-            <FieldLabel htmlFor={projectFieldId}>Project</FieldLabel>
+            <FieldLabel htmlFor={projectFieldId}>{m.sessions.fields.project}</FieldLabel>
             <NativeSelect
               id={projectFieldId}
               data-testid="adopt-session-project"
@@ -87,7 +90,7 @@ export function AdoptSessionDialog({ sessionName, onClose }: { sessionName: stri
           </div>
 
           <div className="grid gap-1.5">
-            <FieldLabel htmlFor={nameId}>Name</FieldLabel>
+            <FieldLabel htmlFor={nameId}>{m.sessions.fields.name}</FieldLabel>
             <Input
               id={nameId}
               data-testid="adopt-session-name"
@@ -111,7 +114,7 @@ export function AdoptSessionDialog({ sessionName, onClose }: { sessionName: stri
 
           <p className="flex gap-2 text-sm text-muted-foreground">
             <Info className="mt-0.5 size-3.5 shrink-0 text-info" />
-            <span>Nothing is restarted: its processes keep running as they are.</span>
+            <span>{t.nothingRestarted}</span>
           </p>
 
           {error ? <DialogError testId="adopt-session-error" error={error} /> : null}
@@ -120,12 +123,12 @@ export function AdoptSessionDialog({ sessionName, onClose }: { sessionName: stri
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="ghost" disabled={submitting}>
-                Cancel
+                {m.common.cancel}
               </Button>
             </DialogClose>
             <Button type="submit" data-testid="adopt-session-submit" disabled={!canSubmit}>
               {submitting ? <Loader2 className="animate-spin" /> : null}
-              Add to project
+              {t.submit}
             </Button>
           </DialogFooter>
         </form>

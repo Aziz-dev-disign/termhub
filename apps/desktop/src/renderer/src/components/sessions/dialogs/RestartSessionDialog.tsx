@@ -13,7 +13,6 @@ import {
   DialogTitle,
 } from '@renderer/components/ui/dialog';
 import {
-  AGENT_STATUS_LABEL,
   findAgent,
   isAgentSession,
   supportsLaunchMode,
@@ -23,6 +22,7 @@ import type { AppError } from '@renderer/lib/app-error';
 import { AGENT_LABEL } from '@renderer/lib/session-status';
 import { cn } from '@renderer/lib/utils';
 import { useAgentsStore } from '@renderer/stores/agents-store';
+import { useMessages } from '@renderer/stores/language-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 
 import { SessionStatusBadge } from '../SessionStatusBadge';
@@ -47,6 +47,8 @@ export function RestartSessionDialog({
   onClose: () => void;
 }) {
   const restart = useSessionsStore((s) => s.restart);
+  const m = useMessages();
+  const t = m.sessions.restart;
   const [runCommand, setRunCommand] = useState(false);
   const agentSession = isAgentSession(session.agentType);
   const [agentAction, setAgentAction] = useState<RestartAgentAction>(
@@ -76,10 +78,10 @@ export function RestartSessionDialog({
     <Dialog open onOpenChange={(open) => (open || submitting ? undefined : onClose())}>
       <DialogContent data-testid="restart-session-dialog">
         <DialogHeader>
-          <DialogTitle>Restart this session?</DialogTitle>
+          <DialogTitle>{t.title}</DialogTitle>
           <DialogDescription>
-            A new tmux session with a fresh login shell starts in the working directory.
-            {agentSession ? ` Choose whether ${AGENT_LABEL[session.agentType]} starts in it.` : ''}
+            {t.description}
+            {agentSession ? t.chooseAgent(AGENT_LABEL[session.agentType]) : ''}
           </DialogDescription>
         </DialogHeader>
 
@@ -91,10 +93,7 @@ export function RestartSessionDialog({
 
         <p className="flex gap-2 text-sm text-muted-foreground">
           <Info className="mt-0.5 size-3.5 shrink-0 text-info" />
-          <span>
-            The previous process and its memory state cannot be restored. Anything that was running must be
-            started again.
-          </span>
+          <span>{t.memoryLost}</span>
         </p>
 
         {session.startupUnreadable ? <StartupUnreadableNotice /> : null}
@@ -117,7 +116,7 @@ export function RestartSessionDialog({
                 onChange={(event) => setRunCommand(event.target.checked)}
                 className="size-3.5 accent-[var(--th-accent)]"
               />
-              Also run the startup command
+              {t.runStartupCommand}
             </span>
             <code className="block truncate pl-5.5 font-mono text-xs text-foreground/80 select-text" title={command}>
               {command}
@@ -130,12 +129,12 @@ export function RestartSessionDialog({
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="ghost" autoFocus disabled={submitting}>
-              Cancel
+              {m.common.cancel}
             </Button>
           </DialogClose>
           <Button data-testid="restart-session-confirm" disabled={submitting} onClick={() => void onConfirm()}>
             {submitting ? <Loader2 className="animate-spin" /> : <RotateCcw />}
-            Restart
+            {t.confirm}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -145,6 +144,7 @@ export function RestartSessionDialog({
 
 /** The stored startup configuration was unreadable: the restart runs a plain shell, never a guessed command. */
 export function StartupUnreadableNotice({ className }: { className?: string }) {
+  const m = useMessages();
   return (
     <p
       data-testid="startup-unreadable-notice"
@@ -154,10 +154,7 @@ export function StartupUnreadableNotice({ className }: { className?: string }) {
       )}
     >
       <AlertTriangle className="mt-px size-3.5 shrink-0 text-warning" />
-      <span>
-        The saved startup settings of this session could not be read. A restart runs a plain login shell; no startup
-        command is run.
-      </span>
+      <span>{m.sessions.restart.startupUnreadable}</span>
     </p>
   );
 }
@@ -188,49 +185,51 @@ function AgentActionChoice({
     void loadAgents();
   }, [loadAgents]);
 
+  const m = useMessages();
+  const t = m.sessions.restart;
   const name = AGENT_LABEL[session.agentType];
   const info: AgentInfo | null = findAgent(agents, session.agentType);
   /** Unknown detection (not loaded): Main validates anyway, nothing is disabled up front. */
   const unavailable = info !== null && info.status !== 'available';
   const unsupported = (mode: 'continue-last' | 'resume' | 'picker'): string | null =>
     info !== null && info.status === 'available' && !supportsLaunchMode(info.capabilities, mode)
-      ? `Not supported by this ${name} version.`
+      ? t.unsupported(name)
       : null;
-  const notAvailable = unavailable ? `${name} is not available.` : null;
+  const notAvailable = unavailable ? t.notAvailable(name) : null;
 
   const options: ActionOption[] = [
     {
       action: 'resume',
-      label: 'Resume the recorded conversation',
+      label: t.actions.resume,
       hint: session.externalSessionId ?? '',
       disabledReason:
         notAvailable ??
         (session.externalSessionId === null
-          ? 'No conversation id was recorded for this session. Use "Continue the most recent" or "Pick a conversation".'
+          ? t.actions.noRecordedId
           : unsupported('resume')),
     },
     {
       action: 'continue-last',
-      label: 'Continue the most recent conversation',
-      hint: `${name}'s most recent conversation in this directory`,
+      label: t.actions.continueLast,
+      hint: t.actions.continueLastHint(name),
       disabledReason: notAvailable ?? unsupported('continue-last'),
     },
     {
       action: 'picker',
-      label: 'Pick a conversation',
-      hint: `${name}'s own conversation picker`,
+      label: t.actions.picker,
+      hint: t.actions.pickerHint(name),
       disabledReason: notAvailable ?? unsupported('picker'),
     },
     {
       action: 'new',
-      label: 'Start a new conversation',
-      hint: `A fresh ${name} conversation`,
+      label: t.actions.new,
+      hint: t.actions.newHint(name),
       disabledReason: notAvailable,
     },
     {
       action: 'none',
-      label: 'Shell only',
-      hint: `Do not start ${name}; you can start it yourself`,
+      label: t.actions.none,
+      hint: t.actions.noneHint(name),
       disabledReason: null,
     },
   ];
@@ -253,8 +252,9 @@ function AgentActionChoice({
         >
           <AlertTriangle className="mt-px size-3.5 shrink-0 text-warning" />
           <span className="min-w-0 break-words select-text">
-            {AGENT_STATUS_LABEL[info.status]}
-            {info.reason ? `: ${info.reason}` : ''}. Only the shell can be started.
+            {m.agents.status[info.status]}
+            {info.reason ? `: ${info.reason}` : ''}
+            {t.onlyShell}
           </span>
         </p>
       ) : null}
@@ -284,7 +284,7 @@ function AgentActionChoice({
                 <span className={cn('block text-sm text-foreground/90', disabled && 'text-muted-foreground')}>
                   {option.label}
                   {option.action === 'none' ? (
-                    <span className="ml-1.5 text-2xs text-subtle-foreground">default</span>
+                    <span className="ml-1.5 text-2xs text-subtle-foreground">{t.defaultTag}</span>
                   ) : null}
                 </span>
                 {disabled ? (

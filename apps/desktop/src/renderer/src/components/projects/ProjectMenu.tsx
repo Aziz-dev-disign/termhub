@@ -11,6 +11,7 @@ import {
 } from '@renderer/components/ui/dropdown-menu';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useUiStore } from '@renderer/stores/ui-store';
+import { useMessages } from '@renderer/stores/language-store';
 
 interface ProjectMenuProps {
   project: Project;
@@ -22,6 +23,7 @@ interface ProjectMenuProps {
 
 /** Per-project actions, opened from the "⋯" button or a right click on the item. */
 export function ProjectMenu({ project, open, onOpenChange, children }: ProjectMenuProps) {
+  const t = useMessages().projects.menu;
   const openDialog = useProjectsStore((s) => s.openDialog);
   const toggleFavorite = useProjectsStore((s) => s.toggleFavorite);
   const locateWithPicker = useProjectsStore((s) => s.locateWithPicker);
@@ -35,29 +37,29 @@ export function ProjectMenu({ project, open, onOpenChange, children }: ProjectMe
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange} modal={false}>
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="bottom" aria-label={`${project.name} actions`}>
+      <DropdownMenuContent align="start" side="bottom" aria-label={t.ariaLabel(project.name)}>
         <DropdownMenuItem
           data-testid="project-menu-edit"
           onSelect={() => openDialog({ kind: 'edit', projectId: project.id })}
         >
           <Pencil />
-          Edit…
+          {t.edit}
         </DropdownMenuItem>
         <DropdownMenuItem
           data-testid="project-menu-appearance"
           onSelect={() => useUiStore.getState().openAppearanceSettings({ kind: 'project', projectId: project.id })}
         >
           <Palette />
-          Terminal appearance…
+          {t.appearance}
         </DropdownMenuItem>
         <DropdownMenuItem data-testid="project-menu-favorite" onSelect={() => void toggleFavorite(project.id)}>
           {project.isFavorite ? <StarOff /> : <Star />}
-          {project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+          {project.isFavorite ? t.removeFavorite : t.addFavorite}
         </DropdownMenuItem>
         {unavailable ? (
           <DropdownMenuItem data-testid="project-menu-locate" onSelect={() => void locate()}>
             <FolderSearch />
-            Locate folder…
+            {t.locate}
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuSeparator />
@@ -67,7 +69,7 @@ export function ProjectMenu({ project, open, onOpenChange, children }: ProjectMe
           onSelect={() => openDialog({ kind: 'delete', projectId: project.id })}
         >
           <Trash2 />
-          Remove from TermHub…
+          {t.remove}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

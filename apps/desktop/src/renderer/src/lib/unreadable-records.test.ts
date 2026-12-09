@@ -12,6 +12,10 @@ import {
   unreadableTotal,
   warningText,
 } from './unreadable-records';
+import { MESSAGES } from './i18n/messages';
+
+const en = MESSAGES.en.recovery.unreadable;
+const fr = MESSAGES.fr.recovery.unreadable;
 
 function session(overrides: Partial<UnreadableRecord> = {}): UnreadableRecord {
   return {
@@ -51,13 +55,21 @@ describe('unreadableTotal', () => {
 
 describe('warningText', () => {
   it('always says the records were not deleted', () => {
-    expect(warningText(null, 1)).toBe('1 session record could not be read and is hidden; it was not deleted.');
-    expect(warningText([session(), session({ id: 's2' })], 2)).toBe(
+    expect(warningText(null, 1, en)).toBe('1 session record could not be read and is hidden; it was not deleted.');
+    expect(warningText([session(), session({ id: 's2' })], 2, en)).toBe(
       '2 session records could not be read and are hidden; they were not deleted.',
     );
-    expect(warningText([project()], 1)).toBe('1 project record could not be read and is hidden; it was not deleted.');
-    expect(warningText([session(), project(), project({ id: 'p8' })], 3)).toBe(
+    expect(warningText([project()], 1, en)).toBe('1 project record could not be read and is hidden; it was not deleted.');
+    expect(warningText([session(), project(), project({ id: 'p8' })], 3, en)).toBe(
       '3 records (1 session, 2 projects) could not be read and are hidden; they were not deleted.',
+    );
+  });
+  it('is translated in French (singular for 1)', () => {
+    expect(warningText([project()], 1, fr)).toBe(
+      "1 enregistrement de projet n'a pas pu être lu et est masqué ; il n'a pas été supprimé.",
+    );
+    expect(warningText(null, 2, fr)).toBe(
+      "2 enregistrements de session n'ont pas pu être lus et sont masqués ; ils n'ont pas été supprimés.",
     );
   });
   it('counts by table', () => {
@@ -67,28 +79,28 @@ describe('warningText', () => {
 
 describe('recordDetails', () => {
   it('shows the tmux name and working directory of a session', () => {
-    expect(recordDetails(session())).toEqual([
+    expect(recordDetails(session(), en)).toEqual([
       { label: 'tmux session', value: 'termhub_abc' },
       { label: 'Working directory', value: '/work/app' },
     ]);
-    expect(recordDetails(session({ tmuxSessionName: null, path: null }))).toEqual([
+    expect(recordDetails(session({ tmuxSessionName: null, path: null }), en)).toEqual([
       { label: 'tmux session', value: 'unknown' },
     ]);
   });
   it('shows the folder of a project', () => {
-    expect(recordDetails(project())).toEqual([{ label: 'Folder', value: '/work/lib' }]);
-    expect(recordDetails(project({ path: null }))).toEqual([{ label: 'Folder', value: 'unknown' }]);
+    expect(recordDetails(project(), en)).toEqual([{ label: 'Folder', value: '/work/lib' }]);
+    expect(recordDetails(project({ path: null }), en)).toEqual([{ label: 'Folder', value: 'unknown' }]);
   });
 });
 
 describe('deleteBlockedReason', () => {
   it('blocks a project still referenced by sessions', () => {
-    expect(deleteBlockedReason(project({ referencingSessions: 2 }))).toMatch(/^Used by 2 sessions\. Delete those sessions first/);
-    expect(deleteBlockedReason(project({ referencingSessions: 1 }))).toMatch(/^Used by 1 session\. Delete that session first/);
+    expect(deleteBlockedReason(project({ referencingSessions: 2 }), en)).toMatch(/^Used by 2 sessions\. Delete those sessions first/);
+    expect(deleteBlockedReason(project({ referencingSessions: 1 }), en)).toMatch(/^Used by 1 session\. Delete that session first/);
   });
   it('allows unreferenced projects and every session', () => {
-    expect(deleteBlockedReason(project())).toBeNull();
-    expect(deleteBlockedReason(session({ referencingSessions: 5 }))).toBeNull();
+    expect(deleteBlockedReason(project(), en)).toBeNull();
+    expect(deleteBlockedReason(session({ referencingSessions: 5 }), en)).toBeNull();
   });
 });
 
@@ -103,13 +115,13 @@ describe('deleteRequest', () => {
 
 describe('deleteConsequences', () => {
   it('says the tmux session keeps running and no file is touched', () => {
-    const lines = deleteConsequences(session()).join(' ');
+    const lines = deleteConsequences(session(), en).join(' ');
     expect(lines).toContain('termhub_abc is not stopped');
     expect(lines).toContain('can then be added to a project');
     expect(lines).toContain('No file or folder is touched');
   });
   it('says the project folder is not touched', () => {
-    const lines = deleteConsequences(project()).join(' ');
+    const lines = deleteConsequences(project(), en).join(' ');
     expect(lines).toContain('/work/lib is not touched');
     expect(lines).toContain('No tmux session is stopped');
   });
@@ -122,9 +134,9 @@ describe('errors', () => {
     expect(isUnreadableConflict(null)).toBe(false);
   });
   it('describes the review errors', () => {
-    expect(describeUnreadableError({ context: 'system', code: 'RECORD_NOT_UNREADABLE', message: 'x' })).toMatch(
+    expect(describeUnreadableError({ code: 'RECORD_NOT_UNREADABLE' }, 'x', en)).toMatch(
       /readable again or no longer exists/,
     );
-    expect(describeUnreadableError({ context: 'system', code: 'OTHER', message: 'raw' })).toBe('raw');
+    expect(describeUnreadableError({ code: 'OTHER' }, 'raw', en)).toBe('raw');
   });
 });

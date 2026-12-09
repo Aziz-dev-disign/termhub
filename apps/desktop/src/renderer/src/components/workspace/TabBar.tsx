@@ -10,13 +10,17 @@ import { PANE_STATE_META } from '@renderer/lib/pane-state-meta';
 import { splitBlockedReason, type LayoutTab } from '@renderer/lib/workspace-layout';
 import { cn } from '@renderer/lib/utils';
 import { useWorkspaceStore } from '@renderer/stores/workspace-store';
+import { useMessages } from '@renderer/stores/language-store';
 
 function TabItem({ tab, index, active }: { tab: LayoutTab; index: number; active: boolean }) {
   const panes = layoutPanes(tab.root);
   const activePane = panes.find((p) => p.paneId === tab.activePaneId) ?? panes[0];
   const session = usePaneSession(activePane?.paneId ?? '', activePane?.target ?? { kind: 'empty' });
   const meta = PANE_STATE_META[session.state];
-  const name = session.record?.name ?? session.tmuxName ?? 'New tab';
+  const m = useMessages();
+  const t = m.workspace.tabs;
+  const stateLabel = m.workspace.paneState[session.state];
+  const name = session.record?.name ?? session.tmuxName ?? t.newTab;
   const extra = panes.length > 1 ? `+${panes.length - 1}` : null;
   const shortcut = index < 9 ? ` (⌘${index + 1})` : '';
 
@@ -28,7 +32,7 @@ function TabItem({ tab, index, active }: { tab: LayoutTab; index: number; active
       data-tab-id={tab.id}
       data-active={active ? 'true' : 'false'}
       data-pane-count={panes.length}
-      title={`${name}${extra ? ` and ${panes.length - 1} more` : ''}${shortcut}`}
+      title={`${name}${extra ? t.andMore(panes.length - 1) : ''}${shortcut}`}
       onMouseDown={(event) => {
         // Middle click closes the tab (detach only), like browsers.
         if (event.button === 1) {
@@ -49,7 +53,7 @@ function TabItem({ tab, index, active }: { tab: LayoutTab; index: number; active
         onClick={() => void useWorkspaceStore.getState().activateTab(tab.id)}
         className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
       >
-        <StatusIndicator state={meta.indicator} label={meta.label} />
+        <StatusIndicator state={meta.indicator} label={stateLabel} />
         {session.record ? (
           <AgentIcon
             agentType={session.record.agentType}
@@ -67,7 +71,7 @@ function TabItem({ tab, index, active }: { tab: LayoutTab; index: number; active
       </button>
       <IconButton
         size="sm"
-        label="Close tab — its sessions keep running"
+        label={t.closeTab}
         data-testid="tab-close-btn"
         className={cn('ml-auto', active ? 'opacity-80' : 'opacity-0 group-hover:opacity-80 focus-visible:opacity-100')}
         onClick={() => void useWorkspaceStore.getState().closeTab(tab.id)}
@@ -79,8 +83,8 @@ function TabItem({ tab, index, active }: { tab: LayoutTab; index: number; active
 }
 
 const SPLITS = [
-  { direction: 'row', label: 'Split right', shortcut: '⌘D', testId: 'split-right-btn', Icon: Columns2 },
-  { direction: 'column', label: 'Split down', shortcut: '⇧⌘D', testId: 'split-down-btn', Icon: Rows2 },
+  { direction: 'row', labelKey: 'splitRight', shortcut: '⌘D', testId: 'split-right-btn', Icon: Columns2 },
+  { direction: 'column', labelKey: 'splitDown', shortcut: '⇧⌘D', testId: 'split-down-btn', Icon: Rows2 },
 ] as const;
 
 /**
@@ -90,13 +94,20 @@ const SPLITS = [
  * events: the tooltip sits on its wrapper.
  */
 function SplitButtons() {
-  const blocked = useWorkspaceStore((s) => splitBlockedReason(s.tabs.find((t) => t.id === s.activeTabId)));
+  const m = useMessages();
+  const blocked = useWorkspaceStore((s) =>
+    splitBlockedReason(
+      s.tabs.find((t) => t.id === s.activeTabId),
+      m.workspace,
+    ),
+  );
   return (
     <div
       data-testid="split-controls"
       className="sticky right-0 ml-auto flex shrink-0 items-center gap-0.5 border-l border-border-subtle bg-background pl-1.5"
     >
-      {SPLITS.map(({ direction, label, shortcut, testId, Icon }) => {
+      {SPLITS.map(({ direction, labelKey, shortcut, testId, Icon }) => {
+        const label = m.workspace.tabs[labelKey];
         const title = blocked === null ? `${label} (${shortcut})` : `${label} (${shortcut}) — ${blocked}`;
         return (
           <span key={direction} title={title} className="inline-flex">
@@ -120,19 +131,20 @@ function SplitButtons() {
 export function TabBar() {
   const tabs = useWorkspaceStore((s) => s.tabs);
   const activeTabId = useWorkspaceStore((s) => s.activeTabId);
+  const m = useMessages();
 
   return (
     <div
       data-testid="tab-bar"
       role="tablist"
-      aria-label="Workspace tabs"
+      aria-label={m.workspace.tabs.tabList}
       className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b border-border-subtle bg-background px-2 [scrollbar-width:none]"
     >
       {tabs.map((tab, index) => (
         <TabItem key={tab.id} tab={tab} index={index} active={tab.id === activeTabId} />
       ))}
       <IconButton
-        label="New tab (⌘T)"
+        label={m.workspace.tabs.newTabButton}
         data-testid="new-tab-btn"
         className="shrink-0"
         onClick={() => void useWorkspaceStore.getState().newTab()}

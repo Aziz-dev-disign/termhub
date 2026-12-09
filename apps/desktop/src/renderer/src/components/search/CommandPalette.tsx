@@ -39,30 +39,31 @@ import { useUiStore } from '@renderer/stores/ui-store';
 import { useTerminalStore } from '@renderer/stores/terminal-store';
 import { useWorkspacePreferencesStore } from '@renderer/stores/workspace-preferences-store';
 import { useWorkspaceStore } from '@renderer/stores/workspace-store';
+import type { Messages } from '@renderer/lib/i18n/messages';
+import { getMessages, useMessages } from '@renderer/stores/language-store';
 
 interface PaletteAction {
-  id: string;
-  name: string;
-  keywords: string[];
+  id: keyof Messages['search']['actions'];
   shortcut: string;
   icon: LucideIcon;
   /** Run through `runAppAction`: the same code path as the shortcut. */
   action: AppAction;
 }
 
-const ACTIONS: readonly PaletteAction[] = [
-  { id: 'new-session', name: 'New session…', keywords: ['create', 'terminal', 'agent'], shortcut: '⌘N', icon: SquarePlus, action: { type: 'new-session' } },
-  { id: 'new-project', name: 'New project…', keywords: ['create', 'add', 'folder'], shortcut: '⇧⌘N', icon: FolderPlus, action: { type: 'new-project' } },
-  { id: 'new-tab', name: 'New tab', keywords: ['workspace', 'open'], shortcut: '⌘T', icon: Plus, action: { type: 'new-tab' } },
-  { id: 'split-right', name: 'Split right', keywords: ['pane', 'side by side', 'vertical', 'columns'], shortcut: '⌘D', icon: Columns2, action: { type: 'split', direction: 'row' } },
-  { id: 'split-down', name: 'Split down', keywords: ['pane', 'top and bottom', 'horizontal', 'rows'], shortcut: '⇧⌘D', icon: Rows2, action: { type: 'split', direction: 'column' } },
-  { id: 'next-tab', name: 'Next tab', keywords: ['switch', 'tabs'], shortcut: '⇧⌘]', icon: ChevronRight, action: { type: 'step-tab', delta: 1 } },
-  { id: 'previous-tab', name: 'Previous tab', keywords: ['switch', 'tabs'], shortcut: '⇧⌘[', icon: ChevronLeft, action: { type: 'step-tab', delta: -1 } },
-  { id: 'find', name: 'Find in terminal…', keywords: ['search', 'text'], shortcut: '⌘F', icon: TextSearch, action: { type: 'find' } },
-  { id: 'clear-terminal', name: 'Clear terminal', keywords: ['erase', 'reset', 'screen'], shortcut: '⇧⌘K', icon: Eraser, action: { type: 'clear-terminal' } },
-  { id: 'settings', name: 'Settings', keywords: ['preferences', 'options'], shortcut: '⌘,', icon: Settings, action: { type: 'settings' } },
-  { id: 'keyboard-shortcuts', name: 'Keyboard shortcuts', keywords: ['keys', 'help', 'settings'], shortcut: '', icon: Keyboard, action: { type: 'keyboard-shortcuts' } },
-];
+/** Palette actions; names and keywords: `m.search.actions[id]`. */
+const ACTIONS = [
+  { id: 'new-session', shortcut: '⌘N', icon: SquarePlus, action: { type: 'new-session' } },
+  { id: 'new-project', shortcut: '⇧⌘N', icon: FolderPlus, action: { type: 'new-project' } },
+  { id: 'new-tab', shortcut: '⌘T', icon: Plus, action: { type: 'new-tab' } },
+  { id: 'split-right', shortcut: '⌘D', icon: Columns2, action: { type: 'split', direction: 'row' } },
+  { id: 'split-down', shortcut: '⇧⌘D', icon: Rows2, action: { type: 'split', direction: 'column' } },
+  { id: 'next-tab', shortcut: '⇧⌘]', icon: ChevronRight, action: { type: 'step-tab', delta: 1 } },
+  { id: 'previous-tab', shortcut: '⇧⌘[', icon: ChevronLeft, action: { type: 'step-tab', delta: -1 } },
+  { id: 'find', shortcut: '⌘F', icon: TextSearch, action: { type: 'find' } },
+  { id: 'clear-terminal', shortcut: '⇧⌘K', icon: Eraser, action: { type: 'clear-terminal' } },
+  { id: 'settings', shortcut: '⌘,', icon: Settings, action: { type: 'settings' } },
+  { id: 'keyboard-shortcuts', shortcut: '', icon: Keyboard, action: { type: 'keyboard-shortcuts' } },
+] as const satisfies readonly PaletteAction[];
 
 type Item = PaletteEntry &
   (
@@ -77,6 +78,7 @@ function buildItems(
   sessions: readonly TermHubSession[],
   unlinked: readonly TmuxSessionInfo[],
   actionContext: PaletteActionContext,
+  m: Messages,
 ): Item[] {
   const byId = new Map(projects.map((p) => [p.id, p]));
   const items: Item[] = [];
@@ -91,7 +93,7 @@ function buildItems(
         project?.name ?? '',
         project?.path ?? '',
         AGENT_LABEL[session.agentType],
-        SESSION_STATUS_META[session.status].label,
+        m.sessions.status[session.status].label,
         session.tmuxSessionName,
       ],
       live: isLiveSession(session),
@@ -100,14 +102,15 @@ function buildItems(
     });
   }
   for (const tmux of unlinked) {
-    items.push({ kind: 'unlinked', id: tmux.name, name: tmux.name, fields: ['unlinked', 'tmux'], live: true, tmux });
+    items.push({ kind: 'unlinked', id: tmux.name, name: tmux.name, fields: m.search.unlinkedKeywords.split(', '), live: true, tmux });
   }
   for (const project of projects) {
     items.push({ kind: 'project', id: project.id, name: project.name, fields: [project.path], project });
   }
   for (const action of ACTIONS) {
     if (!isPaletteActionAvailable(action.id, actionContext)) continue;
-    items.push({ kind: 'action', id: action.id, name: action.name, fields: action.keywords, action });
+    const text = m.search.actions[action.id];
+    items.push({ kind: 'action', id: action.id, name: text.name, fields: text.keywords.split(', '), action });
   }
   return items;
 }
@@ -119,18 +122,11 @@ function currentActionContext(canCreateSession: boolean): PaletteActionContext {
     canCreateSession,
     tabCount: workspace.tabs.length,
     canAddTab: canAddTab(workspace),
-    canSplit: splitBlockedReason(activeTab) === null,
+    canSplit: splitBlockedReason(activeTab, getMessages().workspace) === null,
     hasActiveTerminal: terminalActions(useTerminalStore.getState().activePaneId) !== undefined,
     inWorkspace: useUiStore.getState().view === 'workspace',
   };
 }
-
-const KIND_LABEL: Record<Item['kind'], string> = {
-  session: 'Session',
-  unlinked: 'Unlinked',
-  project: 'Project',
-  action: 'Action',
-};
 
 /**
  * Global search (Cmd+K, CDC §14): projects, TermHub sessions, unlinked tmux
@@ -150,6 +146,8 @@ export function CommandPalette() {
 }
 
 function PaletteContent({ onDone }: { onDone: () => void }) {
+  const m = useMessages();
+  const t = m.search.palette;
   const projects = useProjectsStore((s) => s.projects);
   const sessions = useSessionsStore((s) => s.sessions);
   const unlinked = useSessionsStore((s) => s.unlinked);
@@ -164,8 +162,8 @@ function PaletteContent({ onDone }: { onDone: () => void }) {
   // Read once when the palette opens: the state cannot change underneath it.
   const [actionContext] = useState(() => currentActionContext(databaseAvailable && projects.length > 0));
   const items = useMemo(
-    () => buildItems(projects, sessions, unlinked, actionContext),
-    [projects, sessions, unlinked, actionContext],
+    () => buildItems(projects, sessions, unlinked, actionContext, m),
+    [projects, sessions, unlinked, actionContext, m],
   );
   const results = useMemo(() => rankEntries(items, query).map((r) => r.entry), [items, query]);
   const current = selected >= 0 && selected < results.length ? selected : results.length > 0 ? 0 : -1;
@@ -226,7 +224,7 @@ function PaletteContent({ onDone }: { onDone: () => void }) {
       }}
       className="top-[16%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"
     >
-      <DialogTitle className="sr-only">Search</DialogTitle>
+      <DialogTitle className="sr-only">{t.title}</DialogTitle>
       <div className="flex h-11 items-center gap-2.5 border-b border-border px-3.5">
         <Search aria-hidden className="size-4 shrink-0 text-subtle-foreground" />
         <input
@@ -237,8 +235,8 @@ function PaletteContent({ onDone }: { onDone: () => void }) {
           aria-controls="command-palette-list"
           aria-activedescendant={activeId}
           aria-autocomplete="list"
-          aria-label="Search projects, sessions and actions"
-          placeholder="Search projects, sessions and actions…"
+          aria-label={t.inputLabel}
+          placeholder={t.placeholder}
           spellCheck={false}
           autoComplete="off"
           value={query}
@@ -256,12 +254,12 @@ function PaletteContent({ onDone }: { onDone: () => void }) {
         ref={listRef}
         id="command-palette-list"
         role="listbox"
-        aria-label="Results"
+        aria-label={t.results}
         className="max-h-[min(420px,55vh)] overflow-y-auto p-1.5"
       >
         {results.length === 0 ? (
           <p data-testid="command-palette-empty" className="px-3 py-6 text-center text-sm text-subtle-foreground">
-            {query.trim().length > 0 ? `No results for “${query.trim()}”.` : 'Nothing to search yet.'}
+            {query.trim().length > 0 ? t.noResults(query.trim()) : t.nothing}
           </p>
         ) : (
           results.map((item, index) => (
@@ -281,15 +279,15 @@ function PaletteContent({ onDone }: { onDone: () => void }) {
         <span className="flex items-center gap-1">
           <Kbd>↑</Kbd>
           <Kbd>↓</Kbd>
-          navigate
+          {t.navigate}
         </span>
         <span className="flex items-center gap-1">
           <Kbd>↵</Kbd>
-          open
+          {t.open}
         </span>
         <span className="flex items-center gap-1">
           <Kbd>⌥↵</Kbd>
-          <span data-testid="command-palette-option-hint">open {openTargetPhrase(openSessionIn, true)}</span>
+          <span data-testid="command-palette-option-hint">{t.openTarget(openTargetPhrase(openSessionIn, true, m.workspace))}</span>
         </span>
       </div>
     </DialogContent>
@@ -306,23 +304,26 @@ interface PaletteRowProps {
 }
 
 function PaletteRow({ item, index, selected, onHover, onRun }: PaletteRowProps) {
+  const m = useMessages();
+  const t = m.search.palette;
   let leading: ReactNode;
   let detail: ReactNode = null;
   let trailing: ReactNode = (
-    <span className="shrink-0 text-2xs text-subtle-foreground">{KIND_LABEL[item.kind]}</span>
+    <span className="shrink-0 text-2xs text-subtle-foreground">{t.kind[item.kind]}</span>
   );
   let label: ReactNode = item.name;
 
   switch (item.kind) {
     case 'session': {
       const meta = SESSION_STATUS_META[item.session.status];
+      const status = m.sessions.status[item.session.status];
       leading = (
         <span className="flex w-8 shrink-0 items-center gap-1.5">
-          <StatusIndicator state={meta.indicator} label={meta.label} />
+          <StatusIndicator state={meta.indicator} label={status.label} />
           <SessionAgent agentType={item.session.agentType} />
         </span>
       );
-      detail = `${item.project?.name ?? 'Unknown project'} · ${AGENT_LABEL[item.session.agentType]} · ${meta.short}`;
+      detail = `${item.project?.name ?? m.common.unknownProject} · ${AGENT_LABEL[item.session.agentType]} · ${status.short}`;
       break;
     }
     case 'unlinked': {
@@ -331,12 +332,12 @@ function PaletteRow({ item, index, selected, onHover, onRun }: PaletteRowProps) 
         <span className="flex w-8 shrink-0 items-center">
           <StatusIndicator
             state={attached ? 'running' : 'detached'}
-            label={attached ? 'Client attached' : 'No client attached'}
+            label={attached ? t.clientAttached : t.noClientAttached}
           />
         </span>
       );
       label = <span className="font-mono text-sm">{shortSessionId(item.tmux.name)}</span>;
-      detail = 'Unlinked tmux session';
+      detail = t.unlinkedDetail;
       break;
     }
     case 'project':
@@ -355,7 +356,7 @@ function PaletteRow({ item, index, selected, onHover, onRun }: PaletteRowProps) 
         </span>
       );
       trailing = item.action.shortcut ? <Kbd>{item.action.shortcut}</Kbd> : (
-        <span className="shrink-0 text-2xs text-subtle-foreground">{KIND_LABEL[item.kind]}</span>
+        <span className="shrink-0 text-2xs text-subtle-foreground">{t.kind[item.kind]}</span>
       );
       break;
     }

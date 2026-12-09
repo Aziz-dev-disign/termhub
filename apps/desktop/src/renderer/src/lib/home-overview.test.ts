@@ -112,14 +112,14 @@ describe('activeClaudeSessions', () => {
       session({ id: 's4', projectId: 'p1', agentType: 'claude-code', status: 'process_exited', lastActiveAt: 500 }),
     ];
 
-    const result = activeClaudeSessions(projects, sessions);
+    const result = activeClaudeSessions(projects, sessions, 'Unknown project');
 
     expect(result.map((r) => r.session.id)).toEqual(['s2', 's1']);
     expect(result[0]?.projectName).toBe('Beta');
   });
 
   it('falls back to "Unknown project" for a session whose project is not in the list', () => {
-    const result = activeClaudeSessions([], [session({ id: 's1', projectId: 'ghost', agentType: 'claude-code', status: 'running' })]);
+    const result = activeClaudeSessions([], [session({ id: 's1', projectId: 'ghost', agentType: 'claude-code', status: 'running' })], 'Unknown project');
     expect(result[0]?.projectName).toBe('Unknown project');
   });
 });

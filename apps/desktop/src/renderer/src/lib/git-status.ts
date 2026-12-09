@@ -1,5 +1,10 @@
 import type { GitFileChange, GitStatus, GitStatusRequest } from '@termhub/shared';
 
+import type { Messages } from './i18n/messages';
+
+/** Texts used by the labels below (`m.git`); passed in so the helpers stay pure. */
+export type GitMessages = Messages['git'];
+
 /**
  * Pure helpers for the READ-ONLY Git status (Phase 7): request keys and the
  * labels / data attributes shown by the status bar segment and the project
@@ -43,28 +48,28 @@ export function shortOid(oid: string | null): string | null {
 type RepoStatus = Extract<GitStatus, { state: 'repository' }>;
 
 /** "main", "detached @abc1234", "detached", or "main (no commits)". */
-export function branchLabel(status: RepoStatus): string {
+export function branchLabel(status: RepoStatus, m: GitMessages): string {
   if (status.detached || status.branch === null) {
     const oid = shortOid(status.headOid);
-    return oid ? `detached @${oid}` : 'detached';
+    return oid ? m.detachedAt(oid) : m.detached;
   }
-  return status.initial ? `${status.branch} (no commits)` : status.branch;
+  return status.initial ? m.noCommits(status.branch) : status.branch;
 }
 
 /** "3 changed · 2 untracked", "3 changed", "2 untracked", or "clean". */
-export function countsLabel(status: RepoStatus): string {
+export function countsLabel(status: RepoStatus, m: GitMessages): string {
   const parts: string[] = [];
-  if (status.counts.changed > 0) parts.push(`${status.counts.changed} changed`);
-  if (status.counts.untracked > 0) parts.push(`${status.counts.untracked} untracked`);
-  return parts.length > 0 ? parts.join(' · ') : 'clean';
+  if (status.counts.changed > 0) parts.push(m.changed(status.counts.changed));
+  if (status.counts.untracked > 0) parts.push(m.untracked(status.counts.untracked));
+  return parts.length > 0 ? parts.join(' · ') : m.clean;
 }
 
 /** Compact sync text: "↑2 ↓1", "up to date", "no upstream", "upstream gone". */
-export function syncLabel(status: RepoStatus): string {
+export function syncLabel(status: RepoStatus, m: GitMessages): string {
   const { sync } = status;
-  if (sync.state === 'none') return 'no upstream';
-  if (sync.state === 'gone') return 'upstream gone';
-  if (sync.ahead === 0 && sync.behind === 0) return 'up to date';
+  if (sync.state === 'none') return m.sync.none;
+  if (sync.state === 'gone') return m.sync.gone;
+  if (sync.ahead === 0 && sync.behind === 0) return m.sync.upToDate;
   const parts: string[] = [];
   if (sync.ahead > 0) parts.push(`↑${sync.ahead}`);
   if (sync.behind > 0) parts.push(`↓${sync.behind}`);
@@ -72,38 +77,40 @@ export function syncLabel(status: RepoStatus): string {
 }
 
 /** Long sync sentence (tooltip / panel). Always says the numbers come from the last fetch. */
-export function syncDescription(status: RepoStatus): string {
+export function syncDescription(status: RepoStatus, m: GitMessages): string {
   const { sync } = status;
-  if (sync.state === 'none') return status.detached ? 'Detached HEAD: no upstream' : 'No upstream configured';
-  if (sync.state === 'gone') return `Upstream ${sync.upstream} is gone (as of your last fetch)`;
-  if (sync.ahead === 0 && sync.behind === 0) return `Up to date with ${sync.upstream} (as of your last fetch)`;
-  return `${sync.ahead} ahead, ${sync.behind} behind ${sync.upstream} (as of your last fetch)`;
+  const t = m.syncDescription;
+  if (sync.state === 'none') return status.detached ? t.detachedNone : t.none;
+  if (sync.state === 'gone') return t.gone(sync.upstream);
+  if (sync.ahead === 0 && sync.behind === 0) return t.upToDate(sync.upstream);
+  return t.tracking(sync.ahead, sync.behind, sync.upstream);
 }
 
 /** Multi-line tooltip of the status bar segment. */
-export function gitTooltip(status: GitStatus | null, error: GitFetchError | null): string {
-  if (!status) return error ? `Git status failed: ${error.message}` : 'Checking Git status…';
+export function gitTooltip(status: GitStatus | null, error: GitFetchError | null, m: GitMessages): string {
+  const t = m.tooltip;
+  // `error.message` is shown as given: the caller passes it already localized.
+  if (!status) return error ? t.failed(error.message) : t.checking;
   switch (status.state) {
     case 'unavailable':
-      return `Git unavailable: ${status.reason}`;
+      return t.unavailable(status.reason);
     case 'not-repository':
-      return `Not a Git repository\n${status.directory}`;
+      return `${t.notRepository}\n${status.directory}`;
     case 'missing':
-      return `Folder not found\n${status.directory}`;
+      return `${t.missing}\n${status.directory}`;
     case 'error':
-      return `Git status failed: ${status.reason}\n${status.directory}`;
+      return `${t.failed(status.reason)}\n${status.directory}`;
     case 'repository': {
+      const { counts } = status;
       const lines = [
-        `Branch: ${branchLabel(status)}`,
-        `Main branch: ${status.mainBranch ?? 'not detected'}`,
-        syncDescription(status),
+        t.branch(branchLabel(status, m)),
+        t.mainBranch(status.mainBranch ?? t.notDetected),
+        syncDescription(status, m),
         status.clean
-          ? 'Working tree clean'
-          : `${status.counts.changed} changed (${status.counts.staged} staged, ${status.counts.unstaged} unstaged` +
-            `${status.counts.conflicted > 0 ? `, ${status.counts.conflicted} conflicted` : ''}), ` +
-            `${status.counts.untracked} untracked`,
-        `Repository: ${status.root}`,
-        'Read-only: TermHub never commits, pushes, pulls or fetches.',
+          ? t.workingTreeClean
+          : t.changedDetail(counts.changed, counts.staged, counts.unstaged, counts.conflicted, counts.untracked),
+        t.repository(status.root),
+        t.readOnly,
       ];
       return lines.join('\n');
     }
@@ -111,13 +118,13 @@ export function gitTooltip(status: GitStatus | null, error: GitFetchError | null
 }
 
 /** "just now", "12 s ago", "3 min ago", "2 h ago". */
-export function checkedAgo(checkedAt: number, now: number): string {
+export function checkedAgo(checkedAt: number, now: number, m: GitMessages): string {
   const seconds = Math.max(0, Math.floor((now - checkedAt) / 1000));
-  if (seconds < 2) return 'just now';
-  if (seconds < 60) return `${seconds} s ago`;
+  if (seconds < 2) return m.ago.justNow;
+  if (seconds < 60) return m.ago.seconds(seconds);
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} min ago`;
-  return `${Math.floor(minutes / 60)} h ago`;
+  if (minutes < 60) return m.ago.minutes(minutes);
+  return m.ago.hours(Math.floor(minutes / 60));
 }
 
 /** `data-*` attributes shared by `statusbar-git` and `git-panel` (QA contract). */
@@ -145,13 +152,14 @@ export function gitDataAttributes(
   };
 }
 
-export const FILE_KIND_META: Record<GitFileChange['kind'], { letter: string; label: string; tone: string }> = {
-  modified: { letter: 'M', label: 'Modified', tone: 'text-warning' },
-  added: { letter: 'A', label: 'Added', tone: 'text-success' },
-  deleted: { letter: 'D', label: 'Deleted', tone: 'text-destructive' },
-  renamed: { letter: 'R', label: 'Renamed', tone: 'text-info' },
-  copied: { letter: 'C', label: 'Copied', tone: 'text-info' },
-  'type-changed': { letter: 'T', label: 'Type changed', tone: 'text-warning' },
-  unmerged: { letter: 'U', label: 'Conflicted', tone: 'text-destructive' },
-  untracked: { letter: '?', label: 'Untracked', tone: 'text-muted-foreground' },
+/** Letter (Git's porcelain letter, not translated) and tone of a file change; label: `m.git.fileKind`. */
+export const FILE_KIND_META: Record<GitFileChange['kind'], { letter: string; tone: string }> = {
+  modified: { letter: 'M', tone: 'text-warning' },
+  added: { letter: 'A', tone: 'text-success' },
+  deleted: { letter: 'D', tone: 'text-destructive' },
+  renamed: { letter: 'R', tone: 'text-info' },
+  copied: { letter: 'C', tone: 'text-info' },
+  'type-changed': { letter: 'T', tone: 'text-warning' },
+  unmerged: { letter: 'U', tone: 'text-destructive' },
+  untracked: { letter: '?', tone: 'text-muted-foreground' },
 };

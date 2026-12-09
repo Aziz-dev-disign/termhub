@@ -16,6 +16,7 @@ import {
   importSuccessText,
 } from '@renderer/lib/onboarding';
 import { useOnboardingStore } from '@renderer/stores/onboarding-store';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 
 /**
  * Phase 10: one-time offer, on the first launch of the installed app, to copy
@@ -24,6 +25,8 @@ import { useOnboardingStore } from '@renderer/stores/onboarding-store';
  * modified. "Not now" is remembered for this launch only.
  */
 export function ImportDevDataDialog() {
+  const t = useMessages().onboarding.importDialog;
+  const language = useLanguage();
   const offer = useOnboardingStore((s) => s.importOffer);
   const skip = useOnboardingStore((s) => s.skipImport);
   const confirm = useOnboardingStore((s) => s.confirmImport);
@@ -44,11 +47,9 @@ export function ImportDevDataDialog() {
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent data-testid="import-dev-data-dialog" showCloseButton={!running}>
         <DialogHeader>
-          <DialogTitle>Import your projects and sessions from the development version?</DialogTitle>
+          <DialogTitle>{t.title}</DialogTitle>
           <DialogDescription>
-            {done
-              ? 'Your projects and sessions are now in this app.'
-              : `Found in the development version: ${formatImportCounts(offer.counts)}.`}
+            {done ? t.doneDescription : t.found(formatImportCounts(offer.counts, language))}
           </DialogDescription>
         </DialogHeader>
 
@@ -62,17 +63,17 @@ export function ImportDevDataDialog() {
           >
             <span className="flex items-start gap-2">
               <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" />
-              {importSuccessText(offer.imported)}
+              {importSuccessText(offer.imported, language)}
             </span>
             <span className="pl-5.5 text-xs text-muted-foreground">
-              tmux sessions that are still running re-attach; the others are listed as interrupted.
+              {t.reattachNote}
             </span>
           </div>
         ) : (
           <ul className="grid list-disc gap-1.5 pl-5 text-sm text-foreground/85">
-            <li>The development database is copied; it is not modified or moved.</li>
-            <li>This app has no project yet, so nothing here is replaced.</li>
-            <li>Sessions still running in tmux re-attach after the import. No command or agent is started.</li>
+            <li>{t.copiedNote}</li>
+            <li>{t.nothingReplaced}</li>
+            <li>{t.noRestart}</li>
           </ul>
         )}
 
@@ -84,24 +85,24 @@ export function ImportDevDataDialog() {
             className="flex items-start gap-2 rounded-md border border-destructive/35 bg-destructive/8 px-3 py-2 text-sm"
           >
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
-            <span className="min-w-0 break-words select-text">{describeImportError(offer.error)}</span>
+            <span className="min-w-0 break-words select-text">{describeImportError(offer.error, language)}</span>
           </div>
         ) : null}
 
         <DialogFooter>
           {done ? (
             <Button data-testid="import-dev-data-close" autoFocus onClick={closeResult}>
-              Done
+              {t.done}
             </Button>
           ) : (
             <>
               <Button variant="ghost" data-testid="import-dev-data-skip" disabled={running} onClick={skip}>
-                {offer.phase === 'error' && !retryable ? 'Close' : 'Not now'}
+                {offer.phase === 'error' && !retryable ? t.close : t.notNow}
               </Button>
               {retryable ? (
                 <Button data-testid="import-dev-data-confirm" autoFocus disabled={running} onClick={() => void confirm()}>
                   {running ? <Loader2 className="animate-spin" /> : <DatabaseBackup />}
-                  {running ? 'Importing…' : offer.phase === 'error' ? 'Try again' : 'Import'}
+                  {running ? t.importing : offer.phase === 'error' ? t.tryAgain : t.import}
                 </Button>
               ) : null}
             </>

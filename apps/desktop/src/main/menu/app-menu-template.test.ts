@@ -1,6 +1,8 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import { MENU_COMMANDS } from '@termhub/shared/constants';
+import type { Language } from '@termhub/shared/language';
+import { MAIN_MESSAGES } from '../i18n';
 import {
   buildAppMenuTemplate,
   CLOSE_PANE_MENU_ITEM_ID,
@@ -66,10 +68,11 @@ const RENDERER_OWNED = [
   'Cmd+Shift+[', 'Cmd+Shift+]', 'Cmd+Alt+Left', 'Cmd+Alt+Right', 'Cmd+Alt+Up', 'Cmd+Alt+Down',
 ].map(normalize);
 
-function build(isDev: boolean) {
+function build(isDev: boolean, language: Language = 'en') {
   const sendCommand = vi.fn();
   const requestQuit = vi.fn();
-  const template = buildAppMenuTemplate({ appName: 'TermHub', isDev, sendCommand, requestQuit });
+  const m = MAIN_MESSAGES[language].menu;
+  const template = buildAppMenuTemplate({ appName: 'TermHub', m, isDev, sendCommand, requestQuit });
   return { template, sendCommand, requestQuit };
 }
 
@@ -119,7 +122,7 @@ describe('application menu template', () => {
     ]);
     // Product name in the labels, never the dev bundle name ("Electron").
     const labels = (template[0]!.submenu as MenuItemConstructorOptions[]).map((item) => item.label).filter(Boolean);
-    expect(labels).toEqual(['About TermHub', 'Settings…', 'Hide TermHub', 'Quit TermHub']);
+    expect(labels).toEqual(['About TermHub', 'Settings…', 'Hide TermHub', 'Hide Others', 'Show All', 'Quit TermHub']);
     expect(roles(1)).toEqual([
       'menu-new-session', 'menu-new-project', 'menu-new-tab', 'separator', 'close-pane', 'close',
     ]);
@@ -169,5 +172,43 @@ describe('application menu template', () => {
     expect(roles(false)).not.toContain('reload');
     expect(roles(false)).not.toContain('toggleDevTools');
     expect(roles(true)).toEqual(expect.arrayContaining(['reload', 'toggleDevTools', 'togglefullscreen']));
+  });
+
+  it('English labels (unchanged), including role items', () => {
+    const items = flatten(build(true).template);
+    const label = (id: string) => items.find((item) => (item.role ?? item.id) === id)?.label;
+    expect(build(false).template.map((menu) => menu.label)).toEqual(['TermHub', 'File', 'Edit', 'View', 'Window', 'Help']);
+    expect(label('menu-new-session')).toBe('New Session…');
+    expect(label('close-pane')).toBe('Close Pane');
+    expect(label('close')).toBe('Close Window');
+    expect(label('copy')).toBe('Copy');
+    expect(label('hideOthers')).toBe('Hide Others');
+    expect(label('front')).toBe('Bring All to Front');
+    expect(label('menu-keyboard-shortcuts')).toBe('Keyboard Shortcuts');
+  });
+
+  it('French: every visible item has a French label; ids, roles and accelerators are the same as in English', () => {
+    for (const isDev of [false, true]) {
+      const en = flatten(build(isDev, 'en').template);
+      const fr = flatten(build(isDev, 'fr').template);
+      const shape = (items: MenuItemConstructorOptions[]) =>
+        items.map((item) => ({ id: item.id, role: item.role, type: item.type, accelerator: item.accelerator }));
+      expect(shape(fr)).toEqual(shape(en));
+      // Every non-separator item carries an explicit label (role defaults are English only).
+      for (const item of fr.filter((i) => i.type !== 'separator')) expect(item.label, item.role ?? item.id).toBeTruthy();
+    }
+    const { template } = build(false, 'fr');
+    expect(template.map((menu) => menu.label)).toEqual(['TermHub', 'Fichier', 'Édition', 'Présentation', 'Fenêtre', 'Aide']);
+    const items = flatten(template);
+    const label = (id: string) => items.find((item) => (item.role ?? item.id) === id)?.label;
+    expect(label('about')).toBe('À propos de TermHub');
+    expect(label('menu-settings')).toBe('Réglages…');
+    expect(label('quit')).toBe('Quitter TermHub');
+    expect(label('close-pane')).toBe('Fermer le volet');
+    expect(label('menu-new-session')).toBe('Nouvelle session…');
+    expect(label('menu-split-right')).toBe('Diviser à droite');
+    expect(label('menu-palette')).toBe('Palette de commandes…');
+    expect(label('copy')).toBe('Copier');
+    expect(label('menu-keyboard-shortcuts')).toBe('Raccourcis clavier');
   });
 });

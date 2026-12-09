@@ -6,12 +6,8 @@ import { cn } from '@renderer/lib/utils';
 
 import { ProjectAvatar } from './ProjectAvatar';
 import { ProjectMenu } from './ProjectMenu';
+import { useMessages } from '@renderer/stores/language-store';
 
-const AVAILABILITY_HINT: Record<Project['availability'], string | null> = {
-  available: null,
-  missing: 'Folder not found',
-  inaccessible: 'Folder not accessible',
-};
 
 interface ProjectItemProps {
   project: Project;
@@ -40,7 +36,8 @@ export function ProjectItem({
   quickCreateDisabledReason,
 }: ProjectItemProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const hint = AVAILABILITY_HINT[project.availability];
+  const t = useMessages().projects.item;
+  const hint = project.availability === 'available' ? null : t.availabilityHint[project.availability];
   const unavailable = hint !== null;
   const title = hint ? `${hint}: ${project.path}` : project.path;
 
@@ -71,8 +68,8 @@ export function ProjectItem({
         data-expanded={expanded ? 'true' : 'false'}
         aria-expanded={expanded}
         aria-controls={`project-sessions-${project.id}`}
-        aria-label={`${expanded ? 'Collapse' : 'Expand'} ${project.name}`}
-        title={expanded ? 'Hide sessions' : 'Show sessions'}
+        aria-label={expanded ? t.collapse(project.name) : t.expand(project.name)}
+        title={expanded ? t.hideSessions : t.showSessions}
         onClick={() => onToggleExpand(project.id)}
         className="app-no-drag ml-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-subtle-foreground outline-none hover:bg-surface-4 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3"
       >
@@ -102,7 +99,7 @@ export function ProjectItem({
         {project.liveSessionCount > 0 ? (
           <span
             className="shrink-0 font-mono text-2xs text-success tabular-nums group-focus-within:opacity-0 group-hover:opacity-0"
-            title={`${project.liveSessionCount} live`}
+            title={t.liveCount(project.liveSessionCount)}
           >
             {project.liveSessionCount}
           </span>
@@ -110,8 +107,8 @@ export function ProjectItem({
       </button>
       <button
         type="button"
-        aria-label={`New session in ${project.name}`}
-        title={quickCreateDisabledReason ?? `New session in ${project.name}`}
+        aria-label={t.newSessionIn(project.name)}
+        title={quickCreateDisabledReason ?? t.newSessionIn(project.name)}
         data-testid="project-quick-session-btn"
         disabled={quickCreateDisabledReason !== null}
         onClick={() => onQuickCreate(project.id)}
@@ -126,8 +123,8 @@ export function ProjectItem({
       <ProjectMenu project={project} open={menuOpen} onOpenChange={setMenuOpen}>
         <button
           type="button"
-          aria-label={`Actions for ${project.name}`}
-          title="Actions"
+          aria-label={t.actionsFor(project.name)}
+          title={t.actions}
           data-testid="project-menu-btn"
           className={cn(
             'app-no-drag absolute right-1 inline-flex size-6 items-center justify-center rounded-sm text-muted-foreground outline-none transition-opacity',

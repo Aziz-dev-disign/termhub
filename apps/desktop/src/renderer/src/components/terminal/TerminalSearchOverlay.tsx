@@ -3,6 +3,8 @@ import { ArrowDown, ArrowUp, CaseSensitive, Regex, X } from 'lucide-react';
 
 import { IconButton } from '@renderer/components/ui/icon-button';
 import { cn } from '@renderer/lib/utils';
+import type { Messages } from '@renderer/lib/i18n/messages';
+import { useMessages } from '@renderer/stores/language-store';
 
 export interface SearchQuery {
   text: string;
@@ -29,12 +31,17 @@ interface TerminalSearchOverlayProps {
   onClose: () => void;
 }
 
-function describeResults(query: SearchQuery, results: SearchResults | null, invalid: boolean): string {
+function describeResults(
+  query: SearchQuery,
+  results: SearchResults | null,
+  invalid: boolean,
+  t: Messages['terminal']['search'],
+): string {
   if (query.text === '') return '';
-  if (invalid) return 'Invalid regex';
-  if (!results || results.resultCount === 0) return 'No results';
-  if (results.resultIndex < 0) return `${results.resultCount}+ matches`;
-  return `${results.resultIndex + 1} of ${results.resultCount}`;
+  if (invalid) return t.invalidRegex;
+  if (!results || results.resultCount === 0) return t.noResults;
+  if (results.resultIndex < 0) return t.manyMatches(results.resultCount);
+  return t.position(results.resultIndex + 1, results.resultCount);
 }
 
 function ToggleButton({
@@ -84,6 +91,7 @@ export function TerminalSearchOverlay({
   onPrevious,
   onClose,
 }: TerminalSearchOverlayProps) {
+  const t = useMessages().terminal.search;
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -121,7 +129,7 @@ export function TerminalSearchOverlay({
     }
   };
 
-  const summary = describeResults(query, results, invalid);
+  const summary = describeResults(query, results, invalid, t);
   const hasMatches = !invalid && (results?.resultCount ?? 0) > 0;
 
   return (
@@ -134,9 +142,9 @@ export function TerminalSearchOverlay({
       <input
         ref={inputRef}
         data-testid="terminal-search-input"
-        aria-label="Find in terminal"
+        aria-label={t.label}
         aria-invalid={invalid || undefined}
-        placeholder="Find"
+        placeholder={t.placeholder}
         spellCheck={false}
         autoComplete="off"
         value={query.text}
@@ -160,7 +168,7 @@ export function TerminalSearchOverlay({
       <div className="mx-0.5 h-4 w-px bg-border" aria-hidden />
       <ToggleButton
         testId="terminal-search-case"
-        label="Match case"
+        label={t.matchCase}
         pressed={query.caseSensitive}
         onToggle={() => onQueryChange({ ...query, caseSensitive: !query.caseSensitive })}
       >
@@ -168,7 +176,7 @@ export function TerminalSearchOverlay({
       </ToggleButton>
       <ToggleButton
         testId="terminal-search-regex"
-        label="Use regular expression"
+        label={t.regex}
         pressed={query.regex}
         onToggle={() => onQueryChange({ ...query, regex: !query.regex })}
       >
@@ -177,7 +185,7 @@ export function TerminalSearchOverlay({
       <div className="mx-0.5 h-4 w-px bg-border" aria-hidden />
       <IconButton
         size="sm"
-        label="Previous match (Shift+Enter)"
+        label={t.previous}
         data-testid="terminal-search-prev"
         disabled={!hasMatches}
         onClick={onPrevious}
@@ -186,14 +194,14 @@ export function TerminalSearchOverlay({
       </IconButton>
       <IconButton
         size="sm"
-        label="Next match (Enter)"
+        label={t.next}
         data-testid="terminal-search-next"
         disabled={!hasMatches}
         onClick={onNext}
       >
         <ArrowDown />
       </IconButton>
-      <IconButton size="sm" label="Close (Esc)" data-testid="terminal-search-close" onClick={onClose}>
+      <IconButton size="sm" label={t.close} data-testid="terminal-search-close" onClick={onClose}>
         <X />
       </IconButton>
     </div>
