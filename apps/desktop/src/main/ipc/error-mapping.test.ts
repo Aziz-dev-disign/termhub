@@ -5,6 +5,8 @@ import {
   DatabaseUnavailableError,
   ImportNotAvailableError,
   InvalidRequestError,
+  LoginItemFailedError,
+  LoginItemUnsupportedError,
   ProjectHasLiveSessionsError,
   ProjectHasSessionsError,
   ProjectNotFoundError,
@@ -54,6 +56,8 @@ describe('toIpcFailure', () => {
     [new ThemeExistsError(), 'THEME_EXISTS'],
     [new ThemeBuiltinError(), 'THEME_BUILTIN'],
     [new ThemeLimitError(100), 'THEME_LIMIT'],
+    [new LoginItemUnsupportedError('development'), 'LOGIN_ITEM_UNSUPPORTED'],
+    [new LoginItemFailedError('Operation not permitted'), 'LOGIN_ITEM_FAILED'],
   ])('maps %s to %s keeping its message', (err, code) => {
     expect(toIpcFailure(err)).toEqual({ ok: false, error: { code, message: err.message } });
   });

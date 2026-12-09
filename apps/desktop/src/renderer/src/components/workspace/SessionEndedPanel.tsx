@@ -23,6 +23,7 @@ export function SessionEndedPanel({
   lastExit?: TerminalExitedEvent | null;
 }) {
   const openDialog = useSessionsStore((s) => s.openDialog);
+  const requestDelete = useSessionsStore((s) => s.requestDelete);
   const exit = lastExit?.sessionName === session.tmuxSessionName ? lastExit : null;
   const engine = useEngineStatus();
   const agent = isAgentSession(session.agentType) ? AGENT_LABEL[session.agentType] : null;
@@ -107,7 +108,7 @@ export function SessionEndedPanel({
             <RotateCcw />
             Restart…
           </Button>
-          <Button variant="ghost" onClick={() => openDialog({ kind: 'delete', sessionId: session.id })}>
+          <Button variant="ghost" onClick={() => void requestDelete(session.id)}>
             <Trash2 />
             Delete…
           </Button>

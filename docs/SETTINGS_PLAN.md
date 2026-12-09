@@ -40,8 +40,8 @@ the progress of each lot. One branch from an up-to-date `main` and one PR per lo
 | Lot | Content | Status |
 |---|---|---|
 | 1 | Seven-section navigation, Diagnostics, read-only Shortcuts | Done (PR #15) |
-| 2 | Terminal + terminal appearance (themes, typography, cursor, scrolling, inheritance, editor, JSON import/export) | Done, awaiting review |
-| 3 | General (launch at login, confirm before quitting, restore and deletion switches) | To do |
+| 2 | Terminal + terminal appearance (themes, typography, cursor, scrolling, inheritance, editor, JSON import/export) | Done (PR #16) |
+| 3 | General (launch at login, confirm before quitting, restore and deletion switches) | Done, awaiting review |
 | 4 | Application appearance (accent, UI font size, animations, light theme) | To do |
 | 5 | Workspace & Sessions, Agents & CLI | To do |
 | 6 | Language (System / English / Français) | To do |
@@ -103,3 +103,33 @@ the progress of each lot. One branch from an up-to-date `main` and one PR per lo
 Known limits: deleting a project or session does not broadcast
 `appearance:changed` (its stale override entry is harmless: lookups are by
 id); the "bold" weight asks for 800, rendered as 700 (bundled) or synthetic.
+
+## Lot 3: what was delivered
+
+- **Contract** (`@termhub/shared/general`): `restoreWorkspace`,
+  `confirmBeforeQuit`, `confirmSessionDeletion` (all on by default) stored
+  under `general.preferences`; the macOS login item is never stored, it is
+  read from the system every time.
+- **Launch at login.** SMAppService main app service
+  (`app.get/setLoginItemSettings({type:'mainAppService'})`); unsupported in
+  development builds; "requires approval" offers a button that opens System
+  Settings > Login Items (fixed URL). A change that macOS did not apply is
+  reported as `LOGIN_ITEM_FAILED`, never as a success. Tests use the
+  `TERMHUB_LOGIN_ITEM_FAKE` hook (ignored when packaged), never the real
+  login items.
+- **Restore workspace on startup.** Off: the window starts with no tab and no
+  selected project; Main still reconciles sessions with tmux; nothing saved
+  is deleted until the workspace changes. The dev-data import (explicit user
+  action) always restores what it imported.
+- **Confirm before quitting.** The TermHub > Quit menu item (⌘Q) is a custom
+  item: dialog Quit / Cancel (Cancel by default) with "Don't ask again".
+  Closing the window, Dock quit, shutdown, signals and `app.quit()` from code
+  never ask. The detach-on-quit logic is unchanged.
+- **Confirm before deleting sessions.** Off: removing the metadata of a
+  session that is already stopped happens without a dialog (single entry
+  point `requestDelete`); live or unknown sessions still get the dialog and
+  Main still refuses live ones. Deleting a project is always confirmed.
+
+Known limits: the real login item of the installed app is verified by the
+user only; if reading the login item status throws, it is shown as
+unsupported (logged).

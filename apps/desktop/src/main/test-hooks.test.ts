@@ -9,6 +9,7 @@ const ALL_HOOKS: NodeJS.ProcessEnv = {
   TERMHUB_IMPORT_SOURCE: '/tmp/dev/termhub.db',
   TERMHUB_UPDATE_URL: 'http://127.0.0.1:4567/latest',
   TERMHUB_UPDATE_INITIAL_DELAY_MS: '250',
+  TERMHUB_LOGIN_ITEM_FAKE: 'requires-approval',
 };
 
 describe('test hooks (Phase 10, L5)', () => {
@@ -30,6 +31,7 @@ describe('test hooks (Phase 10, L5)', () => {
       importSource: '/tmp/dev/termhub.db',
       updateUrl: 'http://127.0.0.1:4567/latest',
       updateInitialDelayMs: 250,
+      loginItemFake: 'requires-approval',
     });
     const env = { ...ALL_HOOKS, PATH: '/usr/bin' };
     expect(agentBaseEnv(false, env)).toBe(env);
@@ -44,6 +46,7 @@ describe('test hooks (Phase 10, L5)', () => {
         TERMHUB_IMPORT_SOURCE: 'dev/termhub.db',
         TERMHUB_UPDATE_URL: '',
         TERMHUB_UPDATE_INITIAL_DELAY_MS: '',
+        TERMHUB_LOGIN_ITEM_FAKE: '',
       }),
     ).toEqual({ agentDisableFallback: false });
   });
@@ -69,6 +72,15 @@ describe('test hooks (Phase 10, L5)', () => {
     expect(readTestHooks(false, { TERMHUB_UPDATE_INITIAL_DELAY_MS: '0' }).updateInitialDelayMs).toBe(0);
     for (const bad of ['-1', '1.5', '600001', 'abc', '1e3']) {
       expect(readTestHooks(false, { TERMHUB_UPDATE_INITIAL_DELAY_MS: bad }).updateInitialDelayMs, bad).toBeUndefined();
+    }
+  });
+
+  it('the login item fake hook accepts only a known mode', () => {
+    for (const mode of ['not-registered', 'enabled', 'requires-approval', 'not-found', 'fail'] as const) {
+      expect(readTestHooks(false, { TERMHUB_LOGIN_ITEM_FAKE: mode }).loginItemFake, mode).toBe(mode);
+    }
+    for (const bad of ['ENABLED', 'on', 'true', 'enabled ']) {
+      expect(readTestHooks(false, { TERMHUB_LOGIN_ITEM_FAKE: bad }).loginItemFake, bad).toBeUndefined();
     }
   });
 });

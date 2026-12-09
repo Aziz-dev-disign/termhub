@@ -18,6 +18,8 @@ import type { MenuCommand } from '@termhub/shared';
 
 /** Stable id of the "Close Pane" item (QA: `Menu.getApplicationMenu().getMenuItemById(...)`). */
 export const CLOSE_PANE_MENU_ITEM_ID = 'close-pane';
+/** Stable id of the "Quit TermHub" item (QA: `Menu.getApplicationMenu().getMenuItemById(...)`). */
+export const QUIT_MENU_ITEM_ID = 'quit';
 
 export interface AppMenuOptions {
   appName: string;
@@ -25,9 +27,20 @@ export interface AppMenuOptions {
   isDev: boolean;
   /** Forwards a command to the renderer of the target window. */
   sendCommand: (command: MenuCommand, window: BaseWindow | undefined) => void;
+  /**
+   * Settings lot 3: the explicit quit action (⌘Q / TermHub > Quit). Main
+   * asks for confirmation when `confirmBeforeQuit` is on, then calls
+   * `app.quit()` (through `before-quit`: clients detached, tmux sessions kept).
+   */
+  requestQuit: () => void;
 }
 
-export function buildAppMenuTemplate({ appName, isDev, sendCommand }: AppMenuOptions): MenuItemConstructorOptions[] {
+export function buildAppMenuTemplate({
+  appName,
+  isDev,
+  sendCommand,
+  requestQuit,
+}: AppMenuOptions): MenuItemConstructorOptions[] {
   return [
     {
       label: appName,
@@ -39,8 +52,11 @@ export function buildAppMenuTemplate({ appName, isDev, sendCommand }: AppMenuOpt
         { role: 'hideOthers' },
         { role: 'unhide' },
         { type: 'separator' },
-        // Goes through `before-quit`: clients detached, tmux sessions kept.
-        { role: 'quit', label: `Quit ${appName}` },
+        // Not the `quit` role: the confirmation (Settings > General) is only
+        // for this explicit action. The Dock menu, a system shutdown or a
+        // signal quit directly. Either way through `before-quit`: clients
+        // detached, tmux sessions kept.
+        { id: QUIT_MENU_ITEM_ID, label: `Quit ${appName}`, accelerator: 'CmdOrCtrl+Q', click: () => requestQuit() },
       ],
     },
     {

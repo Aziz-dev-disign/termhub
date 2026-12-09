@@ -59,6 +59,11 @@ export type IpcErrorCode =
   | 'THEME_BUILTIN'
   /** saveTheme refused: MAX_CUSTOM_THEMES custom themes already exist. */
   | 'THEME_LIMIT'
+  // Settings lot 3 — General
+  /** setLaunchAtLogin refused: development build or unsupported system (see LoginItemStatus). */
+  | 'LOGIN_ITEM_UNSUPPORTED'
+  /** macOS refused to register / unregister the login item (message from the system, no secrets). */
+  | 'LOGIN_ITEM_FAILED'
   | 'INTERNAL_ERROR';
 
 export interface IpcError {

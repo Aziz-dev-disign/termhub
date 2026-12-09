@@ -1,6 +1,6 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
-import { buildAppMenuTemplate, CLOSE_PANE_MENU_ITEM_ID } from './app-menu-template';
+import { buildAppMenuTemplate, CLOSE_PANE_MENU_ITEM_ID, QUIT_MENU_ITEM_ID } from './app-menu-template';
 
 /**
  * macOS default accelerators of the roles Electron applies when an item has
@@ -62,7 +62,9 @@ const RENDERER_OWNED = [
 
 function build(isDev: boolean) {
   const sendCommand = vi.fn();
-  return { template: buildAppMenuTemplate({ appName: 'TermHub', isDev, sendCommand }), sendCommand };
+  const requestQuit = vi.fn();
+  const template = buildAppMenuTemplate({ appName: 'TermHub', isDev, sendCommand, requestQuit });
+  return { template, sendCommand, requestQuit };
 }
 
 describe('application menu template', () => {
@@ -85,6 +87,19 @@ describe('application menu template', () => {
     const closeWindow = items.find((item) => item.role === 'close');
     expect(closeWindow?.accelerator).toBe('CmdOrCtrl+Shift+W');
     expect(effectiveAccelerators(template).filter((acc) => acc === normalize('Cmd+W'))).toHaveLength(1);
+  });
+
+  it('Cmd+Q asks Main to quit through a custom item (no quit role: the confirmation is only for this action)', () => {
+    const { template, requestQuit, sendCommand } = build(false);
+    const items = flatten(template);
+    expect(items.some((item) => item.role === 'quit')).toBe(false);
+    const quit = items.find((item) => item.id === QUIT_MENU_ITEM_ID);
+    expect(quit).toMatchObject({ label: 'Quit TermHub', accelerator: 'CmdOrCtrl+Q' });
+    expect(quit?.role).toBeUndefined();
+    quit?.click?.({} as never, undefined, {} as never);
+    expect(requestQuit).toHaveBeenCalledTimes(1);
+    expect(sendCommand).not.toHaveBeenCalled();
+    expect(effectiveAccelerators(template).filter((acc) => acc === normalize('Cmd+Q'))).toHaveLength(1);
   });
 
   it('has the expected menus and roles', () => {

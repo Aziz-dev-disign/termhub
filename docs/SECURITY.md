@@ -101,7 +101,9 @@ function), `workspace.selectSession` and `projects.pickDirectory(req?)`.
 `IpcRendererEvent`, Node or Electron objects are never exposed; subscriptions
 return an unsubscribe function. Phase 5 adds `agents.list(req?)` and
 `agents.openDocs(req)` (no URL parameter). Settings lot 2 adds the
-`appearance.*` functions and `appearance.onChanged` (§14e). Channel names are redeclared locally and
+`appearance.*` functions and `appearance.onChanged` (§14e); Settings lot 3
+the `general.*` functions and `general.onChanged` (§14f;
+`openLoginItemsSettings()` takes no argument). Channel names are redeclared locally and
 type-checked against the shared contract (`satisfies`).
 
 ## 7. Permission and navigation lockdown (`security/hardening.ts`)
@@ -112,8 +114,9 @@ type-checked against the shared contract (`satisfies`).
 - `will-navigate` and `will-redirect` are blocked. `window.open` is denied;
   `<webview>` is blocked. Phase 9: a blocked navigation / `window.open` is
   only denied and logged **with its URL scheme only**; nothing is ever
-  forwarded to `shell.openExternal` (the only external opening path is the
-  explicit `agents:open-docs` IPC, fixed https URLs chosen by Main).
+  forwarded to `shell.openExternal` (the only external opening paths are the
+  explicit `agents:open-docs` IPC, fixed https URLs chosen by Main, and
+  `general:open-login-items-settings`, one fixed System Settings URL).
 - Phase 9: the same hardening is applied to **every** webContents through a
   global `app.on('web-contents-created')` guard (idempotent), not only to
   the main window.
@@ -194,6 +197,12 @@ type-checked against the shared contract (`satisfies`).
 - Shutdown (idempotent, each step time-bounded): detach PTY clients (3 s) →
   close the database → quit. SIGINT/SIGTERM go through the same
   `before-quit` path (see `lifecycle/shutdown.ts`).
+- Settings lot 3: the "Quit TermHub" menu item (⌘Q) is a custom item (id
+  `quit`), not the `quit` role. When `confirmBeforeQuit` is on it shows a
+  native Quit / Cancel dialog (Cancel default; "Don't ask again") before
+  calling `app.quit()`; nothing else asks (closing the window, Dock menu,
+  system shutdown / logout, signals, `app.quit()` from code). The
+  `before-quit` sequence is unchanged and never stops a tmux session.
 
 ## 12b. Terminal output flow control (`services/flow-controller.ts`)
 
@@ -517,6 +526,39 @@ environment), `services/agent-service.ts`, `services/session-service.ts`,
   filter, default name `<id>.json`). The renderer never supplies a path and
   only gets the base file name back. A built-in theme can be exported while
   the database is unavailable; everything else returns `DATABASE_UNAVAILABLE`.
+
+## 14f. General (Settings lot 3)
+
+- **Channels** (all `handleInvoke`, sender check + strict Zod schema from
+  `packages/shared/src/general.ts`): `general:get-state`,
+  `general:set-preferences` (partial boolean patch, unknown keys refused),
+  `general:set-launch-at-login` (`{ enabled }` only),
+  `general:open-login-items-settings` (no payload). Event `general:changed`
+  (full `GeneralState`) is sent by Main to every window after each successful
+  mutation (including "Don't ask again" from the quit dialog).
+- **Preferences** (`restoreWorkspace`, `confirmBeforeQuit`,
+  `confirmSessionDeletion`) live in `preferences` under `general.preferences`.
+  Reading is lenient (valid fields merged over the defaults, invalid ones
+  logged by field name, never by value); without a database reads give the
+  defaults and mutations return `DATABASE_UNAVAILABLE`.
+  `confirmSessionDeletion=false` only skips the dialog for the metadata of an
+  already stopped session: Main still refuses a live session
+  (`SESSION_IS_LIVE`); stopping a process and deleting a project are always
+  confirmed (§13).
+- **Launch at login**: never stored; the macOS login item
+  (`app.get/setLoginItemSettings({ type: 'mainAppService' })`, SMAppService)
+  is read again on every `getState`. A development build (or another
+  platform) reports `unsupported` and never registers anything (it would
+  register the Electron binary): `LOGIN_ITEM_UNSUPPORTED`. A change refused by
+  macOS — thrown, or not visible when the status is read back — is
+  `LOGIN_ITEM_FAILED` with the system message only. `requires-approval` is
+  reported so the UI can open System Settings > General > Login Items through
+  the fixed URL `x-apple.systempreferences:com.apple.LoginItems-Settings.extension`
+  (constant in `ipc/general.ts`; the renderer supplies no URL).
+- **Test-only hook `TERMHUB_LOGIN_ITEM_FAKE`** (ignored when packaged, like
+  every `TERMHUB_*` hook): replaces the login item with an in-memory fake
+  (`not-registered` | `enabled` | `requires-approval` | `not-found` | `fail`)
+  so tests never touch the real macOS login items.
 
 ## 15. Future hardening (not implemented)
 

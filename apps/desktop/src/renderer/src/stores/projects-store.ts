@@ -10,6 +10,7 @@ import type {
 
 import { fromThrown, preloadMissing, toAppError, type AppError } from '@renderer/lib/app-error';
 import { getTermHubApi } from '@renderer/lib/termhub-api';
+import { useGeneralStore } from '@renderer/stores/general-store';
 import { useUiStore } from '@renderer/stores/ui-store';
 
 /**
@@ -43,8 +44,13 @@ interface ProjectsState {
   query: string;
   dialog: ProjectDialogState | null;
 
-  /** Loads the list and restores the persisted selection (startup). */
-  init: () => Promise<void>;
+  /**
+   * Loads the list and restores the persisted selection. At startup the
+   * selection is only restored when Settings > General > Restore workspace
+   * on startup is on (off: no project selected, the saved one is kept).
+   * `explicit`: the dev data import, which always restores what it imported.
+   */
+  init: (options?: { explicit?: boolean }) => Promise<void>;
   load: () => Promise<void>;
   create: (req: CreateProjectRequest) => Promise<ActionResult<Project>>;
   update: (req: UpdateProjectRequest) => Promise<ActionResult<Project>>;
@@ -102,8 +108,13 @@ export const useProjectsStore = create<ProjectsState>()((set, get) => ({
   query: '',
   dialog: null,
 
-  init: async () => {
-    const [, snapshot] = await Promise.all([get().load(), call((api) => api.workspace.get())]);
+  init: async (options) => {
+    const [, snapshot, preferences] = await Promise.all([
+      get().load(),
+      call((api) => api.workspace.get()),
+      useGeneralStore.getState().ensureLoaded(),
+    ]);
+    if (!options?.explicit && !preferences.restoreWorkspace) return;
     if (!snapshot.ok) {
       // The list error (same database) is already shown; do not duplicate it.
       if (get().error === null) set({ actionError: snapshot.error });

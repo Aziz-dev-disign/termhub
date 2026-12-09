@@ -1,6 +1,8 @@
 import { LIVE_WORKSPACE_TABS } from '@termhub/shared/constants';
 
 import { Panel, PanelContent, PanelHeader } from '@renderer/components/ui/panel';
+import { describeStartup } from '@renderer/lib/general-settings';
+import { useGeneralStore } from '@renderer/stores/general-store';
 
 import { Row } from './settings-ui';
 
@@ -27,6 +29,7 @@ export function WindowAndQuitPanel() {
           <Row label="Quit TermHub">
             <span className="text-sm text-foreground/90">
               ⌘Q: terminal views are detached, tmux sessions keep running and are re-attached at the next launch.
+              Asks first unless turned off in Confirmations.
             </span>
           </Row>
           <Row label="Stop a process">
@@ -69,6 +72,7 @@ export function TerminalDefaultsPanel() {
 }
 
 export function WorkspaceDefaultsPanel() {
+  const restoreWorkspace = useGeneralStore((s) => s.preferences.restoreWorkspace);
   return (
     <Panel data-testid="settings-workspace-defaults">
       <PanelHeader title="Current behavior" description="These workspace options are not configurable yet." />
@@ -88,8 +92,8 @@ export function WorkspaceDefaultsPanel() {
             <span className="text-sm text-foreground/90">Detaches the view only: the tmux session keeps running</span>
           </Row>
           <Row label="Startup">
-            <span className="text-sm text-foreground/90">
-              The last workspace is restored; sessions lost after a restart are listed for an explicit restart
+            <span data-testid="workspace-startup-behavior" className="text-sm text-foreground/90">
+              {describeStartup(restoreWorkspace)}
             </span>
           </Row>
         </dl>

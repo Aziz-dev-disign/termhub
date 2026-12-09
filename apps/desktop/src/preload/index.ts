@@ -65,6 +65,10 @@ const InvokeChannel = {
   AppearanceSaveTheme: 'appearance:save-theme',
   AppearanceDeleteTheme: 'appearance:delete-theme',
   AppearanceExportTheme: 'appearance:export-theme',
+  GeneralGetState: 'general:get-state',
+  GeneralSetPreferences: 'general:set-preferences',
+  GeneralSetLaunchAtLogin: 'general:set-launch-at-login',
+  GeneralOpenLoginItemsSettings: 'general:open-login-items-settings',
 } as const satisfies typeof InvokeChannelMap;
 
 const SendChannel = {
@@ -83,6 +87,7 @@ const EventChannel = {
   MenuCommand: 'menu:command',
   UpdatesChanged: 'updates:changed',
   AppearanceChanged: 'appearance:changed',
+  GeneralChanged: 'general:changed',
 } as const satisfies typeof EventChannelMap;
 
 type EventChannelName = (typeof EventChannel)[keyof typeof EventChannel];
@@ -120,6 +125,14 @@ const api: TermHubApi = {
     deleteTheme: (req) => ipcRenderer.invoke(InvokeChannel.AppearanceDeleteTheme, req),
     exportTheme: (req) => ipcRenderer.invoke(InvokeChannel.AppearanceExportTheme, req),
     onChanged: (listener) => subscribe(EventChannel.AppearanceChanged, listener),
+  },
+  general: {
+    getState: () => ipcRenderer.invoke(InvokeChannel.GeneralGetState),
+    setPreferences: (req) => ipcRenderer.invoke(InvokeChannel.GeneralSetPreferences, req),
+    setLaunchAtLogin: (req) => ipcRenderer.invoke(InvokeChannel.GeneralSetLaunchAtLogin, req),
+    // No argument: the System Settings URL is fixed in Main.
+    openLoginItemsSettings: () => ipcRenderer.invoke(InvokeChannel.GeneralOpenLoginItemsSettings),
+    onChanged: (listener) => subscribe(EventChannel.GeneralChanged, listener),
   },
   records: {
     listUnreadable: () => ipcRenderer.invoke(InvokeChannel.RecordsListUnreadable),

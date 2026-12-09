@@ -23,11 +23,14 @@ interface SessionMenuProps {
 
 /**
  * Per-session actions ("⋯" button or right click). Stop (kills processes)
- * and Delete (forgets the metadata) are distinct actions, both confirmed in a
- * dialog. Restart is offered only for a session whose tmux session is gone.
+ * and Delete (forgets the metadata) are distinct actions. Stop is always
+ * confirmed; Delete too unless the session is stopped and the user turned
+ * the confirmation off (Settings > General). Restart is offered only for a
+ * session whose tmux session is gone.
  */
 export function SessionMenu({ session, open, onOpenChange, children }: SessionMenuProps) {
   const openDialogNow = useSessionsStore((s) => s.openDialog);
+  const requestDelete = useSessionsStore((s) => s.requestDelete);
   const live = isLiveSession(session);
   /**
    * The dialog opens once the menu has finished closing (Radix pattern for a
@@ -51,7 +54,10 @@ export function SessionMenu({ session, open, onOpenChange, children }: SessionMe
           if (!dialog) return;
           pending.current = null;
           event.preventDefault();
-          openDialogNow(dialog);
+          // Delete goes through the single entry point (it may skip the
+          // dialog for a stopped session, Settings > General).
+          if (dialog.kind === 'delete') void requestDelete(dialog.sessionId);
+          else openDialogNow(dialog);
         }}
       >
         <DropdownMenuItem
