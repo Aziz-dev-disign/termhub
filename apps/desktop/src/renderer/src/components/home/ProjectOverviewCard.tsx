@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { AlertTriangle, Clock, Sparkles, Star } from 'lucide-react';
 
 import { Badge } from '@renderer/components/ui/badge';
@@ -92,7 +93,10 @@ export function ProjectOverviewCard({ overview, onOpen }: { overview: ProjectOve
           className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md"
           style={{ backgroundColor: `color-mix(in srgb, ${projectColorOf(project.color)} 18%, transparent)` }}
         >
-          <Icon className="size-3.5" style={{ color: projectColorOf(project.color) }} />
+          <Icon
+            className="th-project-ink size-3.5"
+            style={{ '--th-project-color': projectColorOf(project.color) } as CSSProperties}
+          />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">

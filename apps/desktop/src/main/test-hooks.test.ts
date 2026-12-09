@@ -10,6 +10,7 @@ const ALL_HOOKS: NodeJS.ProcessEnv = {
   TERMHUB_UPDATE_URL: 'http://127.0.0.1:4567/latest',
   TERMHUB_UPDATE_INITIAL_DELAY_MS: '250',
   TERMHUB_LOGIN_ITEM_FAKE: 'requires-approval',
+  TERMHUB_SYSTEM_APPEARANCE_FAKE: 'light',
 };
 
 describe('test hooks (Phase 10, L5)', () => {
@@ -32,6 +33,7 @@ describe('test hooks (Phase 10, L5)', () => {
       updateUrl: 'http://127.0.0.1:4567/latest',
       updateInitialDelayMs: 250,
       loginItemFake: 'requires-approval',
+      systemAppearanceFake: 'light',
     });
     const env = { ...ALL_HOOKS, PATH: '/usr/bin' };
     expect(agentBaseEnv(false, env)).toBe(env);
@@ -47,6 +49,7 @@ describe('test hooks (Phase 10, L5)', () => {
         TERMHUB_UPDATE_URL: '',
         TERMHUB_UPDATE_INITIAL_DELAY_MS: '',
         TERMHUB_LOGIN_ITEM_FAKE: '',
+        TERMHUB_SYSTEM_APPEARANCE_FAKE: '',
       }),
     ).toEqual({ agentDisableFallback: false });
   });
@@ -81,6 +84,15 @@ describe('test hooks (Phase 10, L5)', () => {
     }
     for (const bad of ['ENABLED', 'on', 'true', 'enabled ']) {
       expect(readTestHooks(false, { TERMHUB_LOGIN_ITEM_FAKE: bad }).loginItemFake, bad).toBeUndefined();
+    }
+  });
+
+  it('the system appearance fake hook accepts only dark or light', () => {
+    for (const value of ['dark', 'light'] as const) {
+      expect(readTestHooks(false, { TERMHUB_SYSTEM_APPEARANCE_FAKE: value }).systemAppearanceFake, value).toBe(value);
+    }
+    for (const bad of ['Dark', 'system', '1', 'light ']) {
+      expect(readTestHooks(false, { TERMHUB_SYSTEM_APPEARANCE_FAKE: bad }).systemAppearanceFake, bad).toBeUndefined();
     }
   });
 });

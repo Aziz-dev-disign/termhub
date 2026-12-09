@@ -11,6 +11,7 @@ import type {
   SetTerminalBehaviorRequest,
 } from './appearance';
 import type { GeneralState, SetGeneralPreferencesRequest, SetLaunchAtLoginRequest } from './general';
+import type { SetUiAppearanceRequest, UiAppearanceState } from './ui-appearance';
 import type { IpcResult } from './result';
 import { PROJECT_COLORS, PROJECT_ICONS, type ProjectColor, type ProjectIcon } from './constants';
 
@@ -150,6 +151,9 @@ export const InvokeChannel = {
   GeneralSetLaunchAtLogin: 'general:set-launch-at-login',
   /** Opens System Settings > General > Login Items (fixed URL, no argument). */
   GeneralOpenLoginItemsSettings: 'general:open-login-items-settings',
+  // Settings lot 4 — application appearance
+  UiAppearanceGetState: 'ui-appearance:get-state',
+  UiAppearanceSet: 'ui-appearance:set',
 } as const;
 
 /** Renderer -> Main, fire-and-forget (ipcRenderer.send / ipcMain.on). */
@@ -177,6 +181,11 @@ export const EventChannel = {
   AppearanceChanged: 'appearance:changed',
   /** Settings lot 3: General state changed (payload: GeneralState), sent to every window. */
   GeneralChanged: 'general:changed',
+  /**
+   * Settings lot 4: application appearance changed, or macOS switched between
+   * light and dark while `theme` is 'system' (payload: UiAppearanceState).
+   */
+  UiAppearanceChanged: 'ui-appearance:changed',
 } as const;
 
 export type InvokeChannelName = (typeof InvokeChannel)[keyof typeof InvokeChannel];
@@ -1185,6 +1194,15 @@ export interface TermHubApi {
     setLaunchAtLogin(req: SetLaunchAtLoginRequest): Promise<IpcResult<GeneralState>>;
     openLoginItemsSettings(): Promise<IpcResult<{ opened: true }>>;
     onChanged(listener: (state: GeneralState) => void): Unsubscribe;
+  };
+  /**
+   * Settings lot 4: appearance of the TermHub interface (not the terminals).
+   * `set` returns the new state and also emits `onChanged` to all windows.
+   */
+  uiAppearance: {
+    getState(): Promise<IpcResult<UiAppearanceState>>;
+    set(req: SetUiAppearanceRequest): Promise<IpcResult<UiAppearanceState>>;
+    onChanged(listener: (state: UiAppearanceState) => void): Unsubscribe;
   };
   /** Phase 8 (review fix): unreadable rows that still hold a unique key. */
   records: {

@@ -165,11 +165,20 @@ export function PaneView({ paneId, target, active, split, visible }: PaneViewPro
         split &&
           (active
             ? 'after:pointer-events-none after:absolute after:inset-0 after:z-10 after:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_55%,transparent)]'
-            : 'opacity-[0.93]'),
+            : // Dimmed inactive pane; not on the light theme, where the white
+            // backdrop would wash out the terminal's own (dark) colors.
+            'opacity-[0.93] in-data-[theme=light]:opacity-100'),
       )}
     >
       {split ? <PaneHeader pane={pane} active={active} /> : null}
-      <div ref={hostRef} className="relative min-h-0 flex-1">
+      <div
+        ref={hostRef}
+        className="relative min-h-0 flex-1"
+        // Terminal Art makes xterm transparent: the art then sits on the
+        // terminal theme background, never on the app theme (Settings lot 4:
+        // a light app theme must not show through a dark terminal theme).
+        style={client && terminalArtActive ? { backgroundColor: theme.colors.background } : undefined}
+      >
         {/* Behind everything, including an attached xterm.js instance made transparent for it (TerminalView). */}
         <TerminalArtBackdrop />
         {client ? (

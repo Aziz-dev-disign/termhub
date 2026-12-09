@@ -20,6 +20,7 @@ const CONTEXT_LABEL: Record<ErrorContext, string> = {
   'terminal-art': 'Terminal Art',
   appearance: 'Terminal appearance',
   general: 'General settings',
+  'ui-appearance': 'Application appearance',
 };
 
 /**
@@ -37,7 +38,7 @@ export function ErrorBanner() {
       role="alert"
       data-testid="error-banner"
       data-error-code={lastError.code}
-      className="animate-in fade-in slide-in-from-bottom-2 absolute right-3 bottom-3 z-20 flex w-[min(28rem,calc(100%-1.5rem))] items-start gap-2.5 rounded-lg border border-destructive/35 bg-[color-mix(in_srgb,var(--th-destructive)_9%,var(--th-surface-2))] py-2.5 pr-2 pl-3 shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+      className="animate-in fade-in slide-in-from-bottom-2 absolute right-3 bottom-3 z-20 flex w-[min(28rem,calc(100%-1.5rem))] items-start gap-2.5 rounded-lg border border-destructive/35 bg-[color-mix(in_srgb,var(--th-destructive)_9%,var(--th-surface-2))] py-2.5 pr-2 pl-3 shadow-(--th-shadow-overlay)"
     >
       <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
       <div className="min-w-0 flex-1 select-text">

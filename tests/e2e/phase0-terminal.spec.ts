@@ -172,7 +172,7 @@ test('renderer is sandboxed: no Node, minimal window.termhub API', async () => {
   expect(probe.bufferType).toBe('undefined');
   // Phase 2 added the `projects` and `workspace` namespaces, Phase 4 `sessions`, Phase 5 `agents`,
   // Phase 6 `edit` (paste through Main) and `menu` (native menu commands), Phase 7 `git` (read-only status).
-  expect(probe.apiKeys).toEqual(['agents', 'appearance', 'edit', 'general', 'git', 'menu', 'projects', 'records', 'sessions', 'system', 'terminal', 'terminalArt', 'updates', 'workspace']);
+  expect(probe.apiKeys).toEqual(['agents', 'appearance', 'edit', 'general', 'git', 'menu', 'projects', 'records', 'sessions', 'system', 'terminal', 'terminalArt', 'uiAppearance', 'updates', 'workspace']);
   // Phase 8 added system.recoverDatabase (explicit, confirmed, Zod-validated in Main)
   // and `records` (list / confirmed removal of unreadable rows).
   expect(probe.systemKeys).toEqual(['getImportCandidate', 'getInfo', 'importDevData', 'recheckTmux', 'recoverDatabase']);

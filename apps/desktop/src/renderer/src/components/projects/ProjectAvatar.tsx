@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import type { Project } from '@termhub/shared';
 import { AlertTriangle } from 'lucide-react';
 
@@ -26,12 +27,13 @@ export function ProjectAvatar({ project, size = 'sm', className }: ProjectAvatar
   return (
     <span
       aria-hidden
-      className={cn('inline-flex shrink-0 items-center justify-center', SIZE[size], className)}
+      // The glyph uses `th-project-ink` (darkened on the light theme), the tile the raw color.
+      className={cn('th-project-ink inline-flex shrink-0 items-center justify-center', SIZE[size], className)}
       style={{
-        color,
+        '--th-project-color': color,
         backgroundColor: `color-mix(in srgb, ${color} 16%, transparent)`,
         boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 22%, transparent)`,
-      }}
+      } as CSSProperties}
     >
       <Icon strokeWidth={2.2} />
     </span>

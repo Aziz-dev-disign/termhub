@@ -164,7 +164,7 @@ export function DatabaseNotice() {
       role={isError ? 'alert' : 'status'}
       aria-labelledby="database-notice-title"
       className={cn(
-        'animate-in fade-in slide-in-from-top-2 absolute top-[calc(var(--spacing-titlebar)+8px)] right-3 z-30 grid w-[min(30rem,calc(100%-1.5rem))] gap-2 rounded-lg border bg-surface px-3.5 py-3 shadow-[0_12px_32px_rgba(0,0,0,0.5)]',
+        'animate-in fade-in slide-in-from-top-2 absolute top-[calc(var(--spacing-titlebar)+8px)] right-3 z-30 grid w-[min(30rem,calc(100%-1.5rem))] gap-2 rounded-lg border bg-surface px-3.5 py-3 shadow-(--th-shadow-floating)',
         isError ? 'border-destructive/35' : 'border-success/35',
       )}
     >

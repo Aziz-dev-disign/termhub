@@ -69,6 +69,8 @@ const InvokeChannel = {
   GeneralSetPreferences: 'general:set-preferences',
   GeneralSetLaunchAtLogin: 'general:set-launch-at-login',
   GeneralOpenLoginItemsSettings: 'general:open-login-items-settings',
+  UiAppearanceGetState: 'ui-appearance:get-state',
+  UiAppearanceSet: 'ui-appearance:set',
 } as const satisfies typeof InvokeChannelMap;
 
 const SendChannel = {
@@ -88,6 +90,7 @@ const EventChannel = {
   UpdatesChanged: 'updates:changed',
   AppearanceChanged: 'appearance:changed',
   GeneralChanged: 'general:changed',
+  UiAppearanceChanged: 'ui-appearance:changed',
 } as const satisfies typeof EventChannelMap;
 
 type EventChannelName = (typeof EventChannel)[keyof typeof EventChannel];
@@ -133,6 +136,11 @@ const api: TermHubApi = {
     // No argument: the System Settings URL is fixed in Main.
     openLoginItemsSettings: () => ipcRenderer.invoke(InvokeChannel.GeneralOpenLoginItemsSettings),
     onChanged: (listener) => subscribe(EventChannel.GeneralChanged, listener),
+  },
+  uiAppearance: {
+    getState: () => ipcRenderer.invoke(InvokeChannel.UiAppearanceGetState),
+    set: (req) => ipcRenderer.invoke(InvokeChannel.UiAppearanceSet, req),
+    onChanged: (listener) => subscribe(EventChannel.UiAppearanceChanged, listener),
   },
   records: {
     listUnreadable: () => ipcRenderer.invoke(InvokeChannel.RecordsListUnreadable),
