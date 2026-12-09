@@ -28,6 +28,18 @@ describe('packaging stage helpers', () => {
     expect(findRuntimePackages(bundle)).toEqual(['better-sqlite3', 'zod']);
   });
 
+  it('ignores requires that only appear in comments', () => {
+    const bundle = [
+      '/**',
+      " * var pako = require('pako')",
+      ' */',
+      "// const x = require('left-pad');",
+      "/* require('in-block') */",
+      "const z = require('zod');",
+    ].join('\n');
+    expect(findRuntimePackages(bundle)).toEqual(['zod']);
+  });
+
   it('lists runtime dependencies (regular and optional, not dev)', () => {
     expect(
       runtimeDependenciesOf({
