@@ -16,6 +16,10 @@ export function findRuntimePackages(source) {
   const names = new Set();
   const pattern = /\brequire\(\s*(["'])([^"'\n]+)\1\s*\)/g;
   for (const match of source.matchAll(pattern)) {
+    // Skip requires that only appear in comments (bundled libraries keep
+    // their JSDoc, e.g. ` * var pako = require('pako')`).
+    const lineStart = source.lastIndexOf('\n', match.index) + 1;
+    if (/^\s*(\*|\/\/|\/\*)/.test(source.slice(lineStart, match.index))) continue;
     const specifier = match[2];
     if (specifier === undefined) continue;
     const name = packageNameOf(specifier);
