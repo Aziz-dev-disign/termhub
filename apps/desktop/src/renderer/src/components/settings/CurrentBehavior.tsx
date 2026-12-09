@@ -1,5 +1,3 @@
-import { LIVE_WORKSPACE_TABS } from '@termhub/shared/constants';
-
 import { Panel, PanelContent, PanelHeader } from '@renderer/components/ui/panel';
 import { describeStartup } from '@renderer/lib/general-settings';
 import { useGeneralStore } from '@renderer/stores/general-store';
@@ -71,23 +69,14 @@ export function TerminalDefaultsPanel() {
   );
 }
 
+/** Workspace behavior that stays fixed (Settings lot 5 made opening, live tabs and the default agent configurable). */
 export function WorkspaceDefaultsPanel() {
   const restoreWorkspace = useGeneralStore((s) => s.preferences.restoreWorkspace);
   return (
     <Panel data-testid="settings-workspace-defaults">
-      <PanelHeader title="Current behavior" description="These workspace options are not configurable yet." />
+      <PanelHeader title="Current behavior" description="These workspace behaviors are not configurable." />
       <PanelContent>
         <dl>
-          <Row label="Opening a session">
-            <span className="text-sm text-foreground/90">
-              A click opens it in a new tab; ⌥-click shows it in the current pane
-            </span>
-          </Row>
-          <Row label="Live tabs">
-            <span className="text-sm text-foreground/90">
-              The {LIVE_WORKSPACE_TABS} most recent tabs stay attached for instant switching; older tabs re-attach when shown
-            </span>
-          </Row>
           <Row label="Closing a pane or tab">
             <span className="text-sm text-foreground/90">Detaches the view only: the tmux session keeps running</span>
           </Row>

@@ -402,6 +402,66 @@ describe('agent sessions (fake registry, fake executables)', () => {
   });
 });
 
+describe('Settings lot 5 — agents disabled for new sessions (fake registry)', () => {
+  function makeGatedService(registry: AgentRegistry, enabled: { 'claude-code': boolean; codex: boolean }) {
+    const agents = new AgentService({ registry, quoteCommandLine: fakeQuote, openExternal: vi.fn(), logger });
+    const isAgentEnabled = vi.fn((agentType: 'shell' | 'claude-code' | 'codex') =>
+      agentType === 'shell' ? true : enabled[agentType],
+    );
+    const service = new SessionService({ database: provider, terminal, agents, broadcast: vi.fn(), logger, isAgentEnabled });
+    services.push(service);
+    return { service, isAgentEnabled };
+  }
+
+  it('create refuses a disabled agent with AGENT_DISABLED before anything is created (no detection, no tmux, no record)', async () => {
+    const registry = scriptedRegistry();
+    const enabled = { 'claude-code': true, codex: true };
+    const { service } = makeGatedService(registry, enabled);
+    const shell = await service.create({ projectId, agentType: 'shell', startup: { mode: 'shell' }, ...SIZE });
+    enabled['claude-code'] = false;
+    const listCallsBefore = registry.listCalls.length;
+
+    const message = await expectCode(service.create(agentReq('claude-code', { mode: 'new' })), 'AGENT_DISABLED');
+    expect(message).toBe('Claude Code is disabled for new sessions. Enable it in Settings > Agents & CLI.');
+    expect(registry.listCalls).toHaveLength(listCallsBefore);
+    expect(await tmuxNames()).toEqual([shell.tmuxSessionName]);
+    expect(db.sessions.list().map((r) => r.id)).toEqual([shell.id]);
+    expect(launches()).toEqual([]);
+
+    // Other agents and the shell are unaffected.
+    const codex = await service.create(agentReq('codex', { mode: 'new' }));
+    expect(codex.agentType).toBe('codex');
+    await expectLaunches(1);
+    enabled.codex = false;
+    expect(await expectCode(service.create(agentReq('codex', { mode: 'new' })), 'AGENT_DISABLED')).toContain('Codex');
+    expect((await service.create({ projectId, agentType: 'shell', startup: { mode: 'shell' }, ...SIZE })).agentType).toBe(
+      'shell',
+    );
+  });
+
+  it('existing sessions of a disabled agent keep working: stop, restart (none / resume / new) are never gated', async () => {
+    const registry = scriptedRegistry();
+    const enabled = { 'claude-code': true, codex: true };
+    const { service, isAgentEnabled } = makeGatedService(registry, enabled);
+    const session = await service.create(agentReq('claude-code', { mode: 'new' }));
+    const uuid = session.externalSessionId!;
+    await expectLaunches(1);
+    enabled['claude-code'] = false;
+    isAgentEnabled.mockClear();
+
+    await service.stop(session.id);
+    expect((await service.restart({ id: session.id, runStartupCommand: false, ...SIZE })).status).toBe('detached');
+    await service.stop(session.id);
+    await service.restart({ id: session.id, runStartupCommand: false, agentAction: 'resume', ...SIZE });
+    expect((await expectLaunches(2))[1]).toEqual({ agent: 'claude', cwd: projectDir, args: ['--resume', uuid] });
+    await service.stop(session.id);
+    await service.restart({ id: session.id, runStartupCommand: false, agentAction: 'new', ...SIZE });
+    await expectLaunches(3);
+    expect((await service.list()).sessions.map((s) => s.id)).toEqual([session.id]);
+    expect(isAgentEnabled).not.toHaveBeenCalled();
+  });
+});
+
 describe('agent session restart / reconciliation (fake registry)', () => {
   it('restart default (none) starts the login shell only; resume uses the recorded id; new assigns a new uuid', async () => {
     const service = makeService(scriptedRegistry());

@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import type { Unsubscribe, WorkspaceLayout } from '@termhub/shared';
 import {
-  LIVE_WORKSPACE_TABS,
   MAX_PANES_PER_TAB,
   MAX_WORKSPACE_TABS,
   layoutPanes,
@@ -10,6 +9,7 @@ import {
 
 import { getTermHubApi } from '@renderer/lib/termhub-api';
 import { resolvePaneTarget, shouldAttach } from '@renderer/lib/pane-state';
+import { openTargetFor } from '@renderer/lib/workspace-preferences';
 import {
   EMPTY_TARGET,
   activePane,
@@ -44,15 +44,17 @@ import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { forgetPaneSize, paneSizeOf, useTerminalStore } from '@renderer/stores/terminal-store';
 import { useUiStore } from '@renderer/stores/ui-store';
+import { useWorkspacePreferencesStore } from '@renderer/stores/workspace-preferences-store';
 
 /**
  * Workspace layout (Phase 6): tabs, each holding a binary split tree of 1..4
  * panes; one active tab, one active pane per tab.
  *
  * Terminal rules applied here:
- * - The LIVE tabs (the LIVE_WORKSPACE_TABS most recently shown) keep their
- *   tmux control clients and their (hidden) xterms: switching between them
- *   is a visibility toggle, nothing is re-attached. Older tabs are suspended
+ * - The LIVE tabs (the `liveTabs` most recently shown: Settings > Workspace &
+ *   Sessions, 1..LIVE_WORKSPACE_TABS) keep their tmux control clients and
+ *   their (hidden) xterms: switching between them is a visibility toggle,
+ *   nothing is re-attached. Older tabs are suspended
  *   (detached) and re-attached when shown; the attach snapshot restores
  *   history + screen losslessly.
  * - Closing a pane or a tab DETACHES its client; nothing is ever killed.
@@ -74,7 +76,7 @@ interface WorkspaceState extends LayoutState {
   createTargetPaneId: string | null;
   /** Bumped when the active pane's terminal should take keyboard focus. */
   focusRequest: number;
-  /** Tab ids, most recently shown first (not persisted). The first LIVE_WORKSPACE_TABS are live. */
+  /** Tab ids, most recently shown first (not persisted). The first `liveTabs` (preference) are live. */
   recentTabIds: string[];
 
   /** Loads the saved layout, keeps panes in line with the listing, saves changes. */
@@ -118,8 +120,13 @@ interface WorkspaceState extends LayoutState {
   startCreateInPane: (paneId: string) => void;
   /** Called by the sessions store after a create succeeded. */
   openCreatedSession: (sessionId: string) => Promise<void>;
-  /** Where a session opened from the sidebar / palette / a create goes: a new tab, else the active pane. */
-  defaultPlacement: () => Placement;
+  /**
+   * Where a session opened from the sidebar / palette / a create goes:
+   * Settings > Workspace & Sessions > Open sessions in (`invert`: Option
+   * held, the other one). A new tab falls back to the active pane when the
+   * workspace or the active pane is empty, or the tab limit is reached.
+   */
+  defaultPlacement: (invert?: boolean) => Placement;
   requestFocus: () => void;
 }
 
@@ -159,7 +166,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
     if (!state.ready) return;
     const terminal = useTerminalStore.getState();
     const existing = allPaneIds(state);
-    const live = liveTabIds(state.recentTabIds, state, LIVE_WORKSPACE_TABS);
+    const live = liveTabIds(state.recentTabIds, state, useWorkspacePreferencesStore.getState().preferences.liveTabs);
     const visible = state.tabs.filter((t) => live.has(t.id)).flatMap((t) => layoutPanes(t.root));
     const visibleIds = new Set(visible.map((p) => p.paneId));
     const forced = new Set(force);
@@ -371,6 +378,14 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
         syncActiveSession();
       });
 
+      // Settings > Workspace & Sessions > Live tabs, applied live: fewer
+      // suspends (detaches) the older tabs' clients, more re-attaches them.
+      // Never stops a tmux session.
+      const unsubscribePrefs = useWorkspacePreferencesStore.subscribe((s, prev) => {
+        if (disposed || s.preferences.liveTabs === prev.preferences.liveTabs) return;
+        void syncClients();
+      });
+
       const flush = (): void => void saveNow();
       window.addEventListener('beforeunload', flush);
 
@@ -378,6 +393,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
         disposed = true;
         unsubscribeSessions();
         unsubscribeSelf();
+        unsubscribePrefs();
         window.removeEventListener('beforeunload', flush);
         if (saveTimer !== undefined) void saveNow();
       };
@@ -556,10 +572,12 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
       await get().openSession(target, { placement: get().defaultPlacement() });
     },
 
-    defaultPlacement: () => {
-      // A session opens in a new tab (it does not replace what the active
-      // pane shows), unless the workspace is empty, the active pane is empty,
-      // or the tab limit is reached.
+    defaultPlacement: (invert = false) => {
+      const { openSessionIn } = useWorkspacePreferencesStore.getState().preferences;
+      if (openTargetFor(openSessionIn, invert) === 'current-pane') return 'active-pane';
+      // A new tab (it does not replace what the active pane shows), unless
+      // the workspace is empty, the active pane is empty, or the tab limit is
+      // reached.
       const current = activePane(layoutOf(get()));
       const newTab =
         current !== null && current.pane.target.kind !== 'empty' && get().tabs.length < MAX_WORKSPACE_TABS;

@@ -800,7 +800,7 @@ test('renderer API surface: projects/workspace expose exactly the contract metho
   });
   // Phase 4 added the `sessions` namespace and workspace.selectSession, Phase 5 `agents`,
   // Phase 6 `edit`, `menu` and workspace.saveLayout, Phase 7 `git` (read-only status).
-  expect(probe.keys).toEqual(['agents', 'appearance', 'edit', 'general', 'git', 'menu', 'projects', 'records', 'sessions', 'system', 'terminal', 'terminalArt', 'uiAppearance', 'updates', 'workspace']);
+  expect(probe.keys).toEqual(['agents', 'appearance', 'edit', 'general', 'git', 'menu', 'projects', 'records', 'sessions', 'system', 'terminal', 'terminalArt', 'uiAppearance', 'updates', 'workspace', 'workspacePreferences']);
   expect(probe.projects).toEqual(['create', 'delete', 'list', 'listSessions', 'pickDirectory', 'relocate', 'update']);
   expect(probe.workspace).toEqual(['get', 'saveLayout', 'selectProject', 'selectSession']);
   expectErrorCode(await projectsApi.update(page(), { id: 'not-a-uuid', name: 'x' }), 'VALIDATION_ERROR', 'bad id');

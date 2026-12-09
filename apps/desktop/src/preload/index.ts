@@ -71,6 +71,8 @@ const InvokeChannel = {
   GeneralOpenLoginItemsSettings: 'general:open-login-items-settings',
   UiAppearanceGetState: 'ui-appearance:get-state',
   UiAppearanceSet: 'ui-appearance:set',
+  WorkspacePreferencesGet: 'workspace-preferences:get',
+  WorkspacePreferencesSet: 'workspace-preferences:set',
 } as const satisfies typeof InvokeChannelMap;
 
 const SendChannel = {
@@ -91,6 +93,7 @@ const EventChannel = {
   AppearanceChanged: 'appearance:changed',
   GeneralChanged: 'general:changed',
   UiAppearanceChanged: 'ui-appearance:changed',
+  WorkspacePreferencesChanged: 'workspace-preferences:changed',
 } as const satisfies typeof EventChannelMap;
 
 type EventChannelName = (typeof EventChannel)[keyof typeof EventChannel];
@@ -141,6 +144,11 @@ const api: TermHubApi = {
     getState: () => ipcRenderer.invoke(InvokeChannel.UiAppearanceGetState),
     set: (req) => ipcRenderer.invoke(InvokeChannel.UiAppearanceSet, req),
     onChanged: (listener) => subscribe(EventChannel.UiAppearanceChanged, listener),
+  },
+  workspacePreferences: {
+    get: () => ipcRenderer.invoke(InvokeChannel.WorkspacePreferencesGet),
+    set: (req) => ipcRenderer.invoke(InvokeChannel.WorkspacePreferencesSet, req),
+    onChanged: (listener) => subscribe(EventChannel.WorkspacePreferencesChanged, listener),
   },
   records: {
     listUnreadable: () => ipcRenderer.invoke(InvokeChannel.RecordsListUnreadable),

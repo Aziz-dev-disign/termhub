@@ -14,6 +14,7 @@ import { registerTerminalArtHandlers } from './terminal-art';
 import { registerUiAppearanceHandlers } from './ui-appearance';
 import { registerUpdateHandlers } from './updates';
 import { registerWorkspaceHandlers } from './workspace';
+import { registerWorkspacePreferencesHandlers } from './workspace-preferences';
 
 export type MainIpcRegistrar = IpcRegistrar<IpcMainInvokeEvent, IpcMainEvent>;
 
@@ -43,4 +44,5 @@ export function registerIpcHandlers(ctx: AppContext): void {
   registerAppearanceHandlers(ipc, ctx);
   registerGeneralHandlers(ipc, ctx);
   registerUiAppearanceHandlers(ipc, ctx);
+  registerWorkspacePreferencesHandlers(ipc, ctx);
 }

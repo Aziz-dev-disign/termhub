@@ -7,6 +7,7 @@ import {
 import { AgentResumeUnsupportedError, AgentUnavailableError } from '@termhub/agents';
 import { ProjectPathConflictError, SessionProjectNotFoundError, SessionTmuxNameConflictError } from '@termhub/database';
 import {
+  AgentDisabledError,
   ClientNotFoundError,
   DatabaseNotRecoverableError,
   DatabaseUnavailableError,
@@ -100,6 +101,8 @@ const MAPPINGS: ReadonlyArray<readonly [ErrorClass, string, IpcErrorCode, string
   // Settings lot 3 — General.
   [LoginItemUnsupportedError, 'LoginItemUnsupportedError', 'LOGIN_ITEM_UNSUPPORTED'],
   [LoginItemFailedError, 'LoginItemFailedError', 'LOGIN_ITEM_FAILED'],
+  // Settings lot 5 — agents enabled for new sessions.
+  [AgentDisabledError, 'AgentDisabledError', 'AGENT_DISABLED'],
 ];
 
 /**

@@ -1,12 +1,13 @@
 import { layoutPanes } from '@termhub/shared/constants';
-import { Plus, X } from 'lucide-react';
+import { Columns2, Plus, Rows2, X } from 'lucide-react';
 
 import { AgentIcon } from '@renderer/components/agents/AgentIcon';
 import { IconButton } from '@renderer/components/ui/icon-button';
+import { runAppAction } from '@renderer/hooks/use-global-shortcuts';
 import { StatusIndicator } from '@renderer/components/ui/status-indicator';
 import { usePaneSession } from '@renderer/hooks/use-shown-session';
 import { PANE_STATE_META } from '@renderer/lib/pane-state-meta';
-import type { LayoutTab } from '@renderer/lib/workspace-layout';
+import { splitBlockedReason, type LayoutTab } from '@renderer/lib/workspace-layout';
 import { cn } from '@renderer/lib/utils';
 import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 
@@ -77,7 +78,45 @@ function TabItem({ tab, index, active }: { tab: LayoutTab; index: number; active
   );
 }
 
-/** One tab per workspace tab; "+" opens a new tab with an empty pane (session picker). */
+const SPLITS = [
+  { direction: 'row', label: 'Split right', shortcut: '⌘D', testId: 'split-right-btn', Icon: Columns2 },
+  { direction: 'column', label: 'Split down', shortcut: '⇧⌘D', testId: 'split-down-btn', Icon: Rows2 },
+] as const;
+
+/**
+ * Split right / Split down: the same code path as ⌘D / ⌘⇧D (the active pane is
+ * split, the new pane shows the session picker). Disabled with the reason in
+ * its tooltip when the active tab is full. A disabled button gets no pointer
+ * events: the tooltip sits on its wrapper.
+ */
+function SplitButtons() {
+  const blocked = useWorkspaceStore((s) => splitBlockedReason(s.tabs.find((t) => t.id === s.activeTabId)));
+  return (
+    <div
+      data-testid="split-controls"
+      className="sticky right-0 ml-auto flex shrink-0 items-center gap-0.5 border-l border-border-subtle bg-background pl-1.5"
+    >
+      {SPLITS.map(({ direction, label, shortcut, testId, Icon }) => {
+        const title = blocked === null ? `${label} (${shortcut})` : `${label} (${shortcut}) — ${blocked}`;
+        return (
+          <span key={direction} title={title} className="inline-flex">
+            <IconButton
+              label={`${label} (${shortcut})`}
+              title={title}
+              data-testid={testId}
+              disabled={blocked !== null}
+              onClick={() => runAppAction({ type: 'split', direction })}
+            >
+              <Icon />
+            </IconButton>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/** One tab per workspace tab; "+" opens a new tab with an empty pane (session picker); split controls on the right. */
 export function TabBar() {
   const tabs = useWorkspaceStore((s) => s.tabs);
   const activeTabId = useWorkspaceStore((s) => s.activeTabId);
@@ -100,6 +139,7 @@ export function TabBar() {
       >
         <Plus />
       </IconButton>
+      <SplitButtons />
     </div>
   );
 }

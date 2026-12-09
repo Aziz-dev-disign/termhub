@@ -54,8 +54,8 @@ export function SessionList() {
   const openDialog = useSessionsStore((s) => s.openDialog);
 
   const disabledReason = newSessionDisabledReason(project, databaseAvailable);
-  const onSelect = (sessionId: string, { newTab }: { newTab: boolean }): void =>
-    void openInWorkspace({ kind: 'session', sessionId }, newTab);
+  const onSelect = (sessionId: string, { optionHeld }: { optionHeld: boolean }): void =>
+    void openInWorkspace({ kind: 'session', sessionId }, optionHeld);
   const projectName = (id: string): string => projects.find((p) => p.id === id)?.name ?? 'Unknown project';
 
   const renderItem = (session: TermHubSession, index: number) => (

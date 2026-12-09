@@ -18,6 +18,7 @@ import { DiagnosticsSection } from './DiagnosticsSection';
 import { ConfirmationSettings, StartupSettings } from './GeneralSettings';
 import { ShortcutsSection } from './ShortcutsSection';
 import { TerminalBehaviorSettings } from './TerminalBehaviorSettings';
+import { WorkspaceSessionsSettings } from './WorkspaceSettings';
 
 const SECTION_ICONS: Record<SettingsSectionId, ComponentType<{ className?: string }>> = {
   general: Settings2,
@@ -58,7 +59,12 @@ function sectionContent(id: SettingsSectionId): ReactNode {
     case 'agents':
       return <AgentsSection />;
     case 'workspace':
-      return <WorkspaceDefaultsPanel />;
+      return (
+        <>
+          <WorkspaceSessionsSettings />
+          <WorkspaceDefaultsPanel />
+        </>
+      );
     case 'shortcuts':
       return <ShortcutsSection />;
     case 'diagnostics':

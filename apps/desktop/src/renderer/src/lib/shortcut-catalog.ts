@@ -82,9 +82,9 @@ export const SHORTCUT_CATALOG: readonly ShortcutEntry[] = [
   {
     id: 'open-in-pane',
     group: 'Workspace',
-    label: 'Open a session in the current pane',
+    label: 'Open a session the other way',
     keys: ['⌥', 'Click'],
-    note: 'A plain click opens it in a new tab.',
+    note: 'A plain click (sidebar, project view, search palette) follows Settings › Workspace & Sessions › Open sessions in (new tab or current pane); ⌥-click (⌥↵ in the search palette) uses the other one.',
     source: { kind: 'mouse' },
   },
 
@@ -94,6 +94,7 @@ export const SHORTCUT_CATALOG: readonly ShortcutEntry[] = [
     group: 'Tabs & panes',
     label: 'New tab',
     keys: ['⌘', 'T'],
+    note: 'Also in File › New Tab, the tab bar (+) and the terminal right-click menu.',
     source: { kind: 'app', probe: cmd('KeyT', 't'), action: { type: 'new-tab' } },
   },
   {
@@ -123,6 +124,7 @@ export const SHORTCUT_CATALOG: readonly ShortcutEntry[] = [
     group: 'Tabs & panes',
     label: 'Split the pane side by side',
     keys: ['⌘', 'D'],
+    note: 'Also in View › Split Right, the tab bar and the terminal right-click menu.',
     source: { kind: 'app', probe: cmd('KeyD', 'd'), action: { type: 'split', direction: 'row' } },
   },
   {
@@ -130,6 +132,7 @@ export const SHORTCUT_CATALOG: readonly ShortcutEntry[] = [
     group: 'Tabs & panes',
     label: 'Split the pane top and bottom',
     keys: ['⇧', '⌘', 'D'],
+    note: 'Also in View › Split Down, the tab bar and the terminal right-click menu.',
     source: { kind: 'app', probe: cmd('KeyD', 'D', { shiftKey: true }), action: { type: 'split', direction: 'column' } },
   },
   {
@@ -148,7 +151,7 @@ export const SHORTCUT_CATALOG: readonly ShortcutEntry[] = [
     group: 'Tabs & panes',
     label: 'Close the pane',
     keys: ['⌘', 'W'],
-    note: 'Detaches the view only: the tmux session keeps running.',
+    note: 'Detaches the view only: the tmux session keeps running. Also in File › Close Pane and the terminal right-click menu.',
     source: { kind: 'menu', accelerator: 'CmdOrCtrl+W' },
   },
 

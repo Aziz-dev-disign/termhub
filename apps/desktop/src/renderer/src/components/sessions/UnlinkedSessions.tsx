@@ -7,8 +7,10 @@ import { useShownSession } from '@renderer/hooks/use-shown-session';
 import { openInWorkspace } from '@renderer/lib/open-in-workspace';
 import { shortSessionId } from '@renderer/lib/tmux-names';
 import { cn } from '@renderer/lib/utils';
+import { openTargetPhrase } from '@renderer/lib/workspace-preferences';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
+import { useWorkspacePreferencesStore } from '@renderer/stores/workspace-preferences-store';
 
 const SECTION_HEADING = 'text-2xs font-semibold tracking-[0.06em] text-subtle-foreground uppercase';
 
@@ -49,7 +51,7 @@ export function UnlinkedSessions() {
               session={session}
               active={shownUnlinkedName === session.name}
               adoptDisabledReason={adoptDisabledReason}
-              onAttach={(newTab) => void openInWorkspace({ kind: 'unlinked', tmuxName: session.name }, newTab)}
+              onAttach={(optionHeld) => void openInWorkspace({ kind: 'unlinked', tmuxName: session.name }, optionHeld)}
               onAdopt={() => openDialog({ kind: 'adopt', sessionName: session.name })}
               onStop={() => openDialog({ kind: 'stop-unlinked', sessionName: session.name })}
             />
@@ -64,14 +66,15 @@ interface UnlinkedItemProps {
   session: TmuxSessionInfo;
   active: boolean;
   adoptDisabledReason: string | null;
-  /** `newTab`: Option was held (show it in the active pane instead of a new tab). */
-  onAttach: (newTab: boolean) => void;
+  /** `optionHeld`: ⌥-click (opens the other way than Settings > Workspace & Sessions > Open sessions in). */
+  onAttach: (optionHeld: boolean) => void;
   onAdopt: () => void;
   onStop: () => void;
 }
 
 function UnlinkedItem({ session, active, adoptDisabledReason, onAttach, onAdopt, onStop }: UnlinkedItemProps) {
   const attached = session.attachedClients > 0;
+  const openSessionIn = useWorkspacePreferencesStore((s) => s.preferences.openSessionIn);
   return (
     <div
       data-testid="unlinked-session-item"
@@ -88,7 +91,7 @@ function UnlinkedItem({ session, active, adoptDisabledReason, onAttach, onAdopt,
       ) : null}
       <button
         type="button"
-        title={`${session.name}\nClick to attach in a new tab (⌥-click: in the current pane)`}
+        title={`${session.name}\nClick to attach ${openTargetPhrase(openSessionIn, false)} (⌥-click: ${openTargetPhrase(openSessionIn, true)})`}
         onClick={(event) => onAttach(event.altKey)}
         className="app-no-drag flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-md pr-14 pl-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >

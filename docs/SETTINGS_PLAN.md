@@ -42,8 +42,8 @@ the progress of each lot. One branch from an up-to-date `main` and one PR per lo
 | 1 | Seven-section navigation, Diagnostics, read-only Shortcuts | Done (PR #15) |
 | 2 | Terminal + terminal appearance (themes, typography, cursor, scrolling, inheritance, editor, JSON import/export) | Done (PR #16) |
 | 3 | General (launch at login, confirm before quitting, restore and deletion switches) | Done (PR #17) |
-| 4 | Application appearance (accent, UI font size, animations, light theme) | Done, awaiting review |
-| 5 | Workspace & Sessions, Agents & CLI | To do |
+| 4 | Application appearance (accent, UI font size, animations, light theme) | Done (PR #18) |
+| 5 | Workspace & Sessions, Agents & CLI | Done, awaiting review |
 | 6 | Language (System / English / Français) | To do |
 
 ## Lot 1: what was delivered
@@ -161,3 +161,53 @@ unsupported (logged).
 Not in this lot: UI density and sidebar appearance (§4.1), `color-scheme`
 for native form controls. Known limits: the real macOS appearance switch and
 Reduce motion are covered by unit tests and the fake only.
+
+## Lot 5: what was delivered
+
+- **Contract** (`@termhub/shared/workspace-preferences`), stored under
+  `workspace.preferences`; defaults = previous behavior.
+- **Open sessions in** New tab / Current pane: plain click in the sidebar
+  and palette, and new sessions from the dialog, follow it; ⌥-click does the
+  other one. The project view "Open" button follows it too (⌥-click: the
+  other one; follow-up). Empty active pane / no tab / tab limit → active
+  pane, as before.
+- **Live tabs** 1–6: lowering detaches the older tabs' clients at once
+  (tmux is never stopped); showing such a tab re-attaches behind the loader;
+  raising re-attaches at once.
+- **Default agent** preselected in New session when enabled and available,
+  otherwise the shell (with a note in Settings).
+- **Enabled agents**: Claude Code and Codex can be disabled for new sessions
+  only. The dialog shows "Disabled in Settings" with a link; Main refuses
+  `sessions.create` with `AGENT_DISABLED` before any detection, tmux or
+  database work. Existing sessions (stop, restart, resume) are untouched; the
+  shell is always enabled; nothing installs or authenticates an agent.
+
+Not in this lot (decision): manual executable paths, free launch
+arguments, customizable shortcuts.
+
+### Lot 5 follow-up: discoverable actions
+
+- **Native menu bar** exposes every app action: TermHub (About, Settings…,
+  Hide, Quit), File (New Session…, New Project…, New Tab, Close Pane ⌘W,
+  Close Window ⇧⌘W), Edit (roles, Find…, Clear Terminal), View (Command
+  Palette…, Split Right, Split Down, Next / Previous Tab, Move Focus ›
+  Left / Right / Up / Down, full screen), Window, Help (Keyboard Shortcuts →
+  Settings > Shortcuts). Each new item has a stable id (`menu-<command>`),
+  sends a `menu:command` (closed list `MENU_COMMANDS`, checked again in the
+  renderer) and runs the same code path and guards as its shortcut (no-op
+  while a dialog or the palette is open).
+- **No accelerator on these items** (decision): on macOS
+  `registerAccelerator: false` is not supported, so a declared key would be
+  consumed by the menu before the page (swallowed or run twice). The keys are
+  shown in the context menu, tooltips, the palette and Settings > Shortcuts.
+  Only Close Pane (⌘W), Close Window (⇧⌘W) and Quit (⌘Q) declare one, as
+  before.
+- **Terminal right-click menu**: Split right ⌘D, Split down ⇧⌘D, New tab ⌘T,
+  Close pane ⌘W (detach only), after Copy / Paste / Select all / Clear / Find.
+  Right-clicking an inactive pane no longer loses the menu (the pane's focus
+  request now leaves an open menu alone).
+- **Tab bar**: Split right / Split down buttons on the right, disabled with
+  the reason in the tooltip when the tab holds 4 panes.
+- **Command palette**: New tab, Split right, Split down, Next / Previous tab,
+  Find in terminal, Clear terminal, Keyboard shortcuts (with their keys).
+

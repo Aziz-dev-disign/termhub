@@ -1,5 +1,6 @@
 export * from './appearance';
 export * from './general';
 export * from './ui-appearance';
+export * from './workspace-preferences';
 export * from './ipc';
 export * from './result';

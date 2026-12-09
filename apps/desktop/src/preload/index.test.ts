@@ -205,3 +205,33 @@ describe('preload Settings lot 4 uiAppearance API', () => {
     expect(handlers.size).toBe(0);
   });
 });
+
+describe('preload Settings lot 5 workspacePreferences API', () => {
+  it('workspacePreferences.get invokes workspace-preferences:get without payload', async () => {
+    await api.workspacePreferences.get();
+    expect(invoke).toHaveBeenLastCalledWith('workspace-preferences:get');
+  });
+
+  it('workspacePreferences.set invokes workspace-preferences:set with the request only', async () => {
+    const req = { patch: { liveTabs: 3, enabledAgents: { codex: false } } };
+    await api.workspacePreferences.set(req);
+    expect(invoke).toHaveBeenLastCalledWith('workspace-preferences:set', req);
+  });
+
+  it('workspacePreferences.onChanged forwards the payload only and removes its listener on unsubscribe', () => {
+    const received: unknown[] = [];
+    const unsubscribe = api.workspacePreferences.onChanged((prefs) => received.push(prefs));
+    const handlers = listeners.get('workspace-preferences:changed')!;
+    expect(handlers.size).toBe(1);
+    const payload = {
+      openSessionIn: 'current-pane',
+      liveTabs: 2,
+      defaultAgent: 'codex',
+      enabledAgents: { 'claude-code': true, codex: true },
+    };
+    for (const handler of handlers) handler({ sender: 'ipc-event' }, payload);
+    expect(received).toEqual([payload]);
+    unsubscribe();
+    expect(handlers.size).toBe(0);
+  });
+});

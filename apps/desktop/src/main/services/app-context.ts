@@ -18,6 +18,7 @@ import type { TmuxRecheck } from './tmux-recheck';
 import type { UiAppearanceService } from './ui-appearance-service';
 import type { UnreadableRecordsService } from './unreadable-records-service';
 import type { UpdateCheckService } from './update-check-service';
+import type { WorkspacePreferencesService } from './workspace-preferences-service';
 import type { WorkspaceService } from './workspace-service';
 
 /**
@@ -60,4 +61,6 @@ export interface AppContext {
   readonly general: GeneralService;
   /** Settings lot 4: appearance of the TermHub interface (theme, accent, text size, motion); never the terminals. */
   readonly uiAppearance: UiAppearanceService;
+  /** Settings lot 5: workspace & sessions and agents-enabled preferences (sessions.create refuses a disabled agent). */
+  readonly workspacePreferences: WorkspacePreferencesService;
 }

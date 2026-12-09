@@ -20,6 +20,8 @@ export function describeSessionError(error: AppError): string {
       return `The local database is unavailable: ${error.message}`;
     case 'AGENT_UNAVAILABLE':
       return `The agent is not available: ${error.message}`;
+    case 'AGENT_DISABLED':
+      return 'This agent is disabled for new sessions in Settings › Agents & CLI. Choose another agent or enable it there.';
     case 'AGENT_RESUME_UNSUPPORTED':
       return `This launch mode is not supported: ${error.message}`;
     case 'TMUX_NOT_FOUND':

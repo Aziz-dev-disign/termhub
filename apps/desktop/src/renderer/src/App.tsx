@@ -9,6 +9,7 @@ import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useSystemStore } from '@renderer/stores/system-store';
 import { useTerminalStore } from '@renderer/stores/terminal-store';
 import { useUiAppearanceStore } from '@renderer/stores/ui-appearance-store';
+import { useWorkspacePreferencesStore } from '@renderer/stores/workspace-preferences-store';
 import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 
 export function App() {
@@ -23,6 +24,9 @@ export function App() {
     // Settings lot 3: General preferences, before the workspace and the
     // project selection are restored (both wait for this first load).
     const stopGeneral = useGeneralStore.getState().init();
+    // Settings lot 5: workspace & agent preferences (open sessions in, live
+    // tabs, default / enabled agents). Defaults until loaded; changes apply live.
+    const stopWorkspacePreferences = useWorkspacePreferencesStore.getState().init();
     void useSystemStore.getState().load();
     void useProjectsStore.getState().init();
     const stopTerminal = useTerminalStore.getState().init();
@@ -32,6 +36,7 @@ export function App() {
       stopUiAppearance();
       stopAppearance();
       stopGeneral();
+      stopWorkspacePreferences();
       stopWorkspace();
       stopSessions();
       stopTerminal();

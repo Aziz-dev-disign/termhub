@@ -295,3 +295,19 @@ export class LoginItemFailedError extends Error {
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// Settings lot 5 — agents enabled for new sessions.
+// ---------------------------------------------------------------------------
+
+const DISABLED_AGENT_LABEL = { 'claude-code': 'Claude Code', codex: 'Codex' } as const;
+
+/** sessions.create refused: the agent is disabled in Settings (new sessions only). */
+export class AgentDisabledError extends Error {
+  override readonly name = 'AgentDisabledError';
+  constructor(agentType: keyof typeof DISABLED_AGENT_LABEL) {
+    super(
+      `${DISABLED_AGENT_LABEL[agentType]} is disabled for new sessions. Enable it in Settings > Agents & CLI.`,
+    );
+  }
+}

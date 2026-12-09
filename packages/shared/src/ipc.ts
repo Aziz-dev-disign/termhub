@@ -12,6 +12,7 @@ import type {
 } from './appearance';
 import type { GeneralState, SetGeneralPreferencesRequest, SetLaunchAtLoginRequest } from './general';
 import type { SetUiAppearanceRequest, UiAppearanceState } from './ui-appearance';
+import type { SetWorkspacePreferencesRequest, WorkspacePreferences } from './workspace-preferences';
 import type { IpcResult } from './result';
 import { PROJECT_COLORS, PROJECT_ICONS, type ProjectColor, type ProjectIcon } from './constants';
 
@@ -39,6 +40,7 @@ export {
   MAX_TERMINAL_CLIENTS_PER_RENDERER,
   MAX_WORKSPACE_TABS,
   MENU_COMMANDS,
+  isMenuCommand,
   SPLIT_RATIO_MAX,
   SPLIT_RATIO_MIN,
   WORKSPACE_LAYOUT_VERSION,
@@ -154,6 +156,9 @@ export const InvokeChannel = {
   // Settings lot 4 — application appearance
   UiAppearanceGetState: 'ui-appearance:get-state',
   UiAppearanceSet: 'ui-appearance:set',
+  // Settings lot 5 — workspace & sessions, agents
+  WorkspacePreferencesGet: 'workspace-preferences:get',
+  WorkspacePreferencesSet: 'workspace-preferences:set',
 } as const;
 
 /** Renderer -> Main, fire-and-forget (ipcRenderer.send / ipcMain.on). */
@@ -186,6 +191,8 @@ export const EventChannel = {
    * light and dark while `theme` is 'system' (payload: UiAppearanceState).
    */
   UiAppearanceChanged: 'ui-appearance:changed',
+  /** Settings lot 5: workspace / agent preferences changed (payload: WorkspacePreferences). */
+  WorkspacePreferencesChanged: 'workspace-preferences:changed',
 } as const;
 
 export type InvokeChannelName = (typeof InvokeChannel)[keyof typeof InvokeChannel];
@@ -1203,6 +1210,15 @@ export interface TermHubApi {
     getState(): Promise<IpcResult<UiAppearanceState>>;
     set(req: SetUiAppearanceRequest): Promise<IpcResult<UiAppearanceState>>;
     onChanged(listener: (state: UiAppearanceState) => void): Unsubscribe;
+  };
+  /**
+   * Settings lot 5: workspace & sessions and agent preferences. `set` returns
+   * the new preferences and also emits `onChanged` to all windows.
+   */
+  workspacePreferences: {
+    get(): Promise<IpcResult<WorkspacePreferences>>;
+    set(req: SetWorkspacePreferencesRequest): Promise<IpcResult<WorkspacePreferences>>;
+    onChanged(listener: (prefs: WorkspacePreferences) => void): Unsubscribe;
   };
   /** Phase 8 (review fix): unreadable rows that still hold a unique key. */
   records: {

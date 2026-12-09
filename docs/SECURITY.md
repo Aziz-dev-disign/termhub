@@ -104,7 +104,9 @@ return an unsubscribe function. Phase 5 adds `agents.list(req?)` and
 `appearance.*` functions and `appearance.onChanged` (§14e); Settings lot 3
 the `general.*` functions and `general.onChanged` (§14f;
 `openLoginItemsSettings()` takes no argument); Settings lot 4 the
-`uiAppearance.*` functions and `uiAppearance.onChanged` (§14g). Channel names are redeclared locally and
+`uiAppearance.*` functions and `uiAppearance.onChanged` (§14g); Settings lot 5
+the `workspacePreferences.*` functions and `workspacePreferences.onChanged`
+(§14h). Channel names are redeclared locally and
 type-checked against the shared contract (`satisfies`).
 
 ## 7. Permission and navigation lockdown (`security/hardening.ts`)
@@ -204,6 +206,11 @@ type-checked against the shared contract (`satisfies`).
   calling `app.quit()`; nothing else asks (closing the window, Dock menu,
   system shutdown / logout, signals, `app.quit()` from code). The
   `before-quit` sequence is unchanged and never stops a tmux session.
+- Native menu commands (Settings lot 5 follow-up): Main only sends
+  `menu:command` with a value of the closed `MENU_COMMANDS` list, to the
+  target window's webContents when `senderValidator.isTrustedContents`
+  accepts it; the renderer ignores any other value (`isMenuCommand`). No
+  command starts, stops or kills a session; Close Pane only detaches.
 
 ## 12b. Terminal output flow control (`services/flow-controller.ts`)
 
@@ -586,6 +593,31 @@ environment), `services/agent-service.ts`, `services/session-service.ts`,
   with an in-memory value; e2e tests simulate a macOS switch from the main
   process with `process.emit('termhub:test-system-appearance', 'light' | 'dark')`
   (the listener is installed only when the hook is honoured).
+
+## 14h. Workspace & Sessions, Agents & CLI (Settings lot 5)
+
+- **Channels** (all `handleInvoke`, sender check + strict Zod schema from
+  `packages/shared/src/workspace-preferences.ts`): `workspace-preferences:get`
+  (no payload) and `workspace-preferences:set` (`{ patch }`, partial, unknown
+  keys refused; `openSessionIn` and `defaultAgent` are enums, `liveTabs` an
+  integer 1–6 so the terminal client budget is never raised, `enabledAgents`
+  accepts only `claude-code` / `codex` booleans — the shell can never be
+  disabled). Event `workspace-preferences:changed` (full preferences) is sent
+  by Main to every window after each successful `set`.
+- **Storage**: `preferences` under `workspace.preferences`. Reading is lenient
+  (valid fields merged over the defaults, `enabledAgents` per agent; invalid
+  ones logged by field name, never by value); without a database reads give
+  the defaults (today's behavior, every agent enabled) and `set` returns
+  `DATABASE_UNAVAILABLE`.
+- **Defense in depth**: `sessions:create` refuses an agent disabled in
+  Settings with `AGENT_DISABLED` before any detection, tmux session or record
+  is created, whatever the renderer shows. Only NEW sessions are gated:
+  restart, resume, adopt, stop, delete and agent detection never consult the
+  setting. TermHub never installs, uninstalls or authenticates an agent.
+- No manual executable path nor free launch argument is accepted (postponed
+  by decision); nothing here builds a command, touches tmux or a process.
+  Lowering `liveTabs` only detaches terminal clients (renderer side); it
+  never stops a tmux session.
 
 ## 15. Future hardening (not implemented)
 

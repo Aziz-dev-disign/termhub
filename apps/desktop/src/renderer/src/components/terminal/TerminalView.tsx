@@ -7,6 +7,7 @@ import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { ArrowDownToLine } from 'lucide-react';
 
+import { runAppAction } from '@renderer/hooks/use-global-shortcuts';
 import { isAppShortcut } from '@renderer/lib/shortcuts';
 import { getTermHubApi } from '@renderer/lib/termhub-api';
 import { dropText } from '@renderer/lib/shell-quote';
@@ -565,6 +566,7 @@ export function TerminalView({
       registerTerminal(paneId, {
         focus: () => term.focus(),
         clear,
+        find: () => actionsRef.current.openSearch(),
         hasFocus: () => container.contains(document.activeElement),
       }),
     );
@@ -644,6 +646,9 @@ export function TerminalView({
           setAtBottom(true);
         }}
         onFind={openSearch}
+        onSplit={(direction) => runAppAction({ type: 'split', direction })}
+        onNewTab={() => runAppAction({ type: 'new-tab' })}
+        onClosePane={() => runAppAction({ type: 'close-pane' })}
         onClosed={() => {
           if (!searchOpenRef.current) termRef.current?.focus();
         }}
