@@ -11,6 +11,7 @@ import { registerSessionHandlers } from './sessions';
 import { registerSystemHandlers } from './system';
 import { registerTerminalHandlers } from './terminal';
 import { registerTerminalArtHandlers } from './terminal-art';
+import { registerUiAppearanceHandlers } from './ui-appearance';
 import { registerUpdateHandlers } from './updates';
 import { registerWorkspaceHandlers } from './workspace';
 
@@ -41,4 +42,5 @@ export function registerIpcHandlers(ctx: AppContext): void {
   registerTerminalArtHandlers(ipc, ctx);
   registerAppearanceHandlers(ipc, ctx);
   registerGeneralHandlers(ipc, ctx);
+  registerUiAppearanceHandlers(ipc, ctx);
 }

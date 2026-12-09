@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import {
   PROJECT_ICON_COMPONENTS,
   PROJECT_ICON_LABELS,
@@ -45,16 +46,16 @@ export function IconPicker({ value, onChange, color, labelledBy }: IconPickerPro
               'inline-flex h-8 items-center justify-center rounded-md border outline-none transition-colors [&_svg]:size-4',
               'focus-visible:ring-2 focus-visible:ring-ring/60',
               checked
-                ? 'border-transparent'
+                ? 'th-project-ink border-transparent'
                 : 'border-transparent text-muted-foreground hover:bg-surface-3 hover:text-foreground',
             )}
             style={
               checked
-                ? {
-                    color,
+                ? ({
+                    '--th-project-color': color,
                     backgroundColor: `color-mix(in srgb, ${color} 16%, transparent)`,
                     borderColor: `color-mix(in srgb, ${color} 45%, transparent)`,
-                  }
+                  } as CSSProperties)
                 : undefined
             }
           >

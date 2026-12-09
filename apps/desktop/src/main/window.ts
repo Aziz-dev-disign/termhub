@@ -41,7 +41,9 @@ async function promptRecovery(win: BrowserWindow): Promise<RecoveryChoice> {
   return result.response === 1 ? 'quit' : 'reload';
 }
 
-export function createMainWindow(ctx: Pick<AppContext, 'config' | 'senderValidator' | 'terminal'>): BrowserWindow {
+export function createMainWindow(
+  ctx: Pick<AppContext, 'config' | 'senderValidator' | 'terminal' | 'uiAppearance'>,
+): BrowserWindow {
   const { senderValidator, terminal } = ctx;
   const { devServerUrl } = ctx.config;
   const win = new BrowserWindow({
@@ -50,7 +52,8 @@ export function createMainWindow(ctx: Pick<AppContext, 'config' | 'senderValidat
     minWidth: 720,
     minHeight: 480,
     show: false,
-    backgroundColor: '#171719',
+    // Settings lot 4: the stored application theme (dark when unavailable), no flash before paint.
+    backgroundColor: ctx.uiAppearance.windowBackground(),
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),

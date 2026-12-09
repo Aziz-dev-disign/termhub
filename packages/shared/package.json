@@ -9,7 +9,8 @@
     ".": "./src/index.ts",
     "./constants": "./src/constants.ts",
     "./appearance": "./src/appearance.ts",
-    "./general": "./src/general.ts"
+    "./general": "./src/general.ts",
+    "./ui-appearance": "./src/ui-appearance.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

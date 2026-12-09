@@ -2,6 +2,7 @@ import { isAbsolute } from 'node:path';
 import { DISABLE_FALLBACK_ENV, EXTRA_PATH_ENV } from '@termhub/agents';
 import { GIT_PATH_ENV } from '@termhub/git';
 import { FAKE_LOGIN_ITEM_MODES, type FakeLoginItemMode } from './services/login-item';
+import { FAKE_SYSTEM_APPEARANCES, type FakeSystemAppearance } from './services/system-theme';
 
 /** Test-only hook: absolute path of the tmux executable. */
 export const TMUX_PATH_ENV = 'TERMHUB_TMUX_PATH';
@@ -22,6 +23,16 @@ export const UPDATE_INITIAL_DELAY_ENV = 'TERMHUB_UPDATE_INITIAL_DELAY_MS';
  * the real login items. Anything else is ignored.
  */
 export const LOGIN_ITEM_FAKE_ENV = 'TERMHUB_LOGIN_ITEM_FAKE';
+/**
+ * Test-only hook (Settings lot 4): replaces the macOS light / dark appearance
+ * seen by TermHub with an in-memory value (`dark` | `light`). While set, e2e
+ * tests simulate a macOS switch from the main process with
+ * `process.emit(SYSTEM_APPEARANCE_TEST_EVENT, 'light' | 'dark')`. The real
+ * macOS appearance is never read for 'system' nor changed. Anything else is ignored.
+ */
+export const SYSTEM_APPEARANCE_FAKE_ENV = 'TERMHUB_SYSTEM_APPEARANCE_FAKE';
+/** Process event listened to only when TERMHUB_SYSTEM_APPEARANCE_FAKE is honoured. */
+export const SYSTEM_APPEARANCE_TEST_EVENT = 'termhub:test-system-appearance';
 
 /**
  * Every `TERMHUB_*` variable read by TermHub, apart from TERMHUB_TMUX_SOCKET
@@ -36,6 +47,7 @@ export const TEST_HOOK_ENV_NAMES = [
   UPDATE_URL_ENV,
   UPDATE_INITIAL_DELAY_ENV,
   LOGIN_ITEM_FAKE_ENV,
+  SYSTEM_APPEARANCE_FAKE_ENV,
 ] as const;
 
 /**
@@ -58,6 +70,8 @@ export interface TestHooks {
   updateInitialDelayMs?: number;
   /** TERMHUB_LOGIN_ITEM_FAKE, only one of FAKE_LOGIN_ITEM_MODES. */
   loginItemFake?: FakeLoginItemMode;
+  /** TERMHUB_SYSTEM_APPEARANCE_FAKE, only one of FAKE_SYSTEM_APPEARANCES. */
+  systemAppearanceFake?: FakeSystemAppearance;
 }
 
 const MAX_UPDATE_INITIAL_DELAY_MS = 600_000;
@@ -89,6 +103,10 @@ function parseLoginItemFake(raw: string | undefined): FakeLoginItemMode | undefi
   return FAKE_LOGIN_ITEM_MODES.find((mode) => mode === raw);
 }
 
+function parseSystemAppearanceFake(raw: string | undefined): FakeSystemAppearance | undefined {
+  return FAKE_SYSTEM_APPEARANCES.find((value) => value === raw);
+}
+
 function nonEmpty(env: NodeJS.ProcessEnv, name: string): string | undefined {
   const value = env[name];
   return value === undefined || value === '' ? undefined : value;
@@ -102,6 +120,7 @@ export function readTestHooks(isPackaged: boolean, env: NodeJS.ProcessEnv = proc
   const updateUrl = nonEmpty(env, UPDATE_URL_ENV);
   const updateInitialDelayMs = parseDelay(nonEmpty(env, UPDATE_INITIAL_DELAY_ENV));
   const loginItemFake = parseLoginItemFake(nonEmpty(env, LOGIN_ITEM_FAKE_ENV));
+  const systemAppearanceFake = parseSystemAppearanceFake(nonEmpty(env, SYSTEM_APPEARANCE_FAKE_ENV));
   return {
     ...(tmuxPath !== undefined ? { tmuxPath } : {}),
     ...(gitPath !== undefined ? { gitPath } : {}),
@@ -110,6 +129,7 @@ export function readTestHooks(isPackaged: boolean, env: NodeJS.ProcessEnv = proc
     ...(updateUrl !== undefined && isLoopbackTestUrl(updateUrl) ? { updateUrl } : {}),
     ...(updateInitialDelayMs !== undefined ? { updateInitialDelayMs } : {}),
     ...(loginItemFake !== undefined ? { loginItemFake } : {}),
+    ...(systemAppearanceFake !== undefined ? { systemAppearanceFake } : {}),
   };
 }
 

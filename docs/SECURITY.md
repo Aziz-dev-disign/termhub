@@ -103,7 +103,8 @@ return an unsubscribe function. Phase 5 adds `agents.list(req?)` and
 `agents.openDocs(req)` (no URL parameter). Settings lot 2 adds the
 `appearance.*` functions and `appearance.onChanged` (§14e); Settings lot 3
 the `general.*` functions and `general.onChanged` (§14f;
-`openLoginItemsSettings()` takes no argument). Channel names are redeclared locally and
+`openLoginItemsSettings()` takes no argument); Settings lot 4 the
+`uiAppearance.*` functions and `uiAppearance.onChanged` (§14g). Channel names are redeclared locally and
 type-checked against the shared contract (`satisfies`).
 
 ## 7. Permission and navigation lockdown (`security/hardening.ts`)
@@ -559,6 +560,32 @@ environment), `services/agent-service.ts`, `services/session-service.ts`,
   every `TERMHUB_*` hook): replaces the login item with an in-memory fake
   (`not-registered` | `enabled` | `requires-approval` | `not-found` | `fail`)
   so tests never touch the real macOS login items.
+
+## 14g. Application appearance (Settings lot 4)
+
+- **Channels** (all `handleInvoke`, sender check + strict Zod schema from
+  `packages/shared/src/ui-appearance.ts`): `ui-appearance:get-state` (no
+  payload) and `ui-appearance:set` (`{ patch }`, partial, unknown keys
+  refused; `accentColor` must match `^#[0-9a-fA-F]{6}$`, so no CSS text ever
+  reaches the renderer's style variables). Event `ui-appearance:changed`
+  (full `UiAppearanceState`) is sent by Main to every window after each
+  change, and when macOS switches between light and dark while the theme is
+  `system`.
+- **Storage**: `preferences` under `ui.appearance`. Reading is lenient (valid
+  fields merged over the defaults, invalid ones logged by field name, never
+  by value); without a database reads give the defaults (dark, the historical
+  look) and `set` returns `DATABASE_UNAVAILABLE`.
+- **Native side**: Main sets the app's own `nativeTheme.themeSource`
+  (native dialogs, menus, title bar) and every window's background
+  (`#171719` dark, `#F7F7F8` light; also used when the window is created, so
+  there is no flash before the first paint). TermHub never changes the macOS
+  appearance. Nothing here touches tmux, a process, a terminal or the
+  terminals' own theme (Settings lot 2).
+- **Test-only hook `TERMHUB_SYSTEM_APPEARANCE_FAKE`** (`dark` | `light`,
+  ignored when packaged): replaces the macOS appearance seen for `system`
+  with an in-memory value; e2e tests simulate a macOS switch from the main
+  process with `process.emit('termhub:test-system-appearance', 'light' | 'dark')`
+  (the listener is installed only when the hook is honoured).
 
 ## 15. Future hardening (not implemented)
 

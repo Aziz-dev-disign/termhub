@@ -87,12 +87,12 @@ export function TerminalArtSettings() {
             onClick={() => void setEnabled(!preferences.enabled)}
             className={cn(
               'relative h-5 w-9 shrink-0 rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
-              preferences.enabled ? 'bg-primary' : 'bg-surface-3',
+              preferences.enabled ? 'bg-primary' : 'bg-(--th-switch-track)',
             )}
           >
             <span
               className={cn(
-                'absolute top-0.5 left-0.5 size-4 rounded-full bg-white transition-transform',
+                'absolute top-0.5 left-0.5 size-4 rounded-full bg-(--th-switch-thumb) shadow-(--th-switch-thumb-shadow) transition-transform',
                 preferences.enabled && 'translate-x-4',
               )}
             />

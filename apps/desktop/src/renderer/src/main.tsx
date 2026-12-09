@@ -13,6 +13,12 @@ import '@xterm/xterm/css/xterm.css';
 import './styles/globals.css';
 
 import { App } from './App';
+import { bootstrapUiAppearance } from './stores/ui-appearance-store';
+
+// Settings lot 4: apply the last application appearance before the first
+// render (no flash of the dark theme when light is chosen). Main's state
+// replaces it as soon as App loads it.
+bootstrapUiAppearance();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

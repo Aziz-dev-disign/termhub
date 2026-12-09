@@ -41,8 +41,8 @@ the progress of each lot. One branch from an up-to-date `main` and one PR per lo
 |---|---|---|
 | 1 | Seven-section navigation, Diagnostics, read-only Shortcuts | Done (PR #15) |
 | 2 | Terminal + terminal appearance (themes, typography, cursor, scrolling, inheritance, editor, JSON import/export) | Done (PR #16) |
-| 3 | General (launch at login, confirm before quitting, restore and deletion switches) | Done, awaiting review |
-| 4 | Application appearance (accent, UI font size, animations, light theme) | To do |
+| 3 | General (launch at login, confirm before quitting, restore and deletion switches) | Done (PR #17) |
+| 4 | Application appearance (accent, UI font size, animations, light theme) | Done, awaiting review |
 | 5 | Workspace & Sessions, Agents & CLI | To do |
 | 6 | Language (System / English / Français) | To do |
 
@@ -133,3 +133,31 @@ id); the "bold" weight asks for 800, rendered as 700 (bundled) or synthetic.
 Known limits: the real login item of the installed app is verified by the
 user only; if reading the login item status throws, it is shown as
 unsupported (logged).
+
+## Lot 4: what was delivered
+
+- **Contract** (`@termhub/shared/ui-appearance`): `theme` (dark default /
+  light / system), `accentColor` (`#RRGGBB`, 7 presets, violet default),
+  `uiFontSize` (small / default / large / larger: −1 to +2 px on the whole
+  interface type scale), `motion` (system / full / reduced). Stored under
+  `ui.appearance`. Defaults = the previous look.
+- **Main.** `nativeTheme.themeSource` follows the choice (native dialogs and
+  menus match); every window background follows the theme (`#171719` dark,
+  `#F7F7F8` light), also at creation, so there is no flash; with 'system',
+  a macOS light/dark switch is broadcast live. Test hook
+  `TERMHUB_SYSTEM_APPEARANCE_FAKE` (ignored when packaged) fakes the macOS
+  value; tests never change the real appearance.
+- **Renderer.** Light palette on `:root[data-theme="light"]` (body text
+  15.9:1, hints ≥ 4.5:1, status colors ≥ 4.5:1); hard-coded colors moved to
+  tokens. The type scale is variable (`--th-font-offset`). The stored
+  appearance is cached in localStorage and applied before React renders.
+  An accent below 4.5:1 against the theme background is shown darker
+  (light) or lighter (dark) and the panel says so; text on the accent is
+  dark or white by contrast. Reduced motion turns interface animations off
+  (never the terminal). Terminal colors stay per terminal theme; with
+  Terminal Art, the pane now shows the terminal theme background behind the
+  art. Settings > Appearance: "Application" panel above Terminal appearance.
+
+Not in this lot: UI density and sidebar appearance (§4.1), `color-scheme`
+for native form controls. Known limits: the real macOS appearance switch and
+Reduce motion are covered by unit tests and the fake only.

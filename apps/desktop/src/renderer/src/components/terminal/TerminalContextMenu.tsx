@@ -82,7 +82,7 @@ export function TerminalContextMenu({
           data-testid="terminal-context-menu"
           aria-label="Terminal actions"
           className={cn(
-            'app-no-drag z-50 min-w-[12rem] overflow-hidden rounded-md border border-border-strong bg-popover p-1 text-popover-foreground shadow-[0_8px_24px_rgba(0,0,0,0.5)]',
+            'app-no-drag z-50 min-w-[12rem] overflow-hidden rounded-md border border-border-strong bg-popover p-1 text-popover-foreground shadow-(--th-shadow-popover)',
             'data-[state=open]:animate-in data-[state=open]:fade-in-0',
           )}
           onCloseAutoFocus={(event) => {

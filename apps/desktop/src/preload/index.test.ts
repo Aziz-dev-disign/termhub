@@ -180,3 +180,28 @@ describe('preload Settings lot 3 general API', () => {
     expect(handlers.size).toBe(0);
   });
 });
+
+describe('preload Settings lot 4 uiAppearance API', () => {
+  it('uiAppearance.getState invokes ui-appearance:get-state without payload', async () => {
+    await api.uiAppearance.getState();
+    expect(invoke).toHaveBeenLastCalledWith('ui-appearance:get-state');
+  });
+
+  it('uiAppearance.set invokes ui-appearance:set with the request only', async () => {
+    const req = { patch: { theme: 'light' as const, accentColor: '#55C58A' } };
+    await api.uiAppearance.set(req);
+    expect(invoke).toHaveBeenLastCalledWith('ui-appearance:set', req);
+  });
+
+  it('uiAppearance.onChanged forwards the payload only and removes its listener on unsubscribe', () => {
+    const received: unknown[] = [];
+    const unsubscribe = api.uiAppearance.onChanged((state) => received.push(state));
+    const handlers = listeners.get('ui-appearance:changed')!;
+    expect(handlers.size).toBe(1);
+    const payload = { appearance: { theme: 'system' }, resolvedTheme: 'light' };
+    for (const handler of handlers) handler({ sender: 'ipc-event' }, payload);
+    expect(received).toEqual([payload]);
+    unsubscribe();
+    expect(handlers.size).toBe(0);
+  });
+});

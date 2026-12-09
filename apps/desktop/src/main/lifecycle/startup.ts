@@ -1,7 +1,7 @@
 import { chmod, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
-import { app, BrowserWindow, dialog, net, shell } from 'electron';
+import { app, BrowserWindow, dialog, nativeTheme, net, shell } from 'electron';
 import {
   createAgentRegistry,
   createClaudeCodeAdapter,
@@ -17,6 +17,7 @@ import {
   type AppearanceState,
   type GeneralState,
   type SessionsChangedEvent,
+  type UiAppearanceState,
   type UpdateStatus,
 } from '@termhub/shared';
 import {
@@ -51,11 +52,13 @@ import { TerminalArtService } from '../services/terminal-art-service';
 import { TerminalService } from '../services/terminal-service';
 import { TMUX_CONFIG_FILE_NAME, writeTmuxConfigFile } from '../services/tmux-config-file';
 import { TmuxRecheck } from '../services/tmux-recheck';
+import { createFakeSystemTheme, createNativeSystemTheme, isFakeSystemAppearance, type SystemTheme } from '../services/system-theme';
+import { UiAppearanceService } from '../services/ui-appearance-service';
 import { UnreadableRecordsService } from '../services/unreadable-records-service';
 import { createUpdatePreferenceStore, UpdateCheckService } from '../services/update-check-service';
 import { GITHUB_LATEST_RELEASE_URL } from '../services/update-release';
 import { WorkspaceService } from '../services/workspace-service';
-import { agentBaseEnv, readTestHooks, type TestHooks } from '../test-hooks';
+import { agentBaseEnv, readTestHooks, SYSTEM_APPEARANCE_TEST_EVENT, type TestHooks } from '../test-hooks';
 import { createMainWindow } from '../window';
 import { applyDevDockIcon } from './dock-icon';
 import { installProcessErrorHandlers } from './process-errors';
@@ -90,7 +93,8 @@ const DATABASE_CLOSE_TIMEOUT_MS = 1000;
  *      the General preference says so, then goes through `before-quit`)
  *   9. terminal engine warm-up (async, non-fatal): write <userData>/tmux.conf,
  *      create the engine with it, ensure the tmux server runs
- *  10. main window
+ *  10. main window (background from the stored application appearance,
+ *      applied to nativeTheme just before)
  *  11. session reconciliation (async, after step 9, non-blocking, never
  *      fatal): records vs tmux. Never kills nor relaunches anything.
  *  12. update notice schedule (packaged app only, unless the loopback test
@@ -138,6 +142,8 @@ export function startApp(): void {
       // Before the database opens: work files of an import killed half-way.
       removeStaleImportFiles(app.getPath('userData'), DATABASE_FILE_NAME, createLogger('lifecycle'));
       context = createAppContext(config, coordinator);
+      // Before the first window: native theme source and window background.
+      context.uiAppearance.start();
       registerIpcHandlers(context);
       installAppMenu(context, createLogger('menu'));
       applyDevDockIcon(createLogger('lifecycle'));
@@ -351,7 +357,47 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
         }),
       }),
     }),
+    // Settings lot 4: interface appearance only (never tmux, processes nor the
+    // terminals' own theme). Sets the app's nativeTheme.themeSource, never the
+    // macOS appearance; TERMHUB_SYSTEM_APPEARANCE_FAKE (tests, unpackaged only)
+    // replaces the macOS light / dark value with an in-memory one.
+    uiAppearance: new UiAppearanceService({
+      database,
+      logger: createLogger('ui-appearance'),
+      systemTheme: createSystemTheme(hooks),
+      setWindowBackground: setAllWindowsBackground,
+      broadcast: broadcastUiAppearanceChanged,
+    }),
   };
+}
+
+/**
+ * Electron's nativeTheme, or (test hook) a fake macOS appearance that e2e
+ * tests flip with `process.emit(SYSTEM_APPEARANCE_TEST_EVENT, 'light' | 'dark')`.
+ */
+function createSystemTheme(hooks: TestHooks): SystemTheme {
+  if (hooks.systemAppearanceFake === undefined) return createNativeSystemTheme(nativeTheme);
+  const fake = createFakeSystemTheme(hooks.systemAppearanceFake, nativeTheme);
+  (process as NodeJS.EventEmitter).on(SYSTEM_APPEARANCE_TEST_EVENT, (value: unknown) => {
+    if (isFakeSystemAppearance(value)) fake.setSystemAppearance(value);
+  });
+  return fake;
+}
+
+/** Settings lot 4: native background of every window (seen before paint and while resizing). */
+function setAllWindowsBackground(color: string): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) window.setBackgroundColor(color);
+  }
+}
+
+/** Settings lot 4: `ui-appearance:changed` (full state) to every window (all are created by us and trusted). */
+function broadcastUiAppearanceChanged(state: UiAppearanceState): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    const contents = window.webContents;
+    if (contents.isDestroyed()) continue;
+    contents.send(EventChannel.UiAppearanceChanged, state);
+  }
 }
 
 /** Phase 12: imported Terminal Art images live here, inside Electron's userData (never in SQLite as BLOBs). */

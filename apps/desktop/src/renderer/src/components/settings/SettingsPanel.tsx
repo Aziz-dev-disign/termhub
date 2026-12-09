@@ -5,6 +5,7 @@ import { IconButton } from '@renderer/components/ui/icon-button';
 import { Kbd } from '@renderer/components/ui/kbd';
 import { ScrollArea } from '@renderer/components/ui/scroll-area';
 import { TerminalArtSettings } from '@renderer/components/settings/TerminalArtSettings';
+import { ApplicationAppearanceSettings } from '@renderer/components/settings/appearance/ApplicationAppearanceSettings';
 import { TerminalAppearanceSettings } from '@renderer/components/settings/appearance/TerminalAppearanceSettings';
 import { UpdatesSection } from '@renderer/components/updates/UpdatesSection';
 import { SETTINGS_SECTIONS, settingsSectionInfo, type SettingsSectionId } from '@renderer/lib/settings-sections';
@@ -42,6 +43,7 @@ function sectionContent(id: SettingsSectionId): ReactNode {
     case 'appearance':
       return (
         <>
+          <ApplicationAppearanceSettings />
           <TerminalAppearanceSettings />
           <TerminalArtSettings />
         </>

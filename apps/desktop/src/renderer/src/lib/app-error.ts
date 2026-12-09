@@ -18,7 +18,8 @@ export type ErrorContext =
   | 'updates'
   | 'terminal-art'
   | 'appearance'
-  | 'general';
+  | 'general'
+  | 'ui-appearance';
 
 /** An error surfaced to the user. */
 export interface AppError {

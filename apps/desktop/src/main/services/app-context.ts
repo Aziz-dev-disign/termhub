@@ -15,6 +15,7 @@ import type { SystemInfoService } from './system-info-service';
 import type { TerminalArtService } from './terminal-art-service';
 import type { TerminalService } from './terminal-service';
 import type { TmuxRecheck } from './tmux-recheck';
+import type { UiAppearanceService } from './ui-appearance-service';
 import type { UnreadableRecordsService } from './unreadable-records-service';
 import type { UpdateCheckService } from './update-check-service';
 import type { WorkspaceService } from './workspace-service';
@@ -57,4 +58,6 @@ export interface AppContext {
   readonly appearance: AppearanceService;
   /** Settings lot 3: General preferences (restore, quit / deletion confirmations) and the macOS login item. */
   readonly general: GeneralService;
+  /** Settings lot 4: appearance of the TermHub interface (theme, accent, text size, motion); never the terminals. */
+  readonly uiAppearance: UiAppearanceService;
 }

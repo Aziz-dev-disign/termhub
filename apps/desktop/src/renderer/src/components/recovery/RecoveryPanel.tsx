@@ -56,7 +56,7 @@ export function RecoveryPanel() {
       aria-labelledby="recovery-panel-title"
       data-testid="recovery-panel"
       data-count={count}
-      className="animate-in fade-in slide-in-from-top-2 absolute top-[calc(var(--spacing-titlebar)+8px)] right-3 z-30 flex max-h-[calc(100%-5rem)] w-[min(34rem,calc(100%-1.5rem))] flex-col rounded-lg border border-warning/30 bg-surface shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
+      className="animate-in fade-in slide-in-from-top-2 absolute top-[calc(var(--spacing-titlebar)+8px)] right-3 z-30 flex max-h-[calc(100%-5rem)] w-[min(34rem,calc(100%-1.5rem))] flex-col rounded-lg border border-warning/30 bg-surface shadow-(--th-shadow-floating)"
     >
       <header className="flex items-start gap-2.5 border-b border-border-subtle px-3.5 py-3">
         <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border border-warning/30 bg-warning/8 text-warning [&_svg]:size-3.5">

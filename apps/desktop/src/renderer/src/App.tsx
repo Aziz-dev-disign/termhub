@@ -8,10 +8,14 @@ import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useSystemStore } from '@renderer/stores/system-store';
 import { useTerminalStore } from '@renderer/stores/terminal-store';
+import { useUiAppearanceStore } from '@renderer/stores/ui-appearance-store';
 import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 
 export function App() {
   useEffect(() => {
+    // Settings lot 4: reconcile the application appearance applied at startup
+    // (main.tsx, from the cache) with Main, and follow its changes.
+    const stopUiAppearance = useUiAppearanceStore.getState().init();
     // Settings lot 2: terminal appearance, first so that it is usually known
     // before the first terminal is created (defaults until loaded, or
     // without a database; later changes apply live).
@@ -25,6 +29,7 @@ export function App() {
     const stopSessions = useSessionsStore.getState().init();
     const stopWorkspace = useWorkspaceStore.getState().init();
     return () => {
+      stopUiAppearance();
       stopAppearance();
       stopGeneral();
       stopWorkspace();

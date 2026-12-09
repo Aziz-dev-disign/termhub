@@ -120,7 +120,7 @@ export function TmuxFoundNotice() {
       role="status"
       data-testid="tmux-recheck-result"
       data-available="true"
-      className="animate-in fade-in slide-in-from-top-2 absolute top-[calc(var(--spacing-titlebar)+8px)] right-3 z-30 flex w-[min(26rem,calc(100%-1.5rem))] items-start gap-2 rounded-lg border border-success/35 bg-surface px-3.5 py-3 text-sm shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
+      className="animate-in fade-in slide-in-from-top-2 absolute top-[calc(var(--spacing-titlebar)+8px)] right-3 z-30 flex w-[min(26rem,calc(100%-1.5rem))] items-start gap-2 rounded-lg border border-success/35 bg-surface px-3.5 py-3 text-sm shadow-(--th-shadow-floating)"
     >
       <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" />
       <span className="min-w-0 flex-1 break-words">{outcome.message}</span>

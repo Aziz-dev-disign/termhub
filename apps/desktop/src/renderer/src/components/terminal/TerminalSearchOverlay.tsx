@@ -129,7 +129,7 @@ export function TerminalSearchOverlay({
       role="search"
       data-testid="terminal-search"
       onKeyDown={onContainerKeyDown}
-      className="app-no-drag absolute top-1.5 right-4 z-10 flex h-8 items-center gap-1 rounded-md border border-border-strong bg-surface/95 py-1 pr-1 pl-2 shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-sm"
+      className="app-no-drag absolute top-1.5 right-4 z-10 flex h-8 items-center gap-1 rounded-md border border-border-strong bg-surface/95 py-1 pr-1 pl-2 shadow-(--th-shadow-overlay) backdrop-blur-sm"
     >
       <input
         ref={inputRef}

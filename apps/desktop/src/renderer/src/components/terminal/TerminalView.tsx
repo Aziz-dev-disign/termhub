@@ -675,7 +675,7 @@ export function TerminalView({
           aria-label="Scroll to bottom"
           title="Scroll to bottom (⌘↓)"
           onClick={scrollToBottom}
-          className="app-no-drag absolute right-5 bottom-3 z-10 inline-flex h-7 items-center gap-1.5 rounded-full border border-border-strong bg-surface/95 px-2.5 text-xs font-medium text-muted-foreground shadow-[0_6px_18px_rgba(0,0,0,0.45)] backdrop-blur-sm transition-colors outline-none hover:bg-surface-3 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5"
+          className="app-no-drag absolute right-5 bottom-3 z-10 inline-flex h-7 items-center gap-1.5 rounded-full border border-border-strong bg-surface/95 px-2.5 text-xs font-medium text-muted-foreground shadow-(--th-shadow-chip) backdrop-blur-sm transition-colors outline-none hover:bg-surface-3 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5"
         >
           <ArrowDownToLine />
           Bottom
@@ -686,7 +686,7 @@ export function TerminalView({
           data-testid="terminal-drop-hint"
           className="pointer-events-none absolute inset-0 z-10 flex items-end justify-center rounded-sm pb-4 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_70%,transparent)]"
         >
-          <span className="rounded-full border border-border-strong bg-surface/95 px-2.5 py-1 text-xs text-muted-foreground shadow-[0_6px_18px_rgba(0,0,0,0.45)]">
+          <span className="rounded-full border border-border-strong bg-surface/95 px-2.5 py-1 text-xs text-muted-foreground shadow-(--th-shadow-chip)">
             Drop to insert the path — it is not run
           </span>
         </div>

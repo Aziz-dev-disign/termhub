@@ -1,8 +1,21 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* TermHub is dark-only: the dark palette lives on :root. */
+/*
+ * Dark is the TermHub identity: its palette lives on :root (the default).
+ * Settings lot 4 adds a light palette on :root[data-theme="light"]; the
+ * attributes on <html> are set by lib/ui-appearance.ts before React renders.
+ * Only the interface follows the app theme: terminals keep their own theme.
+ */
 @custom-variant dark (&:is(.dark *));
+
+/*
+ * Motion follows the resolved setting on <html data-motion> ('system' is
+ * resolved from prefers-reduced-motion in lib/ui-appearance.ts), so
+ * "Animations: On" also wins over macOS Reduce motion.
+ */
+@custom-variant motion-reduce (&:where([data-motion="reduced"], [data-motion="reduced"] *));
+@custom-variant motion-safe (&:where([data-motion="full"], [data-motion="full"] *));
 
 /* -------------------------------------------------------------------------
  * Design tokens
@@ -30,6 +43,20 @@
   --th-destructive: #f06c6c;
   --th-warning: #e5b567;
   --th-info: #6ca0f0;
+
+  /* Elevation and overlays (Settings lot 4: tokens so the light theme can soften them) */
+  --th-overlay: rgba(0, 0, 0, 0.55);
+  --th-shadow-dialog: 0 16px 48px rgba(0, 0, 0, 0.55);
+  --th-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --th-shadow-floating: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --th-shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --th-shadow-chip: 0 6px 18px rgba(0, 0, 0, 0.45);
+  --th-switch-track: var(--th-surface-3);
+  --th-switch-thumb: #ffffff;
+  --th-switch-thumb-shadow: 0 0 #0000;
+
+  /* Interface type scale offset (Settings lot 4, UI_FONT_SIZE_OFFSET), set inline on <html>. */
+  --th-font-offset: 0px;
 
   /* shadcn semantic variables mapped onto the palette */
   --radius: 0.375rem;
@@ -65,24 +92,56 @@
   --sidebar-border: var(--th-border-subtle);
 }
 
+/*
+ * Light theme (Settings lot 4). Same graphite family with a faint cool tint,
+ * raised surfaces are white. Body text >= 4.5:1 on every surface (tertiary
+ * text included, it carries hints); status colors darkened for light
+ * backgrounds. The accent shades are set inline from the chosen color
+ * (darkened when needed, see lib/ui-appearance.ts); the values below are the
+ * default violet's, used only if the script could not run.
+ * --th-bg must match WINDOW_BACKGROUND.light in Main.
+ */
+:root[data-theme="light"] {
+  --th-bg: #f7f7f8;
+  --th-surface: #ffffff;
+  --th-surface-2: #f2f2f4;
+  --th-accent: #7651f1;
+  --th-success: #18794a;
+  --th-text-secondary: #5c5c66;
+  --th-text-primary: #1c1c21;
+
+  --th-surface-3: #ebebee;
+  --th-surface-4: #e2e2e7;
+  --th-border: #dcdce2;
+  --th-border-subtle: #e7e7eb;
+  --th-border-strong: #c8c8d0;
+  --th-text-tertiary: #6b6b75;
+  --th-accent-hover: #6546cf;
+  --th-accent-fg: #ffffff;
+  --th-destructive: #c23030;
+  --th-warning: #8f5f00;
+  --th-info: #2563c9;
+
+  --th-overlay: rgba(20, 20, 26, 0.32);
+  --th-shadow-dialog: 0 16px 48px rgba(20, 20, 32, 0.18);
+  --th-shadow-popover: 0 8px 24px rgba(20, 20, 32, 0.14);
+  --th-shadow-floating: 0 12px 32px rgba(20, 20, 32, 0.14);
+  --th-shadow-overlay: 0 8px 24px rgba(20, 20, 32, 0.12);
+  --th-shadow-chip: 0 6px 18px rgba(20, 20, 32, 0.12);
+  --th-switch-track: #d4d4db;
+  --th-switch-thumb: #ffffff;
+  --th-switch-thumb-shadow: 0 1px 2px rgba(20, 20, 32, 0.25);
+
+  /* Menus are white sheets on light; on dark they stay one step above the surface. */
+  --popover: var(--th-surface);
+  --destructive-foreground: #ffffff;
+  --success-foreground: #ffffff;
+}
+
 @theme inline {
   /* Typography: Inter for UI, JetBrains Mono for terminal and mono values. */
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-
-  /* Compact type scale (UI base = 13px). */
-  --text-2xs: 10px;
-  --text-2xs--line-height: 14px;
-  --text-xs: 11px;
-  --text-xs--line-height: 16px;
-  --text-sm: 12px;
-  --text-sm--line-height: 18px;
-  --text-base: 13px;
-  --text-base--line-height: 20px;
-  --text-lg: 15px;
-  --text-lg--line-height: 22px;
-  --text-xl: 18px;
-  --text-xl--line-height: 26px;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -133,6 +192,26 @@
   --spacing-statusbar: 24px;
 }
 
+/*
+ * Compact type scale (UI base = 13px). Not `inline`: utilities read the
+ * variables, so the interface text size (Settings lot 4) shifts every step by
+ * --th-font-offset at runtime. Terminals have their own font size.
+ */
+@theme {
+  --text-2xs: calc(10px + var(--th-font-offset));
+  --text-2xs--line-height: calc(14px + var(--th-font-offset));
+  --text-xs: calc(11px + var(--th-font-offset));
+  --text-xs--line-height: calc(16px + var(--th-font-offset));
+  --text-sm: calc(12px + var(--th-font-offset));
+  --text-sm--line-height: calc(18px + var(--th-font-offset));
+  --text-base: calc(13px + var(--th-font-offset));
+  --text-base--line-height: calc(20px + var(--th-font-offset));
+  --text-lg: calc(15px + var(--th-font-offset));
+  --text-lg--line-height: calc(22px + var(--th-font-offset));
+  --text-xl: calc(18px + var(--th-font-offset));
+  --text-xl--line-height: calc(26px + var(--th-font-offset));
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -143,12 +222,21 @@
     height: 100%;
   }
   body {
-    @apply bg-background text-foreground font-sans text-base antialiased;
+    @apply text-foreground font-sans text-base antialiased;
     overflow: hidden;
     user-select: none;
     cursor: default;
     -webkit-font-smoothing: antialiased;
     font-feature-settings: "cv11", "ss01";
+  }
+  /*
+   * The page background is painted only once lib/ui-appearance.ts has set
+   * the theme (main.tsx, before React renders). Until then the native
+   * window background shows, which Main already sets from the stored theme:
+   * no dark frame before a light interface, and the reverse.
+   */
+  :root[data-theme] body {
+    background-color: var(--background);
   }
   ::selection {
     background: color-mix(in srgb, var(--th-accent) 35%, transparent);
@@ -209,6 +297,11 @@
   background-clip: padding-box;
 }
 
+/* Inside a terminal the thumb must read on any terminal theme, not on the app theme. */
+:root[data-theme="light"] .xterm .xterm-viewport::-webkit-scrollbar-thumb {
+  background-color: rgba(128, 128, 136, 0.45);
+}
+
 /* Pane loader (PaneLoader.tsx): delayed fade-in, so a fast attach shows nothing. */
 @keyframes th-fade-in {
   from {
@@ -233,8 +326,34 @@
 .th-cursor-blink {
   animation: th-cursor-blink 1.2s step-end infinite;
 }
-@media (prefers-reduced-motion: reduce) {
-  .th-cursor-blink {
-    animation: none;
-  }
+[data-motion="reduced"] .th-cursor-blink {
+  animation: none;
+}
+
+/*
+ * Settings lot 4 — Animations off (or 'system' with macOS Reduce motion):
+ * interface animations and transitions end at once (Radix still receives its
+ * animationend). xterm.js is excluded: the terminal cursor blink is a
+ * terminal setting.
+ */
+:root[data-motion="reduced"] :where(*:not(.xterm, .xterm *)),
+:root[data-motion="reduced"] :where(*:not(.xterm, .xterm *))::before,
+:root[data-motion="reduced"] :where(*:not(.xterm, .xterm *))::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+
+/*
+ * Project color used as an icon color (ProjectAvatar, overview cards): the
+ * swatches are bright, so on light backgrounds the glyph is darkened to stay
+ * legible; the tinted tile keeps the raw color.
+ */
+.th-project-ink {
+  color: var(--th-project-color);
+}
+:root[data-theme="light"] .th-project-ink {
+  color: color-mix(in oklab, var(--th-project-color) 68%, black);
 }
