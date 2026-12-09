@@ -6,8 +6,10 @@ import { SessionAgent } from '@renderer/components/agents/AgentIcon';
 import { Button } from '@renderer/components/ui/button';
 import { IconButton } from '@renderer/components/ui/icon-button';
 import { findAgent, isAgentSession, supportsLaunchMode } from '@renderer/lib/agents';
+import { formatDateTime } from '@renderer/lib/i18n/format';
 import { interruptedSessions, lastActiveLabel, startupSummary } from '@renderer/lib/recovery';
 import { useAgentsStore } from '@renderer/stores/agents-store';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useRecoveryStore } from '@renderer/stores/recovery-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
@@ -32,6 +34,7 @@ export function RecoveryPanel() {
   const interrupted = useMemo(() => interruptedSessions(sessions), [sessions]);
   const engine = useEngineStatus();
   const loadAgents = useAgentsStore((s) => s.load);
+  const m = useMessages();
 
   const hasAgentSession = interrupted.some((s) => isAgentSession(s.agentType));
   useEffect(() => {
@@ -64,14 +67,13 @@ export function RecoveryPanel() {
         </div>
         <div className="min-w-0 flex-1">
           <h2 id="recovery-panel-title" className="text-base font-medium tracking-tight">
-            {count} interrupted {count === 1 ? 'session' : 'sessions'}
+            {m.recovery.panel.title(count)}
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            These sessions were stopped when the tmux server ended (for example after a Mac restart). Their processes
-            and in-memory state are gone; nothing has been restarted.
+            {m.recovery.panel.description}
           </p>
         </div>
-        <IconButton label="Dismiss (reopen from the status bar)" data-testid="recovery-dismiss-btn" onClick={dismiss}>
+        <IconButton label={m.recovery.panel.dismiss} data-testid="recovery-dismiss-btn" onClick={dismiss}>
           <X />
         </IconButton>
       </header>
@@ -83,23 +85,23 @@ export function RecoveryPanel() {
           ))}
         </ul>
       ) : (
-        <p className="px-3.5 py-3 text-sm text-muted-foreground">No interrupted session left.</p>
+        <p className="px-3.5 py-3 text-sm text-muted-foreground">{m.recovery.panel.noneLeft}</p>
       )}
 
       <footer className="flex items-center gap-2 border-t border-border-subtle px-3.5 py-2.5">
         <p className="min-w-0 flex-1 text-2xs text-subtle-foreground">
-          Restart starts a new shell in the session&apos;s working directory. You choose what else runs.
+          {m.recovery.panel.footer}
         </p>
         <Button
           variant="outline"
           size="sm"
           data-testid="recovery-restart-all-btn"
           disabled={!engineOk || count === 0}
-          title={engineOk ? undefined : 'tmux is unavailable'}
+          title={engineOk ? undefined : m.recovery.panel.tmuxUnavailable}
           onClick={openGroupedRestart}
         >
           <RotateCcw />
-          Restart all as plain shells…
+          {m.recovery.panel.restartAll}
         </Button>
       </footer>
 
@@ -121,7 +123,9 @@ function RecoveryItem({ session, engineOk }: { session: TermHubSession; engineOk
     agentSession &&
     session.externalSessionId !== null &&
     (info === null || (info.status === 'available' && supportsLaunchMode(info.capabilities, 'resume')));
-  const summary = startupSummary(session);
+  const m = useMessages();
+  const language = useLanguage();
+  const summary = startupSummary(session, m.recovery);
 
   return (
     <li data-testid="recovery-item" data-session-id={session.id} className="grid gap-1.5 px-3.5 py-2.5">
@@ -134,9 +138,9 @@ function RecoveryItem({ session, engineOk }: { session: TermHubSession; engineOk
         <span className="flex-1" />
         <span
           className="shrink-0 text-2xs text-subtle-foreground"
-          title={session.lastActiveAt !== null ? new Date(session.lastActiveAt).toLocaleString() : undefined}
+          title={session.lastActiveAt !== null ? formatDateTime(language, session.lastActiveAt) : undefined}
         >
-          {lastActiveLabel(session.lastActiveAt, Date.now())}
+          {lastActiveLabel(session.lastActiveAt, Date.now(), m.recovery, language)}
         </span>
       </div>
       <div className="flex min-w-0 items-center gap-2 text-xs">
@@ -149,7 +153,7 @@ function RecoveryItem({ session, engineOk }: { session: TermHubSession; engineOk
           title={summary}
           {...(session.startupUnreadable ? { 'data-testid': 'startup-unreadable-notice' } : {})}
         >
-          {session.startupUnreadable ? 'Startup settings unreadable — restarts as a plain shell' : summary}
+          {session.startupUnreadable ? m.recovery.panel.startupUnreadableNotice : summary}
         </span>
         <span className="min-w-0 truncate font-mono text-subtle-foreground select-text" title={session.workingDirectory}>
           {session.workingDirectory}
@@ -163,7 +167,7 @@ function RecoveryItem({ session, engineOk }: { session: TermHubSession; engineOk
           onClick={() => openDialog({ kind: 'restart', sessionId: session.id })}
         >
           <RotateCcw />
-          Restart…
+          {m.recovery.panel.restart}
         </Button>
         {canOfferResume ? (
           <Button
@@ -171,11 +175,11 @@ function RecoveryItem({ session, engineOk }: { session: TermHubSession; engineOk
             size="sm"
             data-testid="recovery-resume-btn"
             disabled={!engineOk}
-            title="Opens the restart dialog with “Resume the recorded conversation” selected"
+            title={m.recovery.panel.resumeTitle}
             onClick={() => openDialog({ kind: 'restart', sessionId: session.id, agentAction: 'resume' })}
           >
             <MessageSquareReply />
-            Resume conversation…
+            {m.recovery.panel.resume}
           </Button>
         ) : null}
         <Button
@@ -185,7 +189,7 @@ function RecoveryItem({ session, engineOk }: { session: TermHubSession; engineOk
           onClick={() => void requestDelete(session.id)}
         >
           <Trash2 />
-          Delete metadata…
+          {m.recovery.panel.deleteMetadata}
         </Button>
       </div>
     </li>

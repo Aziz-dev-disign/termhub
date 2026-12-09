@@ -65,10 +65,15 @@ export interface ActiveClaudeSession {
  * §16, decided with the user 2026-12-08): no token/cost figure, no
  * conversation content — only what is already tracked in `sessions`.
  */
-export function activeClaudeSessions(projects: Project[], sessions: TermHubSession[]): ActiveClaudeSession[] {
+export function activeClaudeSessions(
+  projects: Project[],
+  sessions: TermHubSession[],
+  /** Name shown for a session whose project is not in the list (localized by the caller). */
+  unknownProject: string,
+): ActiveClaudeSession[] {
   const nameById = new Map(projects.map((p) => [p.id, p.name] as const));
   return sessions
     .filter((s) => s.agentType === 'claude-code' && isLiveStatus(s.status))
-    .map((session) => ({ session, projectName: nameById.get(session.projectId) ?? 'Unknown project' }))
+    .map((session) => ({ session, projectName: nameById.get(session.projectId) ?? unknownProject }))
     .sort((a, b) => (b.session.lastActiveAt ?? 0) - (a.session.lastActiveAt ?? 0));
 }

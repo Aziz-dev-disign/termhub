@@ -17,6 +17,9 @@ import {
 } from '@renderer/lib/git-status';
 import { cn } from '@renderer/lib/utils';
 import { useGitStatus, useGitStore } from '@renderer/stores/git-store';
+import { errorMessage } from '@renderer/lib/app-error';
+import { formatDateTime } from '@renderer/lib/i18n/format';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 
 type RepoStatus = Extract<GitStatus, { state: 'repository' }>;
 
@@ -26,6 +29,7 @@ type RepoStatus = Extract<GitStatus, { state: 'repository' }>;
  * deliberately no button that acts on the repository.
  */
 export function GitPanel({ projectId }: { projectId: string }) {
+  const t = useMessages().git;
   const target = { kind: 'project', projectId } as const;
   const { status, error, loading } = useGitStatus(target);
   const refresh = useGitStore((s) => s.refresh);
@@ -49,7 +53,7 @@ export function GitPanel({ projectId }: { projectId: string }) {
             Git
           </span>
         }
-        description="Read-only repository status of the project folder."
+        description={t.panel.description}
         aside={
           <div className="flex items-center gap-2">
             {status ? <CheckedAt checkedAt={status.checkedAt} /> : null}
@@ -60,7 +64,7 @@ export function GitPanel({ projectId }: { projectId: string }) {
               onClick={() => void refresh(target, { force: true })}
             >
               <RefreshCw className={cn(loading && 'animate-spin')} />
-              Refresh
+              {t.panel.refresh}
             </Button>
           </div>
         }
@@ -71,6 +75,8 @@ export function GitPanel({ projectId }: { projectId: string }) {
 }
 
 function CheckedAt({ checkedAt }: { checkedAt: number }) {
+  const t = useMessages().git;
+  const language = useLanguage();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     setNow(Date.now());
@@ -81,10 +87,10 @@ function CheckedAt({ checkedAt }: { checkedAt: number }) {
     <span
       data-testid="git-checked-at"
       data-checked-at={checkedAt}
-      title={new Date(checkedAt).toLocaleString()}
+      title={formatDateTime(language, checkedAt)}
       className="text-xs text-subtle-foreground tabular-nums"
     >
-      checked {checkedAgo(checkedAt, now)}
+      {t.panel.checked(checkedAgo(checkedAt, now, t))}
     </span>
   );
 }
@@ -103,22 +109,24 @@ function Message({ tone, children }: { tone?: 'warning' | 'destructive'; childre
 }
 
 function GitPanelBody({ status, error }: { status: GitStatus | null; error: GitFetchError | null }) {
+  const t = useMessages().git;
+  const language = useLanguage();
   if (!status) {
     return error ? (
-      <Message tone="destructive">Could not read the Git status: {error.message}</Message>
+      <Message tone="destructive">{t.panel.readFailed(errorMessage(error, language))}</Message>
     ) : (
-      <Message>Checking Git status…</Message>
+      <Message>{t.panel.checking}</Message>
     );
   }
   switch (status.state) {
     case 'not-repository':
-      return <Message>Not a Git repository.</Message>;
+      return <Message>{t.panel.notRepository}</Message>;
     case 'missing':
-      return <Message tone="warning">The project folder no longer exists.</Message>;
+      return <Message tone="warning">{t.panel.missing}</Message>;
     case 'unavailable':
-      return <Message tone="warning">Git unavailable: {status.reason}</Message>;
+      return <Message tone="warning">{t.panel.unavailable(status.reason)}</Message>;
     case 'error':
-      return <Message tone="destructive">Git status failed: {status.reason}</Message>;
+      return <Message tone="destructive">{t.panel.failed(status.reason)}</Message>;
     case 'repository':
       return <RepositoryDetails status={status} />;
   }
@@ -134,52 +142,53 @@ function Field({ label, children, testId }: { label: string; children: ReactNode
 }
 
 function RepositoryDetails({ status }: { status: RepoStatus }) {
+  const t = useMessages().git;
   const { counts } = status;
   return (
     <>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-b border-border-subtle px-4 py-3 sm:grid-cols-4">
-        <Field label="Branch">
+        <Field label={t.panel.branch}>
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate font-mono" title={branchLabel(status)}>
-              {branchLabel(status)}
+            <span className="truncate font-mono" title={branchLabel(status, t)}>
+              {branchLabel(status, t)}
             </span>
             {status.clean ? (
-              <Badge variant="success">Clean</Badge>
+              <Badge variant="success">{t.panel.clean}</Badge>
             ) : (
-              <Badge variant="warning">Modified</Badge>
+              <Badge variant="warning">{t.panel.modified}</Badge>
             )}
           </span>
         </Field>
-        <Field label="Main branch" testId="git-main-branch">
-          <span className="font-mono">{status.mainBranch ?? <span className="text-subtle-foreground">not detected</span>}</span>
+        <Field label={t.panel.mainBranch} testId="git-main-branch">
+          <span className="font-mono">{status.mainBranch ?? <span className="text-subtle-foreground">{t.panel.notDetected}</span>}</span>
         </Field>
-        <Field label="Upstream">
-          <span title={syncDescription(status)} className={cn('font-mono', status.sync.state !== 'tracking' && 'text-subtle-foreground')}>
-            {status.sync.state === 'none' ? 'none' : status.sync.upstream} · {syncLabel(status)}
+        <Field label={t.panel.upstream}>
+          <span title={syncDescription(status, t)} className={cn('font-mono', status.sync.state !== 'tracking' && 'text-subtle-foreground')}>
+            {status.sync.state === 'none' ? t.panel.upstreamNone : status.sync.upstream} · {syncLabel(status, t)}
           </span>
         </Field>
-        <Field label="Changes">
+        <Field label={t.panel.changes}>
           <span className="font-mono tabular-nums">
-            {counts.changed} changed · {counts.untracked} untracked
+            {t.changed(counts.changed)} · {t.untracked(counts.untracked)}
           </span>
         </Field>
       </dl>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border-subtle px-4 py-1.5 text-xs text-subtle-foreground">
         <span className="tabular-nums">
-          {counts.staged} staged · {counts.unstaged} unstaged
-          {counts.conflicted > 0 ? <span className="text-destructive"> · {counts.conflicted} conflicted</span> : null}
+          {t.staged(counts.staged)} · {t.unstaged(counts.unstaged)}
+          {counts.conflicted > 0 ? <span className="text-destructive"> · {t.conflicted(counts.conflicted)}</span> : null}
         </span>
-        <span>{syncDescription(status)}</span>
+        <span>{syncDescription(status, t)}</span>
         <span className="min-w-0 truncate font-mono" title={status.root}>
           {status.root}
         </span>
       </div>
       {status.files.length === 0 ? (
         <p data-testid="git-clean" className="px-4 py-3 text-sm text-muted-foreground">
-          Working tree clean.
+          {t.panel.workingTreeClean}
         </p>
       ) : (
-        <ul aria-label="Changed files" className="scroll-area max-h-80 py-1">
+        <ul aria-label={t.panel.changedFiles} className="scroll-area max-h-80 py-1">
           {status.files.map((file) => (
             <FileRow key={`${file.kind}:${file.originalPath ?? ''}:${file.path}`} file={file} />
           ))}
@@ -187,8 +196,7 @@ function RepositoryDetails({ status }: { status: RepoStatus }) {
       )}
       {status.filesTruncated ? (
         <p data-testid="git-files-truncated" className="border-t border-border-subtle px-4 py-1.5 text-xs text-subtle-foreground">
-          Showing the first {Math.min(status.files.length, MAX_GIT_FILES)} of{' '}
-          {counts.changed + counts.untracked} changed files.
+          {t.panel.truncated(Math.min(status.files.length, MAX_GIT_FILES), counts.changed + counts.untracked)}
         </p>
       ) : null}
     </>
@@ -196,6 +204,7 @@ function RepositoryDetails({ status }: { status: RepoStatus }) {
 }
 
 function FileRow({ file }: { file: GitFileChange }) {
+  const t = useMessages().git;
   const meta = FILE_KIND_META[file.kind];
   return (
     <li
@@ -206,7 +215,7 @@ function FileRow({ file }: { file: GitFileChange }) {
       data-unstaged={String(file.unstaged)}
       className="flex min-w-0 items-center gap-2 px-4 py-0.5 text-xs hover:bg-surface-2"
     >
-      <span title={meta.label} className={cn('w-3 shrink-0 text-center font-mono font-semibold', meta.tone)}>
+      <span title={t.fileKind[file.kind]} className={cn('w-3 shrink-0 text-center font-mono font-semibold', meta.tone)}>
         {meta.letter}
       </span>
       <span className="min-w-0 flex-1 truncate font-mono select-text" title={file.originalPath ? `${file.originalPath} → ${file.path}` : file.path}>
@@ -221,13 +230,13 @@ function FileRow({ file }: { file: GitFileChange }) {
       {file.kind !== 'untracked' ? (
         <span className="flex shrink-0 gap-1">
           {file.staged ? (
-            <Badge variant="success" title="Staged (index differs from HEAD)">
-              staged
+            <Badge variant="success" title={t.panel.stagedTitle}>
+              {t.panel.stagedBadge}
             </Badge>
           ) : null}
           {file.unstaged ? (
-            <Badge variant="secondary" title="Unstaged (working tree differs from the index)">
-              unstaged
+            <Badge variant="secondary" title={t.panel.unstagedTitle}>
+              {t.panel.unstagedBadge}
             </Badge>
           ) : null}
         </span>

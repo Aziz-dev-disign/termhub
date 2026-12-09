@@ -1,0 +1,54 @@
+import { enPlural } from '../../plural';
+
+/** English messages: onboarding (source catalog; fr/onboarding.ts must have the same shape). */
+export const onboarding = {
+  // lib/onboarding.ts
+  checkFailed: (detail: string) => `The check could not run: ${detail}`,
+  tmuxFound: (version: string) => `tmux ${version} found. Sessions are available.`,
+  tmuxStillMissing: (reason: string) => `tmux is still not available: ${reason}`,
+  importCounts: (projects: number, sessions: number) =>
+    `${enPlural(projects, `${projects} project`, `${projects} projects`)} and ${enPlural(sessions, `${sessions} session`, `${sessions} sessions`)}`,
+  importNotPossible: (detail: string) => `Import is not possible: ${detail}`,
+  importFailed: (detail: string) => `Import failed: ${detail} Your current data was kept.`,
+  importSuccess: (counts: string) => `Imported ${counts}. The development database was copied, not changed.`,
+
+  // components/onboarding/TmuxMissingScreen.tsx
+  tmuxMissing: {
+    title: 'TermHub needs tmux',
+    description:
+      'Every TermHub session runs inside tmux, which keeps it alive when you close a tab or quit TermHub. tmux is not installed with TermHub: install it once, then check again. Your projects stay available in the sidebar meanwhile.',
+    homebrewStep: 'Only if Homebrew is not installed: install Homebrew',
+    homebrewHint:
+      'Run in Terminal. It is the official command from brew.sh; it asks for your password and may install the Xcode Command Line Tools. Skip this step if ',
+    homebrewHintAfter: ' already works.',
+    tmuxStep: 'Install tmux',
+    recheckStep: 'Check again',
+    checking: 'Checking…',
+    checkAgain: 'Check again',
+    dismiss: 'Dismiss',
+  },
+
+  // components/onboarding/CopyableCommand.tsx
+  copy: {
+    copied: 'Copied',
+    copyCommand: 'Copy command',
+    failed: 'Copy failed: select the command and press ⌘C.',
+  },
+
+  // components/onboarding/ImportDevDataDialog.tsx
+  importDialog: {
+    title: 'Import your projects and sessions from the development version?',
+    doneDescription: 'Your projects and sessions are now in this app.',
+    found: (counts: string) => `Found in the development version: ${counts}.`,
+    reattachNote: 'tmux sessions that are still running re-attach; the others are listed as interrupted.',
+    copiedNote: 'The development database is copied; it is not modified or moved.',
+    nothingReplaced: 'This app has no project yet, so nothing here is replaced.',
+    noRestart: 'Sessions still running in tmux re-attach after the import. No command or agent is started.',
+    done: 'Done',
+    close: 'Close',
+    notNow: 'Not now',
+    importing: 'Importing…',
+    tryAgain: 'Try again',
+    import: 'Import',
+  },
+};

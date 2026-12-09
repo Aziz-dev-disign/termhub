@@ -619,6 +619,37 @@ environment), `services/agent-service.ts`, `services/session-service.ts`,
   Lowering `liveTabs` only detaches terminal clients (renderer side); it
   never stops a tmux session.
 
+## 14i. Interface language (Settings lot 6)
+
+- **Channels** (all `handleInvoke`, sender check + strict Zod schema from
+  `packages/shared/src/language.ts`): `language:get-state` (no payload) and
+  `language:set` (`{ preference }` only, `system` | `en` | `fr`; region tags,
+  other languages and extra keys refused). Event `language:changed` (full
+  `LanguageState`) is sent by Main to every window after each successful
+  `set`.
+- **Storage**: `preferences` under `ui.language` (a bare string). An invalid
+  stored value falls back to `system` and is logged by key, never by value;
+  without a database reads give `system` and `set` returns
+  `DATABASE_UNAVAILABLE`.
+- **Resolution**: `system` follows `app.getPreferredSystemLanguages()`, read
+  at each call (macOS emits no change event; a change is picked up at the
+  next read). First supported language wins, English otherwise. TermHub never
+  changes the macOS language nor the environment (`LANG`/`LC_*`) of tmux,
+  shells or agents.
+- **Scope**: TermHub's own texts only. Main localizes the native menu
+  (rebuilt on each `set`; ids, roles, accelerators and handlers unchanged),
+  the quit confirmation, the renderer-crash dialog, the folder picker, the
+  theme export dialog and the startup error boxes (system language there: the
+  database is not open yet). Terminal output, commands, CLI output, project /
+  session / tmux names and paths are never translated. Error messages
+  returned over IPC stay English in Main; the renderer localizes them by
+  error code.
+- **Test-only hook `TERMHUB_SYSTEM_LANGUAGES_FAKE`** (ignored when packaged):
+  comma-separated BCP 47 tags replacing the macOS preferred languages;
+  malformed tags are dropped (letters, digits, `-` / `_` only, at most 16).
+  The e2e helper sets it to `en-US` (and Chromium's `--lang=en-US`) by
+  default, so tests never depend on the machine's language.
+
 ## 15. Future hardening (not implemented)
 
 - **(future)** Electron fuses (`runAsNode` off, `EnableNodeCliInspectArguments`

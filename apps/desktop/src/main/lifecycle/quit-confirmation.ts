@@ -1,27 +1,32 @@
 import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron';
 import type { GeneralPreferences } from '@termhub/shared';
+import { en, type MainMessages } from '../i18n/en';
 import { describeError, type Logger } from '../logger';
 
 /** Button indexes of the quit confirmation (Cancel is the default and the Esc answer). */
 export const QUIT_BUTTON_INDEX = 0;
 export const CANCEL_BUTTON_INDEX = 1;
 
-export const QUIT_CONFIRMATION_OPTIONS: MessageBoxOptions = Object.freeze({
-  type: 'question',
-  buttons: ['Quit', 'Cancel'],
-  defaultId: CANCEL_BUTTON_INDEX,
-  cancelId: CANCEL_BUTTON_INDEX,
-  message: 'Quit TermHub?',
-  detail:
-    'Terminal views are detached. Your tmux sessions keep running and are reattached the next time you open TermHub.',
-  checkboxLabel: "Don't ask again",
-  checkboxChecked: false,
-  noLink: true,
-});
+/** Options of the quit confirmation in the given language (Settings lot 6). */
+export function quitConfirmationOptions(m: MainMessages['quitConfirmation'] = en.quitConfirmation): MessageBoxOptions {
+  return {
+    type: 'question',
+    buttons: [m.quit, m.cancel],
+    defaultId: CANCEL_BUTTON_INDEX,
+    cancelId: CANCEL_BUTTON_INDEX,
+    message: m.message,
+    detail: m.detail,
+    checkboxLabel: m.dontAskAgain,
+    checkboxChecked: false,
+    noLink: true,
+  };
+}
 
 export interface QuitConfirmationDeps {
   /** Current General preferences (the defaults when the database is unavailable). */
   getPreferences: () => GeneralPreferences;
+  /** Dialog texts in the current language (read when the dialog opens). English when omitted. */
+  getMessages?: () => MainMessages['quitConfirmation'];
   /** Persists "Don't ask again" (broadcasts `general:changed`); may throw. */
   disableConfirmation: () => void;
   /** Native message box, attached to the focused window when there is one. */
@@ -51,7 +56,7 @@ export function createQuitRequestHandler(deps: QuitConfirmationDeps): () => Prom
     asking = true;
     let answer: MessageBoxReturnValue;
     try {
-      answer = await deps.showMessageBox({ ...QUIT_CONFIRMATION_OPTIONS });
+      answer = await deps.showMessageBox(quitConfirmationOptions(deps.getMessages?.()));
     } catch (err) {
       // No dialog could be shown: do not quit behind the user's back.
       deps.logger.error('quit confirmation failed', { error: describeError(err) });

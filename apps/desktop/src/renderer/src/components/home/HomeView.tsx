@@ -10,10 +10,14 @@ import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useUiStore } from '@renderer/stores/ui-store';
 
 import { ProjectOverviewCard } from './ProjectOverviewCard';
+import type { Language } from '@termhub/shared/language';
+import { errorMessage } from '@renderer/lib/app-error';
+import { formatDateTime } from '@renderer/lib/i18n/format';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 
-function formatTime(epochMs: number | null): string {
+function formatTime(language: Language, epochMs: number | null): string {
   if (epochMs === null) return '—';
-  return new Date(epochMs).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return formatDateTime(language, epochMs, { hour: '2-digit', minute: '2-digit' });
 }
 
 /**
@@ -24,6 +28,9 @@ function formatTime(epochMs: number | null): string {
  * decided with the user 2026-12-08).
  */
 export function HomeView({ visible }: { visible: boolean }) {
+  const m = useMessages();
+  const t = m.home;
+  const language = useLanguage();
   const projects = useProjectsStore((s) => s.projects);
   const projectsLoaded = useProjectsStore((s) => s.loaded);
   const projectsError = useProjectsStore((s) => s.error);
@@ -43,14 +50,14 @@ export function HomeView({ visible }: { visible: boolean }) {
   };
 
   const overviews = loaded ? buildProjectOverviews(projects, sessions) : [];
-  const claudeSessions = loaded ? activeClaudeSessions(projects, sessions) : [];
+  const claudeSessions = loaded ? activeClaudeSessions(projects, sessions, m.common.unknownProject) : [];
   const recoveryTotal = overviews.reduce((n, o) => n + o.sessionsByStatus.recovery_required, 0);
   const liveTotal = overviews.reduce((n, o) => n + o.sessionsByStatus.running + o.sessionsByStatus.detached, 0);
 
   return (
-    <section data-testid="view-home" aria-label="Home" className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section data-testid="view-home" aria-label={t.label} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="app-drag flex h-titlebar shrink-0 items-center gap-2 border-b border-border-subtle pr-2.5 pl-4">
-        <h1 className="flex-1 text-base font-semibold tracking-tight">Home</h1>
+        <h1 className="flex-1 text-base font-semibold tracking-tight">{t.title}</h1>
       </header>
 
       <ScrollArea className="flex-1">
@@ -58,30 +65,32 @@ export function HomeView({ visible }: { visible: boolean }) {
           {error ? (
             <div role="alert" className="flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/8 px-3 py-2 text-sm">
               <AlertTriangle className="size-3.5 shrink-0 text-destructive" />
-              <span className="text-muted-foreground select-text">Projects could not be loaded: {error.message}</span>
+              <span className="text-muted-foreground select-text">{t.loadFailed(errorMessage(error, language))}</span>
             </div>
           ) : !loaded ? (
-            <p className="text-sm text-subtle-foreground">Loading…</p>
+            <p className="text-sm text-subtle-foreground">{t.loading}</p>
           ) : projects.length === 0 ? (
             <EmptyState
               icon={<LayoutGrid />}
-              title="No project yet"
-              description="Add a project folder from the sidebar to see it here."
+              title={t.emptyTitle}
+              description={t.emptyDescription}
             />
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" data-testid="home-summary">
                 <span>
-                  <span className="font-mono tabular-nums text-foreground">{projects.length}</span> projects
+                  <span className="font-mono tabular-nums text-foreground">{projects.length}</span>
+                  {t.projectsSuffix(projects.length)}
                 </span>
                 <span aria-hidden>·</span>
                 <span>
-                  <span className="font-mono tabular-nums text-foreground">{liveTotal}</span> live sessions
+                  <span className="font-mono tabular-nums text-foreground">{liveTotal}</span>
+                  {t.liveSessionsSuffix(liveTotal)}
                 </span>
                 {recoveryTotal > 0 ? (
                   <Badge variant="warning" data-testid="home-recovery-total">
                     <AlertTriangle />
-                    {recoveryTotal} to recover
+                    {t.toRecover(recoveryTotal)}
                   </Badge>
                 ) : null}
               </div>
@@ -98,10 +107,10 @@ export function HomeView({ visible }: { visible: boolean }) {
 
               <section aria-labelledby="home-claude-sessions-heading" className="flex flex-col gap-2">
                 <h2 id="home-claude-sessions-heading" className="text-sm font-semibold text-foreground">
-                  Active {AGENT_LABEL['claude-code']} sessions
+                  {t.activeSessions(AGENT_LABEL['claude-code'])}
                 </h2>
                 {claudeSessions.length === 0 ? (
-                  <p className="text-sm text-subtle-foreground">No active Claude Code session.</p>
+                  <p className="text-sm text-subtle-foreground">{t.noActiveClaude}</p>
                 ) : (
                   <ul className="flex flex-col gap-1" data-testid="home-claude-sessions">
                     {claudeSessions.map(({ session, projectName }) => (
@@ -114,7 +123,7 @@ export function HomeView({ visible }: { visible: boolean }) {
                           <span className="text-muted-foreground"> · {projectName}</span>
                         </span>
                         <span className="shrink-0 font-mono text-xs text-subtle-foreground">
-                          {formatTime(session.lastActiveAt)}
+                          {formatTime(language, session.lastActiveAt)}
                         </span>
                       </li>
                     ))}

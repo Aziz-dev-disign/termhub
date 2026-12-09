@@ -9,6 +9,7 @@ import type { DatabaseService } from './database-service';
 import type { DevDataImportService } from './dev-data-import';
 import type { GeneralService } from './general-service';
 import type { GitService } from './git-service';
+import type { LanguageService } from './language-service';
 import type { ProjectService } from './project-service';
 import type { SessionService } from './session-service';
 import type { SystemInfoService } from './system-info-service';
@@ -63,4 +64,6 @@ export interface AppContext {
   readonly uiAppearance: UiAppearanceService;
   /** Settings lot 5: workspace & sessions and agents-enabled preferences (sessions.create refuses a disabled agent). */
   readonly workspacePreferences: WorkspacePreferencesService;
+  /** Settings lot 6: interface language (System / English / Français); Main's menu and native dialogs follow it. */
+  readonly language: LanguageService;
 }

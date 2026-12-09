@@ -4,10 +4,11 @@ import { LIVE_TABS_RANGE, type WorkspacePreferences } from '@termhub/shared/work
 import { Columns2, SquareStack } from 'lucide-react';
 
 import { Panel, PanelContent, PanelHeader } from '@renderer/components/ui/panel';
-import type { AppError } from '@renderer/lib/app-error';
+import { errorMessage, type AppError } from '@renderer/lib/app-error';
 import { AGENT_LABEL } from '@renderer/lib/session-status';
 import { defaultAgentFallbackReason, type OpenSessionIn } from '@renderer/lib/workspace-preferences';
 import { useAgentsStore } from '@renderer/stores/agents-store';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 import {
   useWorkspacePreferencesStore,
   type WorkspacePreferencesPatch,
@@ -16,10 +17,11 @@ import {
 import { Field, SegmentedControl, type SegmentedOption } from './settings-ui';
 
 export function PreferenceErrorLine({ error, testId }: { error: AppError | null; testId: string }) {
+  const language = useLanguage();
   if (!error) return null;
   return (
     <p data-testid={testId} data-error-code={error.code} className="mt-1 text-xs text-destructive select-text">
-      <span className="font-mono text-2xs">{error.code}</span> — {error.message}
+      <span className="font-mono text-2xs">{error.code}</span> — {errorMessage(error, language)}
     </p>
   );
 }
@@ -49,19 +51,17 @@ export function useWorkspacePreferenceUpdate(): {
 export function WorkspacePreferencesLoadError() {
   const loaded = useWorkspacePreferencesStore((s) => s.loaded);
   const error = useWorkspacePreferencesStore((s) => s.error);
+  const m = useMessages();
+  const language = useLanguage();
   if (loaded || !error) return null;
   return (
     <p data-testid="workspace-preferences-load-error" className="pb-2 text-sm text-destructive select-text">
-      Workspace settings are unavailable (<span className="font-mono text-2xs">{error.code}</span>): {error.message}{' '}
-      TermHub uses the defaults.
+      {m.settings.workspace.unavailable} (<span className="font-mono text-2xs">{error.code}</span>):{' '}
+      {errorMessage(error, language)} {m.settings.common.usesDefaults}
     </p>
   );
 }
 
-const OPEN_IN_OPTIONS: readonly SegmentedOption<OpenSessionIn>[] = [
-  { value: 'new-tab', label: 'New tab', icon: SquareStack },
-  { value: 'current-pane', label: 'Current pane', icon: Columns2 },
-];
 
 const LIVE_TAB_OPTIONS: readonly SegmentedOption<string>[] = Array.from(
   { length: LIVE_TABS_RANGE.max - LIVE_TABS_RANGE.min + 1 },
@@ -89,55 +89,58 @@ export function WorkspaceSessionsSettings() {
     void loadAgents();
   }, [loadAgents]);
 
-  const fallback = defaultAgentFallbackReason(preferences, agents, AGENT_LABEL[preferences.defaultAgent]);
-  const other = preferences.openSessionIn === 'new-tab' ? 'the current pane' : 'a new tab';
+  const m = useMessages();
+  const t = m.settings.workspace;
+  const fallback = defaultAgentFallbackReason(preferences, agents, AGENT_LABEL[preferences.defaultAgent], m.workspace);
+  const other = preferences.openSessionIn === 'new-tab' ? t.otherCurrentPane : t.otherNewTab;
+  const openInOptions: readonly SegmentedOption<OpenSessionIn>[] = [
+    { value: 'new-tab', label: t.newTab, icon: SquareStack },
+    { value: 'current-pane', label: t.currentPane, icon: Columns2 },
+  ];
 
   return (
     <Panel data-testid="settings-workspace-sessions">
-      <PanelHeader title="Sessions and tabs" description="How sessions open and how many tabs stay attached." />
+      <PanelHeader title={t.title} description={t.description} />
       <PanelContent>
         <WorkspacePreferencesLoadError />
         <Field
-          label="Open sessions in"
+          label={t.openSessionsIn}
           testId="workspace-open-session-in-field"
           hint={
-            <span data-testid="workspace-open-session-in-hint">
-              A click on a session (sidebar, search) opens it here; ⌥-click opens it in {other}. With an empty pane or
-              the tab limit reached, the current pane is used. An already shown session is focused, never duplicated.
-            </span>
+            <span data-testid="workspace-open-session-in-hint">{t.openInHint(other)}</span>
           }
         >
           <SegmentedControl
             value={preferences.openSessionIn}
-            options={OPEN_IN_OPTIONS}
+            options={openInOptions}
             onChange={(openSessionIn) => update({ openSessionIn })}
-            label="Open sessions in"
+            label={t.openSessionsIn}
             testId="workspace-open-session-in"
             optionTestId="workspace-open-session-in-option"
             disabled={busy}
           />
         </Field>
         <Field
-          label="Live tabs"
+          label={t.liveTabs}
           testId="workspace-live-tabs-field"
-          hint="The most recently shown tabs keep their terminal attached, so switching to them is instant. Fewer live tabs use less memory; older tabs are detached (their tmux sessions keep running) and re-attach, with a short loader, when shown."
+          hint={t.liveTabsHint}
         >
           <SegmentedControl
             value={String(preferences.liveTabs)}
             options={LIVE_TAB_OPTIONS}
             onChange={(value) => update({ liveTabs: Number(value) })}
-            label="Live tabs"
+            label={t.liveTabs}
             testId="workspace-live-tabs"
             optionTestId="workspace-live-tabs-option"
             disabled={busy}
           />
         </Field>
         <Field
-          label="Default agent"
+          label={t.defaultAgent}
           testId="workspace-default-agent-field"
           hint={
             <>
-              <span className="block">Preselected in the New session dialog. You can still pick another one there.</span>
+              <span className="block">{t.defaultAgentHint}</span>
               {fallback ? (
                 <span data-testid="workspace-default-agent-fallback" className="block text-warning">
                   {fallback}
@@ -150,7 +153,7 @@ export function WorkspaceSessionsSettings() {
             value={preferences.defaultAgent}
             options={DEFAULT_AGENT_OPTIONS}
             onChange={(defaultAgent) => update({ defaultAgent })}
-            label="Default agent for new sessions"
+            label={t.defaultAgentControl}
             testId="workspace-default-agent"
             optionTestId="workspace-default-agent-option"
             disabled={busy}

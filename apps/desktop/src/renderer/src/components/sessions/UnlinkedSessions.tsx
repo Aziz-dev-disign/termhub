@@ -11,6 +11,7 @@ import { openTargetPhrase } from '@renderer/lib/workspace-preferences';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useWorkspacePreferencesStore } from '@renderer/stores/workspace-preferences-store';
+import { useMessages } from '@renderer/stores/language-store';
 
 const SECTION_HEADING = 'text-2xs font-semibold tracking-[0.06em] text-subtle-foreground uppercase';
 
@@ -25,13 +26,15 @@ export function UnlinkedSessions() {
   const hasProjects = useProjectsStore((s) => s.projects.length > 0);
   const openDialog = useSessionsStore((s) => s.openDialog);
   const shownUnlinkedName = useShownSession().unlinked?.name ?? null;
+  const m = useMessages();
+  const t = m.sessions.unlinked;
 
   if (unlinked.length === 0) return null;
 
   const adoptDisabledReason = !databaseAvailable
-    ? 'The database is unavailable: sessions cannot be linked to a project.'
+    ? t.adoptDatabaseUnavailable
     : !hasProjects
-      ? 'Add a project first.'
+      ? t.adoptNoProject
       : null;
 
   return (
@@ -39,9 +42,9 @@ export function UnlinkedSessions() {
       <p
         id="sidebar-unlinked-heading"
         className={`px-2.5 pb-1 ${SECTION_HEADING}`}
-        title="TermHub-managed tmux sessions that belong to no project (e.g. created by an earlier version, or whose record was deleted). They are never deleted automatically."
+        title={t.headingTitle}
       >
-        Unlinked
+        {t.heading}
         <span className="ml-1.5 font-mono font-normal tracking-normal tabular-nums">{unlinked.length}</span>
       </p>
       <ul className="space-y-px">
@@ -75,6 +78,8 @@ interface UnlinkedItemProps {
 function UnlinkedItem({ session, active, adoptDisabledReason, onAttach, onAdopt, onStop }: UnlinkedItemProps) {
   const attached = session.attachedClients > 0;
   const openSessionIn = useWorkspacePreferencesStore((s) => s.preferences.openSessionIn);
+  const m = useMessages();
+  const t = m.sessions.unlinked;
   return (
     <div
       data-testid="unlinked-session-item"
@@ -91,13 +96,13 @@ function UnlinkedItem({ session, active, adoptDisabledReason, onAttach, onAdopt,
       ) : null}
       <button
         type="button"
-        title={`${session.name}\nClick to attach ${openTargetPhrase(openSessionIn, false)} (⌥-click: ${openTargetPhrase(openSessionIn, true)})`}
+        title={`${session.name}\n${t.attachHint(openTargetPhrase(openSessionIn, false, m.workspace), openTargetPhrase(openSessionIn, true, m.workspace))}`}
         onClick={(event) => onAttach(event.altKey)}
         className="app-no-drag flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-md pr-14 pl-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         <StatusIndicator
           state={attached ? 'running' : 'detached'}
-          label={attached ? 'Client attached' : 'No client attached'}
+          label={attached ? t.clientAttached : t.noClientAttached}
         />
         <span className="min-w-0 flex-1 truncate font-mono text-sm text-foreground/80">
           {shortSessionId(session.name)}
@@ -110,14 +115,14 @@ function UnlinkedItem({ session, active, adoptDisabledReason, onAttach, onAdopt,
         )}
       >
         <IconButton
-          label={adoptDisabledReason ?? 'Add to a project…'}
+          label={adoptDisabledReason ?? t.adopt}
           data-testid="unlinked-adopt"
           disabled={adoptDisabledReason !== null}
           onClick={onAdopt}
         >
           <Link2 />
         </IconButton>
-        <IconButton label="Stop this tmux session…" variant="destructive" data-testid="unlinked-stop" onClick={onStop}>
+        <IconButton label={t.stop} variant="destructive" data-testid="unlinked-stop" onClick={onStop}>
           <Square />
         </IconButton>
       </div>

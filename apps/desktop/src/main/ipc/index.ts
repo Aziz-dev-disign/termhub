@@ -5,6 +5,7 @@ import { registerAgentHandlers } from './agents';
 import { registerAppearanceHandlers } from './appearance';
 import { registerGeneralHandlers } from './general';
 import { registerGitHandlers } from './git';
+import { registerLanguageHandlers } from './language';
 import { registerProjectHandlers } from './projects';
 import { registerRecordHandlers } from './records';
 import { registerSessionHandlers } from './sessions';
@@ -45,4 +46,5 @@ export function registerIpcHandlers(ctx: AppContext): void {
   registerGeneralHandlers(ipc, ctx);
   registerUiAppearanceHandlers(ipc, ctx);
   registerWorkspacePreferencesHandlers(ipc, ctx);
+  registerLanguageHandlers(ipc, ctx);
 }

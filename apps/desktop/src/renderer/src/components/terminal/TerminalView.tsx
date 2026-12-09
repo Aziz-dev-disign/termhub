@@ -26,6 +26,7 @@ import { useTerminalStore } from '@renderer/stores/terminal-store';
 
 import { TerminalContextMenu } from './TerminalContextMenu';
 import { TerminalSearchOverlay, type SearchQuery, type SearchResults } from './TerminalSearchOverlay';
+import { useMessages } from '@renderer/stores/language-store';
 
 const RESIZE_DEBOUNCE_MS = 50;
 /** Keep each IPC write well under MAX_WRITE_LENGTH (large pastes are chunked). */
@@ -155,6 +156,7 @@ export function TerminalView({
   behavior,
   className,
 }: TerminalViewProps) {
+  const m = useMessages();
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const searchAddonRef = useRef<SearchAddon | null>(null);
@@ -677,13 +679,13 @@ export function TerminalView({
         <button
           type="button"
           data-testid="terminal-scroll-bottom"
-          aria-label="Scroll to bottom"
-          title="Scroll to bottom (⌘↓)"
+          aria-label={m.terminal.scrollToBottom}
+          title={m.terminal.scrollToBottomTitle}
           onClick={scrollToBottom}
           className="app-no-drag absolute right-5 bottom-3 z-10 inline-flex h-7 items-center gap-1.5 rounded-full border border-border-strong bg-surface/95 px-2.5 text-xs font-medium text-muted-foreground shadow-(--th-shadow-chip) backdrop-blur-sm transition-colors outline-none hover:bg-surface-3 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3.5"
         >
           <ArrowDownToLine />
-          Bottom
+          {m.terminal.bottom}
         </button>
       ) : null}
       {dropActive ? (

@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from '@renderer/components/ui/dialog';
 import { Input } from '@renderer/components/ui/input';
-import type { AppError } from '@renderer/lib/app-error';
+import { errorMessage, type AppError } from '@renderer/lib/app-error';
 import { isUnreadableConflict } from '@renderer/lib/unreadable-records';
 import {
   DEFAULT_PROJECT_COLOR,
@@ -29,21 +29,25 @@ import { useProjectsStore } from '@renderer/stores/projects-store';
 import { ColorPicker } from './ColorPicker';
 import { IconPicker } from './IconPicker';
 import { ProjectAvatar } from './ProjectAvatar';
+import type { Language } from '@termhub/shared/language';
+import type { Messages } from '@renderer/lib/i18n/messages';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 
 /** Mirrors the contract (ProjectNameSchema: trimmed, 1..100). Main validates again. */
 const NAME_MAX_LENGTH = 100;
 
 /** User-facing wording for the errors the dialog can receive. */
-function describeError(error: AppError): string {
+function describeError(error: AppError, m: Messages['projects']['errors'], language: Language): string {
+  const detail = errorMessage(error, language);
   switch (error.code) {
     case 'PROJECT_PATH_INVALID':
-      return `This folder cannot be used: ${error.message}`;
+      return m.pathInvalid(detail);
     case 'PROJECT_PATH_EXISTS':
-      return 'This folder is already registered as a project in TermHub.';
+      return m.pathExistsDialog;
     case 'DATABASE_UNAVAILABLE':
-      return `The local database is unavailable: ${error.message}`;
+      return m.databaseUnavailable(detail);
     default:
-      return error.message;
+      return detail;
   }
 }
 
@@ -57,6 +61,9 @@ type ProjectDialogProps =
  * "Locate folder…" instead.
  */
 export function ProjectDialog(props: ProjectDialogProps) {
+  const m = useMessages();
+  const language = useLanguage();
+  const t = m.projects.dialog;
   const create = useProjectsStore((s) => s.create);
   const update = useProjectsStore((s) => s.update);
 
@@ -112,7 +119,7 @@ export function ProjectDialog(props: ProjectDialogProps) {
     else setError(result.error);
   };
 
-  const title = props.mode === 'create' ? 'New project' : 'Edit project';
+  const title = props.mode === 'create' ? t.createTitle : t.editTitle;
   const previewColor = projectColorOf(color);
 
   return (
@@ -122,9 +129,7 @@ export function ProjectDialog(props: ProjectDialogProps) {
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription className="sr-only">
-              {props.mode === 'create'
-                ? 'Name the project and choose its color and icon.'
-                : 'Change the project name, color or icon.'}
+              {props.mode === 'create' ? t.createDescription : t.editDescription}
             </DialogDescription>
           </DialogHeader>
 
@@ -135,7 +140,7 @@ export function ProjectDialog(props: ProjectDialogProps) {
             />
             <div className="min-w-0 flex-1">
               <p className="truncate text-base font-medium" style={{ color: trimmedName ? undefined : 'var(--th-text-tertiary)' }}>
-                {trimmedName || 'Untitled project'}
+                {trimmedName || t.untitled}
               </p>
               <p className="truncate font-mono text-xs text-muted-foreground select-text" title={path}>
                 {path}
@@ -145,7 +150,7 @@ export function ProjectDialog(props: ProjectDialogProps) {
 
           <div className="grid gap-1.5">
             <label htmlFor={nameId} className="text-sm font-medium text-foreground/90">
-              Name
+              {t.name}
             </label>
             <Input
               id={nameId}
@@ -162,14 +167,14 @@ export function ProjectDialog(props: ProjectDialogProps) {
 
           <div className="grid gap-2">
             <span id={colorLabelId} className="text-sm font-medium text-foreground/90">
-              Color
+              {t.color}
             </span>
             <ColorPicker value={color} onChange={setColor} labelledBy={colorLabelId} />
           </div>
 
           <div className="grid gap-2">
             <span id={iconLabelId} className="text-sm font-medium text-foreground/90">
-              Icon
+              {t.icon}
             </span>
             <IconPicker value={icon} onChange={setIcon} color={previewColor} labelledBy={iconLabelId} />
           </div>
@@ -183,18 +188,18 @@ export function ProjectDialog(props: ProjectDialogProps) {
               className="flex items-start gap-2 rounded-md border border-destructive/35 bg-destructive/8 px-3 py-2 text-sm"
             >
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
-              <span className="min-w-0 break-words select-text">{describeError(error)}</span>
+              <span className="min-w-0 break-words select-text">{describeError(error, m.projects.errors, language)}</span>
             </div>
           ) : null}
           {isUnreadableConflict(error) ? <UnreadableConflictReviewButton /> : null}
 
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="ghost">Cancel</Button>
+              <Button variant="ghost">{m.common.cancel}</Button>
             </DialogClose>
             <Button type="submit" data-testid="project-dialog-submit" disabled={!nameValid || submitting}>
               {submitting ? <Loader2 className="animate-spin" /> : null}
-              {props.mode === 'create' ? 'Create project' : 'Save'}
+              {props.mode === 'create' ? t.create : t.save}
             </Button>
           </DialogFooter>
         </form>

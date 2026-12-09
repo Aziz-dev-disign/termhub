@@ -11,6 +11,7 @@ import { PaneTree } from './PaneTree';
 import { SessionInfoBar } from './SessionInfoBar';
 import { TabBar } from './TabBar';
 import { WorkspaceEmptyState } from './TerminalEmptyState';
+import { useMessages } from '@renderer/stores/language-store';
 
 interface WorkspaceViewProps {
   /** Whether the view is shown. It stays mounted while hidden so the panes' xterms keep their screen. */
@@ -38,6 +39,7 @@ export function WorkspaceView({ visible }: WorkspaceViewProps) {
   const hasTabs = useWorkspaceStore((s) => s.tabs.length > 0);
   const requestFocus = useWorkspaceStore((s) => s.requestFocus);
   const pane = useActivePaneSession();
+  const m = useMessages();
 
   // Give keyboard focus back to the active terminal when returning to the Workspace.
   useEffect(() => {
@@ -48,7 +50,7 @@ export function WorkspaceView({ visible }: WorkspaceViewProps) {
     <section
       data-testid="view-workspace"
       hidden={!visible}
-      aria-label="Workspace"
+      aria-label={m.layout.sidebar.workspace}
       className="flex min-h-0 min-w-0 flex-1 flex-col"
     >
       <SessionInfoBar pane={pane} />

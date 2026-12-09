@@ -10,6 +10,10 @@ import {
   openTargetPhrase,
   optionClickHint,
 } from './workspace-preferences';
+import { MESSAGES } from './i18n/messages';
+
+const en = MESSAGES.en.workspace;
+const fr = MESSAGES.fr.workspace;
 
 function agent(agentType: AgentType, status: AgentInfo['status'] = 'available'): AgentInfo {
   return {
@@ -40,13 +44,14 @@ describe('openTargetFor', () => {
 
   it('keeps the default (today) behavior: click = new tab, ⌥-click = current pane', () => {
     expect(openTargetFor(DEFAULT_WORKSPACE_PREFERENCES.openSessionIn, false)).toBe('new-tab');
-    expect(optionClickHint(DEFAULT_WORKSPACE_PREFERENCES.openSessionIn)).toBe('⌥-click: open in the current pane');
+    expect(optionClickHint(DEFAULT_WORKSPACE_PREFERENCES.openSessionIn, en)).toBe('⌥-click: open in the current pane');
   });
 
   it('describes both values for tooltips', () => {
-    expect(openTargetPhrase('current-pane', false)).toBe('in the current pane');
-    expect(openTargetPhrase('current-pane', true)).toBe('in a new tab');
-    expect(optionClickHint('current-pane')).toBe('⌥-click: open in a new tab');
+    expect(openTargetPhrase('current-pane', false, en)).toBe('in the current pane');
+    expect(openTargetPhrase('current-pane', true, en)).toBe('in a new tab');
+    expect(optionClickHint('current-pane', en)).toBe('⌥-click: open in a new tab');
+    expect(optionClickHint('current-pane', fr)).toBe('⌥-clic : ouvrir dans un nouvel onglet');
   });
 });
 
@@ -88,9 +93,9 @@ describe('initialAgent', () => {
 
 describe('defaultAgentFallbackReason', () => {
   it('says nothing for the shell or a usable default agent, or while detection is unknown', () => {
-    expect(defaultAgentFallbackReason(prefs(), ALL, 'Shell')).toBeNull();
-    expect(defaultAgentFallbackReason(prefs({ defaultAgent: 'codex' }), ALL, 'Codex')).toBeNull();
-    expect(defaultAgentFallbackReason(prefs({ defaultAgent: 'codex' }), null, 'Codex')).toBeNull();
+    expect(defaultAgentFallbackReason(prefs(), ALL, 'Shell', en)).toBeNull();
+    expect(defaultAgentFallbackReason(prefs({ defaultAgent: 'codex' }), ALL, 'Codex', en)).toBeNull();
+    expect(defaultAgentFallbackReason(prefs({ defaultAgent: 'codex' }), null, 'Codex', en)).toBeNull();
   });
 
   it('explains a disabled or unavailable default agent', () => {
@@ -99,10 +104,11 @@ describe('defaultAgentFallbackReason', () => {
         prefs({ defaultAgent: 'codex', enabledAgents: { 'claude-code': true, codex: false } }),
         ALL,
         'Codex',
+        en,
       ),
     ).toMatch(/Codex is disabled for new sessions/);
     expect(
-      defaultAgentFallbackReason(prefs({ defaultAgent: 'codex' }), [agent('codex', 'missing')], 'Codex'),
+      defaultAgentFallbackReason(prefs({ defaultAgent: 'codex' }), [agent('codex', 'missing')], 'Codex', en),
     ).toMatch(/Codex is not available/);
   });
 });

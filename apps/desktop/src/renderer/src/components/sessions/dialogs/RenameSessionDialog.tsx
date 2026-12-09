@@ -18,6 +18,7 @@ import { SESSION_NAME_MAX_LENGTH, validateSessionName } from '@renderer/lib/sess
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 
 import { DialogError, FieldHint, FieldLabel } from './form';
+import { useMessages } from '@renderer/stores/language-store';
 
 /** Renames a TermHub session. The tmux session name never changes. */
 export function RenameSessionDialog({ session, onClose }: { session: TermHubSession; onClose: () => void }) {
@@ -28,7 +29,9 @@ export function RenameSessionDialog({ session, onClose }: { session: TermHubSess
   const inputId = useId();
   const hintId = useId();
 
-  const validation = validateSessionName(name);
+  const m = useMessages();
+  const t = m.sessions.rename;
+  const validation = validateSessionName(name, m.sessions.validation);
   const canSubmit = validation === null && !submitting;
 
   const onSubmit = async (event: FormEvent): Promise<void> => {
@@ -52,11 +55,11 @@ export function RenameSessionDialog({ session, onClose }: { session: TermHubSess
       <DialogContent data-testid="rename-session-dialog">
         <form onSubmit={(event) => void onSubmit(event)} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4" noValidate>
           <DialogHeader>
-            <DialogTitle>Rename session</DialogTitle>
-            <DialogDescription>Only the name shown in TermHub changes. Running processes are not affected.</DialogDescription>
+            <DialogTitle>{t.title}</DialogTitle>
+            <DialogDescription>{t.description}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-1.5">
-            <FieldLabel htmlFor={inputId}>Name</FieldLabel>
+            <FieldLabel htmlFor={inputId}>{m.sessions.fields.name}</FieldLabel>
             <Input
               id={inputId}
               data-testid="rename-session-input"
@@ -78,12 +81,12 @@ export function RenameSessionDialog({ session, onClose }: { session: TermHubSess
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="ghost" disabled={submitting}>
-                Cancel
+                {m.common.cancel}
               </Button>
             </DialogClose>
             <Button type="submit" data-testid="rename-session-submit" disabled={!canSubmit}>
               {submitting ? <Loader2 className="animate-spin" /> : null}
-              Rename
+              {t.submit}
             </Button>
           </DialogFooter>
         </form>

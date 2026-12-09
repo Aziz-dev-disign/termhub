@@ -14,8 +14,10 @@ import {
 import { Input } from '@renderer/components/ui/input';
 import { NativeSelect } from '@renderer/components/ui/select';
 import { HexColorSchema, TerminalThemeSchema, ThemeNameSchema } from '@renderer/lib/appearance-contract';
+import { errorMessage } from '@renderer/lib/app-error';
 import { slugifyThemeName, takenThemeIds, uniqueThemeId } from '@renderer/lib/theme-utils';
 import { useAppearanceStore } from '@renderer/stores/appearance-store';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 
 import { TerminalPreview } from './ThemePreview';
 
@@ -24,16 +26,7 @@ export type ThemeEditorTarget = { mode: 'create'; draft: TerminalTheme } | { mod
 
 type ColorKey = Exclude<keyof TerminalThemeColors, 'ansi'>;
 
-const BASE_COLORS: Array<{ key: ColorKey; label: string }> = [
-  { key: 'background', label: 'Background' },
-  { key: 'foreground', label: 'Foreground' },
-  { key: 'cursor', label: 'Cursor' },
-  { key: 'cursorAccent', label: 'Cursor accent' },
-  { key: 'selectionBackground', label: 'Selection' },
-];
-
-const ANSI_NAMES = ['Black', 'Red', 'Green', 'Yellow', 'Blue', 'Magenta', 'Cyan', 'White'];
-const ANSI_LABELS = [...ANSI_NAMES, ...ANSI_NAMES.map((name) => `Bright ${name.toLowerCase()}`)];
+const BASE_COLORS: readonly ColorKey[] = ['background', 'foreground', 'cursor', 'cursorAccent', 'selectionBackground'];
 
 /** Colors are edited as raw text so that a half-typed HEX value is kept while typing. */
 interface Draft {
@@ -53,7 +46,7 @@ const isHex = (value: string): boolean => HexColorSchema.safeParse(value).succes
 /** The draft as a theme, with every invalid color replaced by the original (preview only). */
 function previewTheme(original: TerminalTheme, draft: Draft): TerminalTheme {
   const base = { ...original.colors };
-  for (const { key } of BASE_COLORS) if (isHex(draft.base[key])) base[key] = draft.base[key];
+  for (const key of BASE_COLORS) if (isHex(draft.base[key])) base[key] = draft.base[key];
   return {
     ...original,
     name: draft.name,
@@ -73,6 +66,7 @@ function ColorField({
   onChange: (value: string) => void;
   testId: string;
 }) {
+  const t = useMessages().settings.themeEditor;
   const valid = isHex(value);
   // <input type="color"> only knows #rrggbb: an alpha suffix is kept as is.
   const alpha = valid && value.length === 9 ? value.slice(7) : '';
@@ -80,14 +74,14 @@ function ColorField({
     <label className="flex min-w-0 items-center gap-1.5" data-testid={testId}>
       <input
         type="color"
-        aria-label={`${label} color picker`}
+        aria-label={t.colorPicker(label)}
         value={valid ? value.slice(0, 7).toLowerCase() : '#000000'}
         onChange={(event) => onChange(`${event.target.value.toUpperCase()}${alpha}`)}
         className="h-6 w-7 shrink-0 cursor-pointer rounded-sm border border-border bg-transparent p-0"
       />
       <span className="w-24 shrink-0 truncate text-xs text-muted-foreground">{label}</span>
       <Input
-        aria-label={`${label} HEX value`}
+        aria-label={t.hexValue(label)}
         aria-invalid={valid ? undefined : true}
         data-testid={`${testId}-hex`}
         value={value}
@@ -116,6 +110,10 @@ export function ThemeEditorDialog({
   appearance: TerminalAppearance;
   onClose: () => void;
 }) {
+  const m = useMessages();
+  const t = m.settings.themeEditor;
+  const language = useLanguage();
+  const ansiLabels = [...t.ansiNames, ...t.ansiNames.map((name) => t.bright(name))];
   const saveTheme = useAppearanceStore((s) => s.saveTheme);
   const customThemes = useAppearanceStore((s) => s.state.customThemes);
   const original = target ? (target.mode === 'create' ? target.draft : target.theme) : null;
@@ -132,10 +130,10 @@ export function ThemeEditorDialog({
   const save = async (): Promise<void> => {
     const nameResult = ThemeNameSchema.safeParse(draft.name);
     const problems: string[] = [];
-    if (!nameResult.success) problems.push('Name: enter 1 to 64 characters.');
-    for (const { key, label } of BASE_COLORS) if (!isHex(draft.base[key])) problems.push(`${label}: expected #RRGGBB or #RRGGBBAA.`);
+    if (!nameResult.success) problems.push(t.nameInvalid);
+    for (const key of BASE_COLORS) if (!isHex(draft.base[key])) problems.push(t.colorInvalid(t.colors[key]));
     draft.ansi.forEach((color, i) => {
-      if (!isHex(color)) problems.push(`${ANSI_LABELS[i]}: expected #RRGGBB or #RRGGBBAA.`);
+      if (!isHex(color)) problems.push(t.colorInvalid(ansiLabels[i] ?? t.color(i)));
     });
     if (problems.length > 0 || !nameResult.success) {
       setErrors(problems);
@@ -160,7 +158,7 @@ export function ThemeEditorDialog({
     try {
       const result = await saveTheme({ theme: parsed.data, replace: target.mode === 'edit' });
       if (!result.ok) {
-        setErrors([`${result.error.code}: ${result.error.message}`]);
+        setErrors([`${result.error.code}: ${errorMessage(result.error, language)}`]);
         return;
       }
       onClose();
@@ -173,11 +171,11 @@ export function ThemeEditorDialog({
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent data-testid="theme-editor-dialog" className="sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>{target.mode === 'edit' ? `Edit “${original.name}”` : 'New custom theme'}</DialogTitle>
+          <DialogTitle>{target.mode === 'edit' ? t.editTitle(original.name) : t.newTitle}</DialogTitle>
           <DialogDescription>
             {target.mode === 'edit'
-              ? 'Changes apply to every terminal using this theme once saved.'
-              : 'A copy: the original theme is not changed.'}
+              ? t.editDescription
+              : t.newDescription}
           </DialogDescription>
         </DialogHeader>
 
@@ -185,7 +183,7 @@ export function ThemeEditorDialog({
           <div className="space-y-3">
             <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-2">
               <label className="space-y-1">
-                <span className="text-xs text-muted-foreground">Name</span>
+                <span className="text-xs text-muted-foreground">{t.name}</span>
                 <Input
                   data-testid="theme-editor-name"
                   value={draft.name}
@@ -194,22 +192,22 @@ export function ThemeEditorDialog({
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-xs text-muted-foreground">Type</span>
+                <span className="text-xs text-muted-foreground">{t.type}</span>
                 <NativeSelect
                   data-testid="theme-editor-type"
                   value={draft.type}
                   onChange={(event) => setDraft({ ...draft, type: event.target.value === 'light' ? 'light' : 'dark' })}
                 >
-                  <option value="dark">Dark</option>
-                  <option value="light">Light</option>
+                  <option value="dark">{m.settings.common.dark}</option>
+                  <option value="light">{m.settings.common.light}</option>
                 </NativeSelect>
               </label>
             </div>
             <div className="space-y-1.5">
-              {BASE_COLORS.map(({ key, label }) => (
+              {BASE_COLORS.map((key) => (
                 <ColorField
                   key={key}
-                  label={label}
+                  label={t.colors[key]}
                   value={draft.base[key]}
                   onChange={(value) => setBase(key, value)}
                   testId={`theme-editor-color-${key}`}
@@ -217,11 +215,11 @@ export function ThemeEditorDialog({
               ))}
             </div>
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-muted-foreground">ANSI colors</p>
+              <p className="text-xs font-medium text-muted-foreground">{t.ansiColors}</p>
               {draft.ansi.map((color, index) => (
                 <ColorField
                   key={index}
-                  label={ANSI_LABELS[index] ?? `Color ${index}`}
+                  label={ansiLabels[index] ?? t.color(index)}
                   value={color}
                   onChange={(value) => setAnsi(index, value)}
                   testId={`theme-editor-color-ansi-${index}`}
@@ -230,7 +228,7 @@ export function ThemeEditorDialog({
             </div>
           </div>
           <div className="space-y-2">
-            <p className="text-xs font-medium text-muted-foreground">Preview</p>
+            <p className="text-xs font-medium text-muted-foreground">{m.settings.common.preview}</p>
             <TerminalPreview
               appearance={appearance}
               theme={previewTheme(original, draft)}
@@ -258,14 +256,14 @@ export function ThemeEditorDialog({
             }}
           >
             <RotateCcw />
-            Restore original
+            {t.restore}
           </Button>
           <div className="flex gap-2">
             <Button variant="outline" onClick={onClose} data-testid="theme-editor-cancel">
-              Cancel
+              {m.settings.common.cancel}
             </Button>
             <Button onClick={() => void save()} disabled={saving} data-testid="theme-editor-save">
-              {saving ? 'Saving…' : 'Save theme'}
+              {saving ? t.saving : t.save}
             </Button>
           </div>
         </DialogFooter>

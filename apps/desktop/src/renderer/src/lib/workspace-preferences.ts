@@ -1,6 +1,10 @@
 import type { AgentInfo, AgentType } from '@termhub/shared';
 import type { WorkspacePreferences } from '@termhub/shared/workspace-preferences';
 
+import type { Messages } from './i18n/messages';
+
+type WorkspaceMessages = Pick<Messages['workspace'], 'openTarget' | 'optionClickHint' | 'defaultAgentFallback'>;
+
 /**
  * Settings lot 5 (Workspace & Sessions, Agents & CLI): pure rules used by the
  * workspace store, the New session dialog and the Settings panels.
@@ -14,19 +18,14 @@ export function openTargetFor(openSessionIn: OpenSessionIn, optionHeld: boolean)
   return openSessionIn === 'new-tab' ? 'current-pane' : 'new-tab';
 }
 
-const TARGET_PHRASE: Record<OpenSessionIn, string> = {
-  'new-tab': 'in a new tab',
-  'current-pane': 'in the current pane',
-};
-
 /** "in a new tab" / "in the current pane": where a click (or ⌥-click) opens a session. */
-export function openTargetPhrase(openSessionIn: OpenSessionIn, optionHeld: boolean): string {
-  return TARGET_PHRASE[openTargetFor(openSessionIn, optionHeld)];
+export function openTargetPhrase(openSessionIn: OpenSessionIn, optionHeld: boolean, m: WorkspaceMessages): string {
+  return m.openTarget[openTargetFor(openSessionIn, optionHeld)];
 }
 
 /** Tooltip line of a session row: what ⌥-click does with the current setting. */
-export function optionClickHint(openSessionIn: OpenSessionIn): string {
-  return `⌥-click: open ${openTargetPhrase(openSessionIn, true)}`;
+export function optionClickHint(openSessionIn: OpenSessionIn, m: WorkspaceMessages): string {
+  return m.optionClickHint(openTargetPhrase(openSessionIn, true, m));
 }
 
 /**
@@ -66,16 +65,17 @@ export function defaultAgentFallbackReason(
   prefs: Pick<WorkspacePreferences, 'defaultAgent' | 'enabledAgents'>,
   agents: readonly AgentInfo[] | null,
   label: string,
+  m: WorkspaceMessages,
 ): string | null {
   const wanted = prefs.defaultAgent;
   if (wanted === 'shell') return null;
   if (!prefs.enabledAgents[wanted]) {
-    return `${label} is disabled for new sessions (Agents & CLI): the New session dialog preselects the shell.`;
+    return m.defaultAgentFallback.disabled(label);
   }
   if (agents === null) return null; // detection not known yet: nothing to say
   const info = agents.find((a) => a.agentType === wanted);
   if (!info || info.status !== 'available') {
-    return `${label} is not available on this Mac: the New session dialog preselects the shell.`;
+    return m.defaultAgentFallback.unavailable(label);
   }
   return null;
 }

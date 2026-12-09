@@ -3,6 +3,8 @@ import { AlertTriangle, CircleSlash, FolderPlus, Loader2, Plug, Plus, RotateCcw,
 import { Button } from '@renderer/components/ui/button';
 import { EmptyState } from '@renderer/components/ui/empty-state';
 import type { PaneSession } from '@renderer/hooks/use-shown-session';
+import { errorMessage } from '@renderer/lib/app-error';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useEngineStatus } from '@renderer/stores/system-store';
@@ -19,6 +21,8 @@ function NewSessionAction({ outline }: { outline: boolean }) {
   const startCreateProject = useProjectsStore((s) => s.startCreate);
   const engine = useEngineStatus();
   const canCreate = engine.state === 'ok' && databaseAvailable && hasProjects;
+  const m = useMessages();
+  const t = m.workspace.empty;
 
   /**
    * Without any project a session cannot exist (it always belongs to one):
@@ -29,7 +33,7 @@ function NewSessionAction({ outline }: { outline: boolean }) {
     return (
       <Button data-testid="empty-add-project-btn" onClick={() => void startCreateProject()}>
         <FolderPlus />
-        Add project folder…
+        {t.addProjectFolder}
       </Button>
     );
   }
@@ -39,12 +43,12 @@ function NewSessionAction({ outline }: { outline: boolean }) {
       data-testid="empty-new-session-btn"
       disabled={!canCreate}
       title={
-        !hasProjects ? 'Add a project first (⌘⇧N).' : !databaseAvailable ? 'The database is unavailable.' : 'New session (⌘N)'
+        !hasProjects ? t.addProjectFirst : !databaseAvailable ? t.databaseUnavailable : t.newSessionTitle
       }
       onClick={() => openDialog({ kind: 'new', projectId: selectedProjectId })}
     >
       <Plus />
-      New session
+      {t.newSession}
     </Button>
   );
 }
@@ -54,13 +58,15 @@ export function WorkspaceEmptyState() {
   const hasSessions = useSessionsStore((s) => s.sessions.length + s.unlinked.length > 0);
   const hasProjects = useProjectsStore((s) => s.projects.length > 0);
   const engine = useEngineStatus();
+  const m = useMessages();
+  const t = m.workspace.empty;
 
   if (engine.state === 'error') {
     return (
       <EmptyState
         tone="destructive"
         icon={<AlertTriangle />}
-        title={engine.label}
+        title={m.layout.engine[engine.reason]}
         description={<span className="select-text">{engine.detail}</span>}
       />
     );
@@ -72,13 +78,13 @@ export function WorkspaceEmptyState() {
         data-testid="workspace-empty"
         className="relative"
         icon={<SquareTerminal />}
-        title="No terminal attached"
+        title={t.noTerminal}
         description={
           hasSessions
-            ? 'Pick a session in the sidebar (or ⌘K) or start a new one.'
+            ? t.pickSession
             : hasProjects
-              ? 'Start a persistent session. It keeps running when you detach or quit TermHub.'
-              : 'Add a project folder first (⌘⇧N), then start a session in it.'
+              ? t.startPersistent
+              : t.addFolderFirst
         }
         actions={<NewSessionAction outline={false} />}
       />
@@ -97,6 +103,9 @@ export function TerminalEmptyState({ pane }: { pane: PaneSession }) {
   const busy = client?.busy ?? false;
   const exit = client?.sessionName === tmuxName ? (client?.lastExit ?? null) : null;
   const attachError = state === 'error' ? (client?.error ?? null) : null;
+  const m = useMessages();
+  const language = useLanguage();
+  const t = m.workspace.empty;
 
   const sessionLabel = record ? (
     <span className="text-foreground/85">{record.name}</span>
@@ -110,7 +119,7 @@ export function TerminalEmptyState({ pane }: { pane: PaneSession }) {
       <EmptyState
         data-testid="terminal-attaching"
         icon={<Loader2 className="animate-spin text-primary" />}
-        title="Attaching…"
+        title={t.attaching}
         description={<span className={record ? undefined : 'font-mono'}>{record?.name ?? tmuxName}</span>}
       />
     );
@@ -121,7 +130,7 @@ export function TerminalEmptyState({ pane }: { pane: PaneSession }) {
       <EmptyState
         tone="destructive"
         icon={<AlertTriangle />}
-        title={engine.label}
+        title={m.layout.engine[engine.reason]}
         description={<span className="select-text">{engine.detail}</span>}
       />
     );
@@ -130,11 +139,11 @@ export function TerminalEmptyState({ pane }: { pane: PaneSession }) {
   const exitDetail = exit ? (
     <>
       {' '}
-      · exit code <span className="font-mono text-foreground/85">{exit.exitCode}</span>
+      · {t.exitCode} <span className="font-mono text-foreground/85">{exit.exitCode}</span>
       {exit.signal !== null ? (
         <>
           {' '}
-          · signal <span className="font-mono text-foreground/85">{exit.signal}</span>
+          · {t.signal} <span className="font-mono text-foreground/85">{exit.signal}</span>
         </>
       ) : null}
     </>
@@ -147,14 +156,14 @@ export function TerminalEmptyState({ pane }: { pane: PaneSession }) {
         data-testid="terminal-ended"
         data-session-alive="false"
         icon={<CircleSlash />}
-        title="Session ended"
+        title={t.ended}
         description={
           <>
             <p>
               {sessionLabel}
               {exitDetail}
             </p>
-            <p className="mt-1">The tmux session no longer exists. Its processes are gone.</p>
+            <p className="mt-1">{t.endedDetail}</p>
           </>
         }
         actions={<NewSessionAction outline={false} />}
@@ -169,21 +178,21 @@ export function TerminalEmptyState({ pane }: { pane: PaneSession }) {
         data-session-alive="true"
         tone="warning"
         icon={<Unplug />}
-        title="Disconnected — the session is still running"
+        title={t.disconnected}
         description={
           <>
             <p>
               {sessionLabel}
               {exitDetail}
             </p>
-            <p className="mt-1">The view lost its connection; the tmux session and its processes kept running.</p>
+            <p className="mt-1">{t.disconnectedDetail}</p>
           </>
         }
         actions={
           <>
             <Button data-testid="terminal-exited-reattach-btn" disabled={busy} onClick={attach}>
               <RotateCcw />
-              Re-attach
+              {t.reattach}
             </Button>
             <NewSessionAction outline />
           </>
@@ -198,13 +207,16 @@ export function TerminalEmptyState({ pane }: { pane: PaneSession }) {
       data-testid="terminal-detached"
       tone={attachError ? 'destructive' : 'default'}
       icon={attachError ? <AlertTriangle /> : <Unplug />}
-      title={attachError ? 'Attaching failed' : 'Not attached'}
+      title={attachError ? t.attachFailed : t.notAttached}
       description={
         <>
-          <p>{sessionLabel} is still running in tmux. Attach to see it, or pick another session.</p>
+          <p>
+            {sessionLabel}
+            {t.stillRunning}
+          </p>
           {attachError ? (
             <p data-testid="terminal-attach-error" data-error-code={attachError.code} className="mt-1 select-text">
-              {attachError.message}
+              {errorMessage(attachError, language)}
             </p>
           ) : null}
         </>
@@ -213,7 +225,7 @@ export function TerminalEmptyState({ pane }: { pane: PaneSession }) {
         <>
           <Button data-testid="empty-attach-btn" disabled={busy || pane.live !== true} onClick={attach}>
             <Plug />
-            {attachError ? 'Retry' : 'Attach'}
+            {attachError ? t.retry : t.attach}
           </Button>
           <NewSessionAction outline />
         </>

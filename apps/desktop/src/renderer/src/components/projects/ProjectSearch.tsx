@@ -1,9 +1,11 @@
 import { Search, X } from 'lucide-react';
 
 import { useProjectsStore } from '@renderer/stores/projects-store';
+import { useMessages } from '@renderer/stores/language-store';
 
 /** Sidebar search: filters projects by name or path (client-side). Esc clears. */
 export function ProjectSearch() {
+  const t = useMessages().projects.search;
   const query = useProjectsStore((s) => s.query);
   const setQuery = useProjectsStore((s) => s.setQuery);
 
@@ -17,8 +19,8 @@ export function ProjectSearch() {
         <input
           type="search"
           data-testid="project-search"
-          aria-label="Search projects"
-          placeholder="Search projects"
+          aria-label={t.label}
+          placeholder={t.label}
           spellCheck={false}
           autoComplete="off"
           value={query}
@@ -34,8 +36,8 @@ export function ProjectSearch() {
         {query.length > 0 ? (
           <button
             type="button"
-            aria-label="Clear search"
-            title="Clear search (Esc)"
+            aria-label={t.clear}
+            title={t.clearTitle}
             onClick={() => setQuery('')}
             className="app-no-drag absolute top-1/2 right-1 inline-flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-subtle-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3"
           >

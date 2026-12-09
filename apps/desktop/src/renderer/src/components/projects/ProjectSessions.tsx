@@ -10,10 +10,14 @@ import { AGENT_LABEL, isLiveSession, SESSION_STATUS_META } from '@renderer/lib/s
 import { openTargetPhrase, optionClickHint } from '@renderer/lib/workspace-preferences';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useWorkspacePreferencesStore } from '@renderer/stores/workspace-preferences-store';
+import type { Language } from '@termhub/shared/language';
+import { errorMessage } from '@renderer/lib/app-error';
+import { formatDateTime } from '@renderer/lib/i18n/format';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 
-function formatDate(epochMs: number | null): string {
+function formatDate(language: Language, epochMs: number | null): string {
   if (epochMs === null) return '—';
-  return new Date(epochMs).toLocaleString(undefined, {
+  return formatDateTime(language, epochMs, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -23,6 +27,9 @@ function formatDate(epochMs: number | null): string {
 
 /** TermHub sessions of a project, with their reconciled status and an open action. */
 export function ProjectSessions({ projectId }: { projectId: string }) {
+  const m = useMessages();
+  const language = useLanguage();
+  const t = m.projects.sessions;
   const all = useSessionsStore((s) => s.sessions);
   const loaded = useSessionsStore((s) => s.loaded);
   const error = useSessionsStore((s) => s.error);
@@ -36,8 +43,8 @@ export function ProjectSessions({ projectId }: { projectId: string }) {
   return (
     <Panel data-testid="project-sessions" data-count={ready ? sessions.length : undefined} data-status={state}>
       <PanelHeader
-        title="Sessions"
-        description="Terminal sessions of this project."
+        title={t.title}
+        description={t.description}
         aside={
           <div className="flex items-center gap-2">
             {ready ? (
@@ -51,7 +58,7 @@ export function ProjectSessions({ projectId }: { projectId: string }) {
               onClick={() => openDialog({ kind: 'new', projectId })}
             >
               <Plus />
-              New session
+              {t.newSession}
             </Button>
           </div>
         }
@@ -65,7 +72,7 @@ export function ProjectSessions({ projectId }: { projectId: string }) {
         >
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
           <span className="min-w-0 flex-1 break-words text-muted-foreground select-text">
-            Sessions could not be loaded: {error.message}
+            {t.loadFailed(errorMessage(error, language))}
           </span>
           <button
             type="button"
@@ -73,14 +80,14 @@ export function ProjectSessions({ projectId }: { projectId: string }) {
             className="inline-flex items-center gap-1 rounded-sm text-xs text-foreground/85 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-3"
           >
             <RotateCw />
-            Retry
+            {t.retry}
           </button>
         </div>
       ) : !ready ? (
-        <p className="px-4 py-3 text-sm text-subtle-foreground">Loading…</p>
+        <p className="px-4 py-3 text-sm text-subtle-foreground">{t.loading}</p>
       ) : !databaseAvailable ? (
         <p className="px-4 py-3 text-sm text-muted-foreground">
-          The database is unavailable: saved sessions cannot be listed.
+          {t.databaseUnavailable}
         </p>
       ) : sessions.length === 0 ? (
         <div data-testid="project-sessions-empty" className="flex items-center gap-3 px-4 py-5">
@@ -88,8 +95,8 @@ export function ProjectSessions({ projectId }: { projectId: string }) {
             <History />
           </div>
           <div className="text-sm">
-            <p className="text-foreground/90">No sessions in this project yet</p>
-            <p className="text-muted-foreground">Create one with “New session” or ⌘N. It keeps running when you quit.</p>
+            <p className="text-foreground/90">{t.emptyTitle}</p>
+            <p className="text-muted-foreground">{t.emptyDescription}</p>
           </div>
         </div>
       ) : (
@@ -109,6 +116,9 @@ export function ProjectSessions({ projectId }: { projectId: string }) {
  * starts or restarts anything.
  */
 function SessionRow({ session }: { session: TermHubSession }) {
+  const m = useMessages();
+  const language = useLanguage();
+  const t = m.projects.sessions;
   const openSessionIn = useWorkspacePreferencesStore((s) => s.preferences.openSessionIn);
   const meta = SESSION_STATUS_META[session.status];
   const live = isLiveSession(session);
@@ -119,7 +129,7 @@ function SessionRow({ session }: { session: TermHubSession }) {
       data-status={session.status}
       className="flex items-center gap-3 px-4 py-2"
     >
-      <StatusIndicator state={meta.indicator} label={meta.label} />
+      <StatusIndicator state={meta.indicator} label={m.sessions.status[session.status].label} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-base text-foreground/90">{session.name}</p>
         <p className="truncate font-mono text-2xs text-subtle-foreground" title={session.workingDirectory}>
@@ -129,17 +139,17 @@ function SessionRow({ session }: { session: TermHubSession }) {
       <span className="shrink-0 text-xs text-muted-foreground">{AGENT_LABEL[session.agentType]}</span>
       <SessionStatusBadge status={session.status} testId="project-session-status" />
       <span className="w-24 shrink-0 text-right font-mono text-2xs text-subtle-foreground tabular-nums">
-        {formatDate(session.lastActiveAt ?? session.updatedAt)}
+        {formatDate(language, session.lastActiveAt ?? session.updatedAt)}
       </span>
       <Button
         size="sm"
         variant="ghost"
         data-testid="project-session-open"
-        title={`Show this session ${openTargetPhrase(openSessionIn, false)}${live ? '' : ' (it is not running)'}\n${optionClickHint(openSessionIn)}`}
+        title={`${t.openTitle(openTargetPhrase(openSessionIn, false, m.workspace), live)}\n${optionClickHint(openSessionIn, m.workspace)}`}
         onClick={(event) => void openInWorkspace({ kind: 'session', sessionId: session.id }, event.altKey)}
       >
         <Play />
-        Open
+        {t.open}
       </Button>
     </li>
   );

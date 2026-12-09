@@ -18,6 +18,7 @@ import { useSessionsStore } from '@renderer/stores/sessions-store';
 
 import { SessionStatusBadge } from '../SessionStatusBadge';
 import { DialogError, SessionSummary } from './form';
+import { useMessages } from '@renderer/stores/language-store';
 
 /**
  * Deletes a session's METADATA only. A live session cannot be deleted (stop
@@ -41,6 +42,8 @@ export function DeleteSessionDialog({
 
   const live = isLiveSession(session) || error?.code === 'SESSION_IS_LIVE';
   const canConfirm = !submitting && !live;
+  const m = useMessages();
+  const t = m.sessions.delete;
 
   const onConfirm = async (): Promise<void> => {
     if (!canConfirm) return;
@@ -56,8 +59,8 @@ export function DeleteSessionDialog({
     <Dialog open onOpenChange={(open) => (open || submitting ? undefined : onClose())}>
       <DialogContent data-testid="delete-session-dialog">
         <DialogHeader>
-          <DialogTitle>Delete this session?</DialogTitle>
-          <DialogDescription>TermHub forgets the session: its name, settings and history.</DialogDescription>
+          <DialogTitle>{t.title}</DialogTitle>
+          <DialogDescription>{t.description}</DialogDescription>
         </DialogHeader>
 
         <SessionSummary
@@ -76,8 +79,8 @@ export function DeleteSessionDialog({
             <p className="flex items-start gap-2">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" />
               <span>
-                <span className="font-medium text-foreground">Stop it first.</span> This session is still running
-                in tmux; deleting it would leave its processes running unseen.
+                <span className="font-medium text-foreground">{t.stopFirst}</span>
+                {t.stillRunning}
               </span>
             </p>
             <Button
@@ -86,14 +89,14 @@ export function DeleteSessionDialog({
               className="ml-5.5 w-fit"
               onClick={() => openDialog({ kind: 'stop', sessionId: session.id })}
             >
-              Stop session…
+              {t.stopSession}
             </Button>
           </div>
         ) : (
           <>
             <p className="flex gap-2 text-sm text-muted-foreground">
               <Info className="mt-0.5 size-3.5 shrink-0 text-info" />
-              <span>Files in the working directory are never touched.</span>
+              <span>{t.filesUntouched}</span>
             </p>
             {error ? <DialogError testId="delete-session-error" error={error} /> : null}
           </>
@@ -102,7 +105,7 @@ export function DeleteSessionDialog({
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="ghost" autoFocus disabled={submitting}>
-              {live ? 'Close' : 'Cancel'}
+              {live ? m.common.close : m.common.cancel}
             </Button>
           </DialogClose>
           <Button
@@ -112,7 +115,7 @@ export function DeleteSessionDialog({
             onClick={() => void onConfirm()}
           >
             {submitting ? <Loader2 className="animate-spin" /> : <Trash2 />}
-            Delete
+            {t.confirm}
           </Button>
         </DialogFooter>
       </DialogContent>

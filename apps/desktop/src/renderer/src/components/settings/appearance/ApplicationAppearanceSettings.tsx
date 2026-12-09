@@ -5,32 +5,16 @@ import { Check, Monitor, Moon, Sun } from 'lucide-react';
 
 import { Input } from '@renderer/components/ui/input';
 import { Panel, PanelContent, PanelHeader } from '@renderer/components/ui/panel';
-import type { AppError } from '@renderer/lib/app-error';
+import { errorMessage, type AppError } from '@renderer/lib/app-error';
 import { handleRadioGroupKeyDown } from '@renderer/lib/roving-radio';
 import { legibleAccent } from '@renderer/lib/ui-appearance';
 import { cn } from '@renderer/lib/utils';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 import { useUiAppearanceStore } from '@renderer/stores/ui-appearance-store';
 
 import { Field, SegmentedControl, type SegmentedOption } from '../settings-ui';
 
-const THEME_OPTIONS: readonly SegmentedOption<UiAppearance['theme']>[] = [
-  { value: 'dark', label: 'Dark', icon: Moon },
-  { value: 'light', label: 'Light', icon: Sun },
-  { value: 'system', label: 'System', icon: Monitor },
-];
-
-const FONT_SIZE_OPTIONS: readonly SegmentedOption<UiAppearance['uiFontSize']>[] = [
-  { value: 'small', label: 'Small' },
-  { value: 'default', label: 'Default' },
-  { value: 'large', label: 'Large' },
-  { value: 'larger', label: 'Larger' },
-];
-
-const MOTION_OPTIONS: readonly SegmentedOption<UiAppearance['motion']>[] = [
-  { value: 'system', label: 'System' },
-  { value: 'full', label: 'On' },
-  { value: 'reduced', label: 'Off' },
-];
+const FONT_SIZES: readonly UiAppearance['uiFontSize'][] = ['small', 'default', 'large', 'larger'];
 
 /** Delay before a color picked by dragging is saved (the preview is immediate). */
 const CUSTOM_COLOR_SAVE_DELAY_MS = 250;
@@ -53,6 +37,8 @@ function AccentPicker({ onSave }: { onSave: (patch: Partial<UiAppearance>) => vo
   const [hex, setHex] = useState(accentColor);
   const [hexInvalid, setHexInvalid] = useState(false);
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const t = useMessages().settings.appAppearance;
+  const accentNames: Partial<Record<string, string>> = t.accentNames;
 
   // Follow saved changes (this window or another one).
   useEffect(() => {
@@ -105,7 +91,7 @@ function AccentPicker({ onSave }: { onSave: (patch: Partial<UiAppearance>) => vo
       <div className="flex flex-wrap items-center gap-2">
         <div
           role="radiogroup"
-          aria-label="Accent color"
+          aria-label={t.accent}
           data-testid="app-accent-presets"
           onKeyDown={handleRadioGroupKeyDown}
           className="flex flex-wrap items-center gap-1.5"
@@ -113,14 +99,15 @@ function AccentPicker({ onSave }: { onSave: (patch: Partial<UiAppearance>) => vo
           {ACCENT_PRESETS.map((preset, index) => {
             const checked = presetSelected?.id === preset.id;
             const focusable = presetSelected ? checked : index === 0;
+            const name = accentNames[preset.id] ?? preset.name;
             return (
               <button
                 key={preset.id}
                 type="button"
                 role="radio"
                 aria-checked={checked}
-                aria-label={preset.name}
-                title={preset.name}
+                aria-label={name}
+                title={name}
                 tabIndex={focusable ? 0 : -1}
                 data-testid="app-accent-option"
                 data-color={preset.color}
@@ -153,15 +140,15 @@ function AccentPicker({ onSave }: { onSave: (patch: Partial<UiAppearance>) => vo
         >
           <input
             type="color"
-            aria-label="Custom accent color picker"
+            aria-label={t.customPicker}
             data-testid="app-accent-custom-color"
             value={(normalizeHex(hex) ?? accentColor).toLowerCase()}
             onChange={(event) => onPickerInput(event.target.value)}
             className="h-6 w-7 shrink-0 cursor-pointer rounded-sm border border-border bg-transparent p-0"
           />
-          <span className="text-xs text-muted-foreground">Custom</span>
+          <span className="text-xs text-muted-foreground">{t.custom}</span>
           <Input
-            aria-label="Custom accent HEX value"
+            aria-label={t.customHex}
             aria-invalid={hexInvalid ? true : undefined}
             data-testid="app-accent-hex"
             value={hex}
@@ -183,14 +170,13 @@ function AccentPicker({ onSave }: { onSave: (patch: Partial<UiAppearance>) => vo
       </div>
       {hexInvalid ? (
         <p data-testid="app-accent-hex-error" className="text-xs text-destructive">
-          Enter a color as #RRGGBB, for example #9B80F5.
+          {t.hexError}
         </p>
       ) : null}
       {adjusted ? (
         <p data-testid="app-accent-adjusted" className="flex items-center gap-1.5 text-xs text-subtle-foreground">
           <span className="inline-block size-3 rounded-full bg-primary" aria-hidden />
-          Shown as <span className="font-mono">{effective}</span> on the {resolvedTheme} theme so text and indicators stay
-          readable.
+          {t.adjustedBefore} <span className="font-mono">{effective}</span> {t.adjustedAfter(t.resolvedTheme[resolvedTheme])}
         </p>
       ) : null}
     </div>
@@ -211,6 +197,25 @@ export function ApplicationAppearanceSettings() {
   const loadError = useUiAppearanceStore((s) => s.error);
   const set = useUiAppearanceStore((s) => s.set);
   const [error, setError] = useState<AppError | null>(null);
+  const m = useMessages();
+  const t = m.settings.appAppearance;
+  const common = m.settings.common;
+  const language = useLanguage();
+
+  const themeOptions: readonly SegmentedOption<UiAppearance['theme']>[] = [
+    { value: 'dark', label: common.dark, icon: Moon },
+    { value: 'light', label: common.light, icon: Sun },
+    { value: 'system', label: common.system, icon: Monitor },
+  ];
+  const fontSizeOptions: readonly SegmentedOption<UiAppearance['uiFontSize']>[] = FONT_SIZES.map((value) => ({
+    value,
+    label: t.sizes[value],
+  }));
+  const motionOptions: readonly SegmentedOption<UiAppearance['motion']>[] = [
+    { value: 'system', label: common.system },
+    { value: 'full', label: t.motionOn },
+    { value: 'reduced', label: t.motionOff },
+  ];
 
   const update = (patch: Partial<UiAppearance>): void => {
     void set(patch).then((result) => setError(result.ok ? null : result.error));
@@ -219,58 +224,58 @@ export function ApplicationAppearanceSettings() {
   return (
     <Panel data-testid="app-appearance-panel" data-theme-setting={appearance.theme} data-resolved-theme={resolvedTheme}>
       <PanelHeader
-        title="Application"
-        description="Theme, accent, text size and animations of the TermHub interface. Changes apply at once."
+        title={t.title}
+        description={t.description}
       />
       <PanelContent>
         {loadError && !loaded ? (
           <p data-testid="app-appearance-load-error" className="pb-2 text-sm text-destructive select-text">
-            Application appearance is unavailable (<span className="font-mono text-2xs">{loadError.code}</span>):{' '}
-            {loadError.message} TermHub uses the last known appearance.
+            {t.unavailable} (<span className="font-mono text-2xs">{loadError.code}</span>):{' '}
+            {errorMessage(loadError, language)} {t.usesLastKnown}
           </p>
         ) : null}
         <Field
-          label="Theme"
+          label={t.theme}
           hint={
             appearance.theme === 'system' ? (
               <span data-testid="app-theme-system-hint">
-                Follows macOS — currently {resolvedTheme === 'dark' ? 'Dark' : 'Light'}.
+                {t.followsMacos(resolvedTheme === 'dark' ? common.dark : common.light)}
               </span>
             ) : (
-              'Terminal colors are not affected: each terminal keeps its terminal theme (below).'
+              t.themeHint
             )
           }
         >
           <SegmentedControl
-            label="Application theme"
+            label={t.themeControl}
             value={appearance.theme}
-            options={THEME_OPTIONS}
+            options={themeOptions}
             onChange={(theme) => update({ theme })}
             testId="app-theme"
             optionTestId="app-theme-option"
           />
         </Field>
-        <Field label="Accent color" hint="Buttons, selection, focus rings and active items.">
+        <Field label={t.accent} hint={t.accentHint}>
           <AccentPicker onSave={update} />
         </Field>
-        <Field label="Interface text size" hint="Sidebar, tabs, dialogs and settings. Terminal font size is set below.">
+        <Field label={t.textSize} hint={t.textSizeHint}>
           <SegmentedControl
-            label="Interface text size"
+            label={t.textSize}
             value={appearance.uiFontSize}
-            options={FONT_SIZE_OPTIONS}
+            options={fontSizeOptions}
             onChange={(uiFontSize) => update({ uiFontSize })}
             testId="app-font-size"
             optionTestId="app-font-size-option"
           />
         </Field>
         <Field
-          label="Animations"
-          hint="System follows macOS Reduce motion. Off removes interface transitions; the terminal cursor blink is a terminal setting."
+          label={t.animations}
+          hint={t.animationsHint}
         >
           <SegmentedControl
-            label="Interface animations"
+            label={t.animationsControl}
             value={appearance.motion}
-            options={MOTION_OPTIONS}
+            options={motionOptions}
             onChange={(motion) => update({ motion })}
             testId="app-motion"
             optionTestId="app-motion-option"
@@ -282,7 +287,7 @@ export function ApplicationAppearanceSettings() {
             data-error-code={error.code}
             className="mt-1 text-xs text-destructive select-text"
           >
-            <span className="font-mono text-2xs">{error.code}</span> — {error.message}
+            <span className="font-mono text-2xs">{error.code}</span> — {errorMessage(error, language)}
           </p>
         ) : null}
       </PanelContent>

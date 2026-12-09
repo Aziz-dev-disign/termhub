@@ -9,6 +9,7 @@ import {
   SetSessionAppearanceRequestSchema,
   SetTerminalBehaviorRequestSchema,
 } from '@termhub/shared';
+import { en } from '../i18n/en';
 import type { ChooseSavePath } from '../services/appearance-service';
 import type { AppContext } from '../services/app-context';
 import type { MainIpcRegistrar } from './index';
@@ -16,12 +17,16 @@ import type { MainIpcRegistrar } from './index';
 /**
  * Native save dialog attached to the calling window (sheet). The renderer
  * never supplies a path: the user picks it. `dialog.showSaveDialog` is looked
- * up at call time (e2e tests stub it, like showOpenDialog).
+ * up at call time (e2e tests stub it, like showOpenDialog). `title` is in the
+ * interface language (Settings lot 6).
  */
-export function saveDialogFor(event: Pick<IpcMainInvokeEvent, 'sender'>): ChooseSavePath {
+export function saveDialogFor(
+  event: Pick<IpcMainInvokeEvent, 'sender'>,
+  title: string = en.exportTheme.title,
+): ChooseSavePath {
   return async (defaultFileName) => {
     const options: SaveDialogOptions = {
-      title: 'Export terminal theme',
+      title,
       defaultPath: defaultFileName,
       filters: [{ name: 'JSON', extensions: ['json'] }],
       properties: ['createDirectory', 'showOverwriteConfirmation'],
@@ -38,8 +43,9 @@ export function saveDialogFor(event: Pick<IpcMainInvokeEvent, 'sender'>): Choose
  */
 export function registerAppearanceHandlers(
   ipc: MainIpcRegistrar,
-  ctx: Pick<AppContext, 'appearance'>,
-  chooseSavePath: (event: IpcMainInvokeEvent) => ChooseSavePath = saveDialogFor,
+  ctx: Pick<AppContext, 'appearance' | 'language'>,
+  chooseSavePath: (event: IpcMainInvokeEvent) => ChooseSavePath = (event) =>
+    saveDialogFor(event, ctx.language.messages().exportTheme.title),
 ): void {
   const { appearance } = ctx;
   ipc.handleInvoke(InvokeChannel.AppearanceGetState, null, () => appearance.getState());

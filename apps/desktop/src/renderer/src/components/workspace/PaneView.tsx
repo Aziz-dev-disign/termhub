@@ -21,6 +21,8 @@ import { PaneSessionPicker } from './PaneSessionPicker';
 import { SessionEndedPanel } from './SessionEndedPanel';
 import { TerminalArtBackdrop } from './TerminalArtBackdrop';
 import { TerminalEmptyState } from './TerminalEmptyState';
+import type { Messages } from '@renderer/lib/i18n/messages';
+import { useMessages } from '@renderer/stores/language-store';
 
 /** The loader gives up waiting for the first output after this delay (an idle client may send nothing). */
 const FIRST_OUTPUT_TIMEOUT_MS = 1500;
@@ -39,14 +41,15 @@ interface PaneViewProps {
   visible: boolean;
 }
 
-function paneLabel(pane: PaneSession): string {
+function paneLabel(pane: PaneSession, m: Messages['workspace']['pane']): string {
   if (pane.record) return pane.record.name;
   if (pane.tmuxName) return pane.tmuxName;
-  return pane.target.kind === 'empty' ? 'Empty pane' : 'Unknown session';
+  return pane.target.kind === 'empty' ? m.empty : m.unknownSession;
 }
 
 function PaneHeader({ pane, active }: { pane: PaneSession; active: boolean }) {
   const meta = PANE_STATE_META[pane.state];
+  const m = useMessages();
   return (
     <div
       data-testid="pane-header"
@@ -55,14 +58,14 @@ function PaneHeader({ pane, active }: { pane: PaneSession; active: boolean }) {
         active ? 'bg-surface/80 text-foreground/90' : 'bg-background text-muted-foreground',
       )}
     >
-      <StatusIndicator state={meta.indicator} label={meta.label} />
+      <StatusIndicator state={meta.indicator} label={m.workspace.paneState[pane.state]} />
       {pane.record ? <SessionAgent agentType={pane.record.agentType} /> : null}
       <span className={cn('min-w-0 flex-1 truncate', !pane.record && pane.tmuxName && 'font-mono text-2xs')}>
-        {paneLabel(pane)}
+        {paneLabel(pane, m.workspace.pane)}
       </span>
       <IconButton
         size="sm"
-        label="Close pane (⌘W) — the session keeps running"
+        label={m.workspace.pane.close}
         data-testid="pane-close-btn"
         onClick={(event) => {
           event.stopPropagation();
@@ -82,6 +85,7 @@ function PaneHeader({ pane, active }: { pane: PaneSession; active: boolean }) {
  */
 export function PaneView({ paneId, target, active, split, visible }: PaneViewProps) {
   const pane = usePaneSession(paneId, target);
+  const m = useMessages();
   const focusRequest = useWorkspaceStore((s) => s.focusRequest);
   const hostRef = useRef<HTMLDivElement>(null);
   const client = pane.client?.client ?? null;
@@ -205,10 +209,10 @@ export function PaneView({ paneId, target, active, split, visible }: PaneViewPro
               theme={theme}
               behavior={behavior}
             />
-            {loading ? <PaneLoader label={paneLabel(pane)} /> : null}
+            {loading ? <PaneLoader label={paneLabel(pane, m.workspace.pane)} /> : null}
           </div>
         ) : pane.state === 'attaching' ? (
-          <PaneLoader label={paneLabel(pane)} />
+          <PaneLoader label={paneLabel(pane, m.workspace.pane)} />
         ) : target.kind === 'empty' ? (
           <div className="relative h-full">
             <PaneSessionPicker paneId={paneId} />

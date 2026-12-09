@@ -35,6 +35,14 @@ export const SYSTEM_APPEARANCE_FAKE_ENV = 'TERMHUB_SYSTEM_APPEARANCE_FAKE';
 export const SYSTEM_APPEARANCE_TEST_EVENT = 'termhub:test-system-appearance';
 
 /**
+ * Test-only hook (Settings lot 6): comma-separated BCP 47 tags replacing
+ * `app.getPreferredSystemLanguages()` (e.g. `fr-FR,en-US`), so that tests never
+ * depend on the machine's language. Malformed tags are dropped; nothing valid
+ * means the hook is ignored.
+ */
+export const SYSTEM_LANGUAGES_FAKE_ENV = 'TERMHUB_SYSTEM_LANGUAGES_FAKE';
+
+/**
  * Every `TERMHUB_*` variable read by TermHub, apart from TERMHUB_TMUX_SOCKET
  * (config.ts: honoured in all builds, it only isolates). Each is test-only.
  */
@@ -48,6 +56,7 @@ export const TEST_HOOK_ENV_NAMES = [
   UPDATE_INITIAL_DELAY_ENV,
   LOGIN_ITEM_FAKE_ENV,
   SYSTEM_APPEARANCE_FAKE_ENV,
+  SYSTEM_LANGUAGES_FAKE_ENV,
 ] as const;
 
 /**
@@ -72,6 +81,8 @@ export interface TestHooks {
   loginItemFake?: FakeLoginItemMode;
   /** TERMHUB_SYSTEM_APPEARANCE_FAKE, only one of FAKE_SYSTEM_APPEARANCES. */
   systemAppearanceFake?: FakeSystemAppearance;
+  /** TERMHUB_SYSTEM_LANGUAGES_FAKE, only well-formed language tags (at least one). */
+  systemLanguagesFake?: readonly string[];
 }
 
 const MAX_UPDATE_INITIAL_DELAY_MS = 600_000;
@@ -107,6 +118,20 @@ function parseSystemAppearanceFake(raw: string | undefined): FakeSystemAppearanc
   return FAKE_SYSTEM_APPEARANCES.find((value) => value === raw);
 }
 
+const MAX_FAKE_LANGUAGES = 16;
+/** Language[-script][-region…] subtags only: no spaces, quotes or anything else. */
+const LANGUAGE_TAG = /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{1,8})*$/;
+
+function parseSystemLanguagesFake(raw: string | undefined): readonly string[] | undefined {
+  if (raw === undefined) return undefined;
+  const tags = raw
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter((tag) => LANGUAGE_TAG.test(tag))
+    .slice(0, MAX_FAKE_LANGUAGES);
+  return tags.length > 0 ? tags : undefined;
+}
+
 function nonEmpty(env: NodeJS.ProcessEnv, name: string): string | undefined {
   const value = env[name];
   return value === undefined || value === '' ? undefined : value;
@@ -121,6 +146,7 @@ export function readTestHooks(isPackaged: boolean, env: NodeJS.ProcessEnv = proc
   const updateInitialDelayMs = parseDelay(nonEmpty(env, UPDATE_INITIAL_DELAY_ENV));
   const loginItemFake = parseLoginItemFake(nonEmpty(env, LOGIN_ITEM_FAKE_ENV));
   const systemAppearanceFake = parseSystemAppearanceFake(nonEmpty(env, SYSTEM_APPEARANCE_FAKE_ENV));
+  const systemLanguagesFake = parseSystemLanguagesFake(nonEmpty(env, SYSTEM_LANGUAGES_FAKE_ENV));
   return {
     ...(tmuxPath !== undefined ? { tmuxPath } : {}),
     ...(gitPath !== undefined ? { gitPath } : {}),
@@ -130,6 +156,7 @@ export function readTestHooks(isPackaged: boolean, env: NodeJS.ProcessEnv = proc
     ...(updateInitialDelayMs !== undefined ? { updateInitialDelayMs } : {}),
     ...(loginItemFake !== undefined ? { loginItemFake } : {}),
     ...(systemAppearanceFake !== undefined ? { systemAppearanceFake } : {}),
+    ...(systemLanguagesFake !== undefined ? { systemLanguagesFake } : {}),
   };
 }
 

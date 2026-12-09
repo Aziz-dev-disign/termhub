@@ -159,4 +159,15 @@ describe('saveDialogFor', () => {
     // Without a window: app-modal dialog (options only).
     expect(electron.showSaveDialog).toHaveBeenLastCalledWith(expect.objectContaining({ defaultPath: 'x.json' }));
   });
+
+  it('title: English by default, the given (localized) title otherwise', async () => {
+    electron.fromWebContents.mockReturnValue(null);
+    electron.showSaveDialog.mockResolvedValue({ canceled: true, filePath: '' });
+    await saveDialogFor({ sender: {} } as never)('x.json');
+    expect(electron.showSaveDialog).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Export terminal theme' }));
+    await saveDialogFor({ sender: {} } as never, 'Exporter le thème du terminal')('x.json');
+    expect(electron.showSaveDialog).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: 'Exporter le thème du terminal' }),
+    );
+  });
 });

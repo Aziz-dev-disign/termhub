@@ -1,6 +1,12 @@
 import type { Project, TermHubSession } from '@termhub/shared';
 
+import type { Language } from '@termhub/shared/language';
+
+import { formatDateTime } from './i18n/format';
+import type { Messages } from './i18n/messages';
 import { AGENT_LABEL } from './session-status';
+
+type RecoveryMessages = Messages['recovery'];
 
 /**
  * Phase 8 — pure logic of the recovery panel (sessions interrupted when their
@@ -75,12 +81,6 @@ export function classifyRestartError(code: string): SkipReason | null {
   }
 }
 
-export const SKIP_REASON_LABEL: Record<SkipReason, string> = {
-  'working-directory-missing': 'Working directory missing or not accessible',
-  'already-running': 'Already running',
-  'session-gone': 'Session no longer exists',
-};
-
 export interface GroupedRestartSummary {
   restarted: number;
   skipped: number;
@@ -98,21 +98,24 @@ export function summarizeOutcomes(outcomes: readonly GroupedRestartOutcome[]): G
 }
 
 /** One-line description of what the session used to start (display only). */
-export function startupSummary(session: Pick<TermHubSession, 'agentType' | 'startup' | 'startupUnreadable'>): string {
-  if (session.startupUnreadable) return 'Startup settings unreadable';
+export function startupSummary(
+  session: Pick<TermHubSession, 'agentType' | 'startup' | 'startupUnreadable'>,
+  m: RecoveryMessages,
+): string {
+  if (session.startupUnreadable) return m.startupUnreadable;
   if (session.agentType !== 'shell') return AGENT_LABEL[session.agentType];
-  return session.startup.mode === 'command' ? session.startup.command : 'Login shell';
+  return session.startup.mode === 'command' ? session.startup.command : m.loginShell;
 }
 
 /** "Last active" label: relative when recent, else a date. */
-export function lastActiveLabel(epochMs: number | null, now: number): string {
-  if (epochMs === null) return 'Never active';
+export function lastActiveLabel(epochMs: number | null, now: number, m: RecoveryMessages, language: Language): string {
+  if (epochMs === null) return m.neverActive;
   const minutes = Math.max(0, Math.floor((now - epochMs) / 60_000));
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 1) return m.justNow;
+  if (minutes < 60) return m.minutesAgo(minutes);
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
-  return new Date(epochMs).toLocaleString(undefined, {
+  if (hours < 24) return m.hoursAgo(hours);
+  return formatDateTime(language, epochMs, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',

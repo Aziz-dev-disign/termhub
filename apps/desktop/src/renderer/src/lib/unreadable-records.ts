@@ -1,6 +1,9 @@
-import type { DeleteUnreadableRecordRequest, UnreadableRecord, UnreadableRecordTable } from '@termhub/shared';
+import type { DeleteUnreadableRecordRequest, UnreadableRecord } from '@termhub/shared';
 
 import type { AppError } from './app-error';
+import type { Messages } from './i18n/messages';
+
+type UnreadableMessages = Messages['recovery']['unreadable'];
 
 /**
  * Phase 8 (review fix) — pure logic of the "unreadable records" review:
@@ -40,51 +43,34 @@ export function countByTable(records: readonly UnreadableRecord[]): UnreadableCo
   return { sessions, projects };
 }
 
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
 /**
  * Sidebar warning text. Honest about what happened: hidden, NOT deleted.
  * `records` null = only the sessions listing count is known.
  */
-export function warningText(records: readonly UnreadableRecord[] | null, total: number): string {
-  const verb = total === 1 ? 'is' : 'are';
-  const pronoun = total === 1 ? 'it was' : 'they were';
-  let what: string;
-  if (records === null) {
-    what = plural(total, 'session record', 'session records');
-  } else {
-    const { sessions, projects } = countByTable(records);
-    if (projects === 0) what = plural(sessions, 'session record', 'session records');
-    else if (sessions === 0) what = plural(projects, 'project record', 'project records');
-    else what = `${plural(total, 'record', 'records')} (${plural(sessions, 'session', 'sessions')}, ${plural(projects, 'project', 'projects')})`;
-  }
-  return `${what} could not be read and ${verb} hidden; ${pronoun} not deleted.`;
+export function warningText(records: readonly UnreadableRecord[] | null, total: number, m: UnreadableMessages): string {
+  if (records === null) return m.warning(m.sessionRecords(total), total);
+  const { sessions, projects } = countByTable(records);
+  if (projects === 0) return m.warning(m.sessionRecords(sessions), total);
+  if (sessions === 0) return m.warning(m.projectRecords(projects), total);
+  return m.warning(m.mixedRecords(total, sessions, projects), total);
 }
 
-export const TABLE_LABEL: Record<UnreadableRecordTable, string> = {
-  sessions: 'Session',
-  projects: 'Project',
-};
-
 /** The identifying values worth showing for a record, in display order. */
-export function recordDetails(record: UnreadableRecord): { label: string; value: string }[] {
+export function recordDetails(record: UnreadableRecord, m: UnreadableMessages): { label: string; value: string }[] {
   const details: { label: string; value: string }[] = [];
   if (record.table === 'sessions') {
-    details.push({ label: 'tmux session', value: record.tmuxSessionName ?? 'unknown' });
-    if (record.path !== null) details.push({ label: 'Working directory', value: record.path });
+    details.push({ label: m.tmuxSession, value: record.tmuxSessionName ?? m.unknown });
+    if (record.path !== null) details.push({ label: m.workingDirectory, value: record.path });
   } else {
-    details.push({ label: 'Folder', value: record.path ?? 'unknown' });
+    details.push({ label: m.folder, value: record.path ?? m.unknown });
   }
   return details;
 }
 
 /** Why "Delete" is unavailable for this record, or null when it can be deleted. */
-export function deleteBlockedReason(record: UnreadableRecord): string | null {
+export function deleteBlockedReason(record: UnreadableRecord, m: UnreadableMessages): string | null {
   if (record.table !== 'projects' || record.referencingSessions <= 0) return null;
-  const n = record.referencingSessions;
-  return `Used by ${plural(n, 'session', 'sessions')}. Delete ${n === 1 ? 'that session' : 'those sessions'} first (readable ones from the session list, unreadable ones here).`;
+  return m.deleteBlocked(record.referencingSessions);
 }
 
 /** The exact (strict) request sent after the user confirmed. */
@@ -93,33 +79,34 @@ export function deleteRequest(record: Pick<UnreadableRecord, 'table' | 'id'>): D
 }
 
 /** What deleting this record does and does not do (shown in the confirmation). */
-export function deleteConsequences(record: UnreadableRecord): string[] {
+export function deleteConsequences(record: UnreadableRecord, m: UnreadableMessages): string[] {
   if (record.table === 'sessions') {
     return [
-      'Only the TermHub metadata of this session is removed (with its history events and agent conversation link).',
-      record.tmuxSessionName !== null
-        ? `The tmux session ${record.tmuxSessionName} is not stopped: if it is still running it keeps running and can then be added to a project.`
-        : 'No tmux session is stopped.',
-      'No file or folder is touched.',
+      m.consequences.sessionMetadata,
+      record.tmuxSessionName !== null ? m.consequences.tmuxKept(record.tmuxSessionName) : m.consequences.noTmuxStopped,
+      m.consequences.noFileTouched,
     ];
   }
   return [
-    'Only the TermHub metadata of this project is removed.',
-    record.path !== null ? `The folder ${record.path} is not touched and can then be added again.` : 'No file or folder is touched.',
-    'No tmux session is stopped.',
+    m.consequences.projectMetadata,
+    record.path !== null ? m.consequences.folderKept(record.path) : m.consequences.noFileTouched,
+    m.consequences.noTmuxStopped,
   ];
 }
 
-/** User-facing wording for the errors of the review dialog. */
-export function describeUnreadableError(error: AppError): string {
+/**
+ * User-facing wording for the errors of the review dialog. `detail` is the
+ * (localized) message of the error, used for the generic cases.
+ */
+export function describeUnreadableError(error: Pick<AppError, 'code'>, detail: string, m: UnreadableMessages): string {
   switch (error.code) {
     case 'RECORD_NOT_UNREADABLE':
-      return 'This record is readable again or no longer exists, so it was not deleted here. The list has been refreshed.';
+      return m.errors.recordNotUnreadable;
     case 'PROJECT_HAS_SESSIONS':
-      return 'This project is still used by sessions. Delete those sessions first.';
+      return m.errors.projectHasSessions;
     case 'DATABASE_UNAVAILABLE':
-      return `The local database is unavailable: ${error.message}`;
+      return m.errors.databaseUnavailable(detail);
     default:
-      return error.message;
+      return detail;
   }
 }

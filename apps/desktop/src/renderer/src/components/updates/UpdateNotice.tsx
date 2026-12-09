@@ -12,9 +12,12 @@ import {
 } from '@renderer/components/ui/dialog';
 import { formatUpdateDate, shouldShowUpdatePill } from '@renderer/lib/update-notice';
 import { useUpdatesStore } from '@renderer/stores/updates-store';
+import { LOCALE } from '@renderer/lib/i18n/format';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 
 /** Status bar pill "Update available: X.Y.Z" (hidden once dismissed for that version). Opens the notice. */
 export function UpdatePill() {
+  const t = useMessages().updates;
   const status = useUpdatesStore((s) => s.status);
   const dismissedVersion = useUpdatesStore((s) => s.dismissedVersion);
   const openNotice = useUpdatesStore((s) => s.openNotice);
@@ -25,12 +28,13 @@ export function UpdatePill() {
       type="button"
       data-testid="update-pill"
       data-version={version}
-      title={`TermHub ${version} is available. Click for how to update.`}
+      title={t.pill.title(version)}
       onClick={openNotice}
       className="flex h-[18px] min-w-0 items-center gap-1.5 rounded-xs bg-primary/15 px-1.5 whitespace-nowrap text-primary outline-none hover:bg-primary/25 focus-visible:ring-1 focus-visible:ring-ring/60"
     >
       <ArrowUpCircle className="size-3" />
-      Update available: <span className="font-mono tabular-nums">{version}</span>
+      {t.pill.label}
+      <span className="font-mono tabular-nums">{version}</span>
     </button>
   );
 }
@@ -41,37 +45,38 @@ export function UpdatePill() {
  * copied for the user to run in their own terminal.
  */
 export function UpdateNoticeDialog() {
+  const t = useMessages().updates;
+  const language = useLanguage();
   const open = useUpdatesStore((s) => s.noticeOpen);
   const status = useUpdatesStore((s) => s.status);
   const close = useUpdatesStore((s) => s.closeNotice);
   const dismiss = useUpdatesStore((s) => s.dismiss);
   const latest = status?.state === 'available' ? status.latest : null;
   if (!open || !status || !latest) return null;
-  const published = formatUpdateDate(latest.publishedAt);
+  const published = formatUpdateDate(latest.publishedAt, LOCALE[language]);
 
   return (
     <Dialog open onOpenChange={(next) => (next ? undefined : close())}>
       <DialogContent data-testid="update-notice" data-version={latest.version}>
         <DialogHeader>
-          <DialogTitle>TermHub {latest.version} is available</DialogTitle>
+          <DialogTitle>{t.notice.title(latest.version)}</DialogTitle>
           <DialogDescription>
-            You have {status.currentVersion}
-            {published ? ` · released ${published}` : ''}. TermHub does not update itself: nothing is downloaded or
-            installed until you run the update.
+            {t.notice.youHave(status.currentVersion)}
+            {published ? t.notice.released(published) : ''}
+            {t.notice.noSelfUpdate}
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">Update with Homebrew (in your terminal)</span>
+          <span className="text-xs font-medium text-muted-foreground">{t.notice.homebrew}</span>
           <CopyableCommand command={status.upgradeCommand} copyTestId="update-copy-command" />
           <span className="text-xs text-subtle-foreground">
-            Installed from the DMG? Download the new DMG from the release page below and replace the app. Your
-            projects and running tmux sessions are kept.
+            {t.notice.dmg}
           </span>
         </div>
 
         <div className="grid gap-1">
-          <span className="text-xs font-medium text-muted-foreground">What's new: release page</span>
+          <span className="text-xs font-medium text-muted-foreground">{t.notice.whatsNew}</span>
           <span
             data-testid="update-release-url"
             className="rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs break-all text-foreground/90 select-text"
@@ -82,10 +87,10 @@ export function UpdateNoticeDialog() {
 
         <DialogFooter>
           <Button variant="ghost" data-testid="update-dismiss" onClick={dismiss}>
-            Later
+            {t.notice.later}
           </Button>
           <Button data-testid="update-notice-close" autoFocus onClick={close}>
-            Close
+            {t.notice.close}
           </Button>
         </DialogFooter>
       </DialogContent>

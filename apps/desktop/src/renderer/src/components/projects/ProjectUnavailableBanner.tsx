@@ -4,23 +4,30 @@ import { AlertTriangle, FolderSearch, Loader2, Trash2 } from 'lucide-react';
 
 import { UnreadableConflictReviewButton } from '@renderer/components/recovery/UnreadableRecordsDialog';
 import { Button } from '@renderer/components/ui/button';
-import type { AppError } from '@renderer/lib/app-error';
+import { errorMessage, type AppError } from '@renderer/lib/app-error';
 import { isUnreadableConflict } from '@renderer/lib/unreadable-records';
 import { useProjectsStore } from '@renderer/stores/projects-store';
+import type { Language } from '@termhub/shared/language';
+import type { Messages } from '@renderer/lib/i18n/messages';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 
-function describeLocateError(error: AppError): string {
+function describeLocateError(error: AppError, m: Messages, language: Language): string {
+  const detail = errorMessage(error, language);
   switch (error.code) {
     case 'PROJECT_PATH_INVALID':
-      return `This folder cannot be used: ${error.message}`;
+      return m.projects.errors.pathInvalid(detail);
     case 'PROJECT_PATH_EXISTS':
-      return 'That folder is already registered as another project.';
+      return m.projects.errors.pathExistsLocate;
     default:
-      return error.message;
+      return detail;
   }
 }
 
 /** Shown when the project folder is missing or inaccessible. */
 export function ProjectUnavailableBanner({ project }: { project: Project }) {
+  const m = useMessages();
+  const language = useLanguage();
+  const t = m.projects.unavailable;
   const locateWithPicker = useProjectsStore((s) => s.locateWithPicker);
   const openDialog = useProjectsStore((s) => s.openDialog);
   const [locating, setLocating] = useState(false);
@@ -46,13 +53,11 @@ export function ProjectUnavailableBanner({ project }: { project: Project }) {
         <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
         <div className="min-w-0 flex-1 text-sm">
           <p className="font-medium text-foreground">
-            {missing ? 'The project folder cannot be found' : 'The project folder is not accessible'}
+            {missing ? t.missingTitle : t.inaccessibleTitle}
           </p>
           <p className="mt-0.5 text-muted-foreground">
-            {missing
-              ? 'It may have been moved, renamed, deleted, or be on a volume that is not mounted. '
-              : 'It is not a readable directory (permissions, or a file now sits at this path). '}
-            New terminals cannot start in{' '}
+            {missing ? t.missingDetail : t.inaccessibleDetail}
+            {t.cannotStartIn}
             <span className="font-mono break-all text-foreground/85 select-text">{project.path}</span>.
           </p>
         </div>
@@ -63,14 +68,14 @@ export function ProjectUnavailableBanner({ project }: { project: Project }) {
           data-error-code={error.code}
           className="pl-6.5 text-sm break-words text-destructive select-text"
         >
-          {describeLocateError(error)}
+          {describeLocateError(error, m, language)}
         </p>
       ) : null}
       {isUnreadableConflict(error) ? <UnreadableConflictReviewButton className="ml-6.5" /> : null}
       <div className="flex items-center gap-2 pl-6.5">
         <Button size="sm" data-testid="project-locate-btn" disabled={locating} onClick={() => void locate()}>
           {locating ? <Loader2 className="animate-spin" /> : <FolderSearch />}
-          Locate folder…
+          {t.locate}
         </Button>
         <Button
           size="sm"
@@ -79,7 +84,7 @@ export function ProjectUnavailableBanner({ project }: { project: Project }) {
           onClick={() => openDialog({ kind: 'delete', projectId: project.id })}
         >
           <Trash2 />
-          Remove from TermHub
+          {t.remove}
         </Button>
       </div>
     </div>

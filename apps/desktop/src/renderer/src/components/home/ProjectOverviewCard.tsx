@@ -7,18 +7,15 @@ import { PROJECT_ICON_COMPONENTS, projectColorOf } from '@renderer/lib/project-a
 import { AGENT_LABEL } from '@renderer/lib/session-status';
 import { cn } from '@renderer/lib/utils';
 import { useClaudeUsage } from '@renderer/stores/claude-usage-store';
+import type { Language } from '@termhub/shared/language';
+import { formatDateTime, formatNumber } from '@renderer/lib/i18n/format';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 
-function formatLastActive(epochMs: number | null): string {
-  if (epochMs === null) return 'No activity yet';
-  return new Date(epochMs).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+function formatLastActive(language: Language, epochMs: number | null, noActivity: string): string {
+  if (epochMs === null) return noActivity;
+  return formatDateTime(language, epochMs, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-const UNAVAILABLE_LABEL: Record<string, string> = {
-  'not-claude-code': 'No Claude Code session',
-  'no-external-session': 'Not started yet',
-  'not-found': 'No usage recorded yet',
-  error: 'Usage unavailable',
-};
 
 /**
  * Elegant, compact context-usage bar for the project's most recently active
@@ -26,13 +23,15 @@ const UNAVAILABLE_LABEL: Record<string, string> = {
  * request 2026-12-08 — accepted-risk feature: see ClaudeUsageService).
  */
 function ClaudeUsageBar({ sessionId }: { sessionId: string | null }) {
+  const t = useMessages().home.card;
+  const language = useLanguage();
   const usage = useClaudeUsage(sessionId);
 
   if (!sessionId) {
     return (
       <span className="flex min-w-0 items-center gap-1.5 opacity-60">
         <Sparkles className="size-3 shrink-0" aria-hidden />
-        <span className="truncate">No Claude Code session</span>
+        <span className="truncate">{t.noClaudeSession}</span>
       </span>
     );
   }
@@ -50,7 +49,7 @@ function ClaudeUsageBar({ sessionId }: { sessionId: string | null }) {
     return (
       <span className="flex min-w-0 items-center gap-1.5 opacity-60">
         <Sparkles className="size-3 shrink-0" aria-hidden />
-        <span className="truncate">{UNAVAILABLE_LABEL[usage.status.reason] ?? 'Usage unavailable'}</span>
+        <span className="truncate">{t.usage[usage.status.reason] ?? t.usageUnavailable}</span>
       </span>
     );
   }
@@ -59,7 +58,7 @@ function ClaudeUsageBar({ sessionId }: { sessionId: string | null }) {
   const barColor = percent >= 90 ? 'bg-destructive' : percent >= 70 ? 'bg-warning' : 'bg-accent';
 
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-2" title={`${usage.status.usedTokens.toLocaleString()} / ${usage.status.contextWindow.toLocaleString()} tokens`}>
+    <span className="flex min-w-0 flex-1 items-center gap-2" title={t.tokens(formatNumber(language, usage.status.usedTokens), formatNumber(language, usage.status.contextWindow))}>
       <Sparkles className="size-3 shrink-0" aria-hidden />
       <span className="relative h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-3">
         <span
@@ -74,6 +73,8 @@ function ClaudeUsageBar({ sessionId }: { sessionId: string | null }) {
 
 /** One project's summary card on the Home overview (Phase 11): real TermHub data only (no phases/todos). */
 export function ProjectOverviewCard({ overview, onOpen }: { overview: ProjectOverview; onOpen: () => void }) {
+  const t = useMessages().home.card;
+  const language = useLanguage();
   const { project, sessionsByStatus, activeAgents, lastActiveAt, primaryClaudeSessionId } = overview;
   const Icon = PROJECT_ICON_COMPONENTS[project.icon ?? 'folder'];
   const liveTotal = sessionsByStatus.running + sessionsByStatus.detached;
@@ -110,18 +111,18 @@ export function ProjectOverviewCard({ overview, onOpen }: { overview: ProjectOve
       <div className="flex flex-wrap items-center gap-1.5">
         {liveTotal > 0 ? (
           <Badge variant="success" data-testid="home-card-live-count">
-            {liveTotal} live
+            {t.live(liveTotal)}
           </Badge>
         ) : (
-          <Badge variant="secondary">No active session</Badge>
+          <Badge variant="secondary">{t.noActiveSession}</Badge>
         )}
         {recoveryCount > 0 ? (
           <Badge variant="warning" data-testid="home-card-recovery-count">
             <AlertTriangle />
-            {recoveryCount} to recover
+            {t.toRecover(recoveryCount)}
           </Badge>
         ) : null}
-        {errorCount > 0 ? <Badge variant="destructive">{errorCount} error</Badge> : null}
+        {errorCount > 0 ? <Badge variant="destructive">{t.errors(errorCount)}</Badge> : null}
         {activeAgents.map((agent) => (
           <Badge key={agent} variant="outline">
             {AGENT_LABEL[agent]}
@@ -133,7 +134,7 @@ export function ProjectOverviewCard({ overview, onOpen }: { overview: ProjectOve
         <ClaudeUsageBar sessionId={primaryClaudeSessionId} />
         <span className="flex shrink-0 items-center gap-1">
           <Clock className="size-3 shrink-0" aria-hidden />
-          {formatLastActive(lastActiveAt)}
+          {formatLastActive(language, lastActiveAt, t.noActivity)}
         </span>
       </div>
     </button>

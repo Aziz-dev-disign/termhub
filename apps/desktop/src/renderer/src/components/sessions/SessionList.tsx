@@ -11,6 +11,9 @@ import { sidebarSessions, useSessionsStore } from '@renderer/stores/sessions-sto
 
 import { SessionItem } from './SessionItem';
 import { UnlinkedSessions } from './UnlinkedSessions';
+import { errorMessage } from '@renderer/lib/app-error';
+import type { Messages } from '@renderer/lib/i18n/messages';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 
 const SECTION_HEADING = 'text-2xs font-semibold tracking-[0.06em] text-subtle-foreground uppercase';
 
@@ -30,9 +33,10 @@ export function useSidebarSessions(): TermHubSession[] {
 export function newSessionDisabledReason(
   project: Project | null,
   databaseAvailable: boolean,
+  m: Messages['sessions']['list'],
 ): string | null {
-  if (!databaseAvailable) return 'The database is unavailable: sessions cannot be created.';
-  if (!project) return 'Select a project to create a session in it.';
+  if (!databaseAvailable) return m.databaseUnavailableCreate;
+  if (!project) return m.selectProject;
   return null;
 }
 
@@ -52,11 +56,13 @@ export function SessionList() {
   const activeSessionId = useSessionsStore((s) => s.activeSessionId);
   const load = useSessionsStore((s) => s.load);
   const openDialog = useSessionsStore((s) => s.openDialog);
+  const m = useMessages();
+  const t = m.sessions.list;
 
-  const disabledReason = newSessionDisabledReason(project, databaseAvailable);
+  const disabledReason = newSessionDisabledReason(project, databaseAvailable, t);
   const onSelect = (sessionId: string, { optionHeld }: { optionHeld: boolean }): void =>
     void openInWorkspace({ kind: 'session', sessionId }, optionHeld);
-  const projectName = (id: string): string => projects.find((p) => p.id === id)?.name ?? 'Unknown project';
+  const projectName = (id: string): string => projects.find((p) => p.id === id)?.name ?? m.common.unknownProject;
 
   const renderItem = (session: TermHubSession, index: number) => (
     <li key={session.id}>
@@ -79,8 +85,8 @@ export function SessionList() {
     >
       <div className="flex h-7 shrink-0 items-center gap-1 pr-2 pl-4">
         <h2 id="sidebar-sessions-heading" className={cn('flex min-w-0 flex-1 items-baseline', SECTION_HEADING)}>
-          <span className="truncate" title={project ? `Sessions of ${project.name}` : 'All sessions'}>
-            {project ? project.name : 'All sessions'}
+          <span className="truncate" title={project ? t.sessionsOf(project.name) : t.allSessions}>
+            {project ? project.name : t.allSessions}
           </span>
           {loaded ? (
             <span className="ml-1.5 shrink-0 font-mono font-normal tracking-normal tabular-nums">{visible.length}</span>
@@ -88,7 +94,7 @@ export function SessionList() {
         </h2>
         <IconButton
           size="sm"
-          label="Refresh sessions"
+          label={t.refresh}
           data-testid="refresh-sessions-btn"
           disabled={loading}
           onClick={() => void load()}
@@ -97,7 +103,7 @@ export function SessionList() {
         </IconButton>
         <IconButton
           size="sm"
-          label={disabledReason ?? 'New session (⌘N)'}
+          label={disabledReason ?? m.workspace.empty.newSessionTitle}
           data-testid="new-session-btn"
           disabled={disabledReason !== null}
           onClick={() => openDialog({ kind: 'new', projectId: project?.id ?? null })}
@@ -110,21 +116,20 @@ export function SessionList() {
         {error ? <ListingError /> : null}
         {loaded && !databaseAvailable ? (
           <Notice testId="sessions-database-unavailable" tone="destructive">
-            Database unavailable: saved sessions cannot be listed. Running tmux sessions appear as unlinked
-            below and can still be attached.
+            {t.databaseUnavailable}
           </Notice>
         ) : null}
         {loaded && !reconciled ? (
           <Notice testId="sessions-not-reconciled" tone="warning">
-            tmux is unavailable: statuses are the last known ones and may be outdated.
+            {t.notReconciled}
           </Notice>
         ) : null}
 
         {!loaded ? (
-          <p className="px-2.5 py-2 text-sm text-subtle-foreground">{loading ? 'Loading…' : null}</p>
+          <p className="px-2.5 py-2 text-sm text-subtle-foreground">{loading ? t.loading : null}</p>
         ) : !databaseAvailable ? null : visible.length === 0 ? (
           <p data-testid="session-list-empty" className="px-2.5 py-2 text-sm text-subtle-foreground">
-            {project ? 'No sessions in this project yet. Press ⌘N to create one.' : 'No sessions yet. Select a project to create one.'}
+            {project ? t.emptyProject : t.empty}
           </p>
         ) : project ? (
           <ul className="space-y-px">{visible.map(renderItem)}</ul>
@@ -183,6 +188,8 @@ function ListingError() {
   const error = useSessionsStore((s) => s.error);
   const load = useSessionsStore((s) => s.load);
   const loading = useSessionsStore((s) => s.loading);
+  const m = useMessages();
+  const language = useLanguage();
   if (!error) return null;
   return (
     <div
@@ -193,9 +200,9 @@ function ListingError() {
     >
       <p className="flex items-center gap-1.5 font-medium text-destructive">
         <AlertTriangle className="size-3 shrink-0" />
-        Sessions could not be listed
+        {m.sessions.list.listingFailed}
       </p>
-      <p className="break-words text-muted-foreground select-text">{error.message}</p>
+      <p className="break-words text-muted-foreground select-text">{errorMessage(error, language)}</p>
       <button
         type="button"
         disabled={loading}
@@ -203,7 +210,7 @@ function ListingError() {
         className="app-no-drag inline-flex w-fit items-center gap-1 rounded-sm text-foreground/85 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50 [&_svg]:size-3"
       >
         <RotateCw className={loading ? 'animate-spin' : undefined} />
-        Retry
+        {m.sessions.list.retry}
       </button>
     </div>
   );

@@ -1,33 +1,38 @@
 import type { ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 
-import type { AppError } from '@renderer/lib/app-error';
+import { errorMessage, type AppError } from '@renderer/lib/app-error';
+import type { Messages } from '@renderer/lib/i18n/messages';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 
-/** User-facing wording for the session errors a dialog can receive. */
-export function describeSessionError(error: AppError): string {
+/**
+ * User-facing wording for the session errors a dialog can receive. `detail`
+ * is the (localized) message of the error, used where Main's detail matters.
+ */
+export function describeSessionError(error: Pick<AppError, 'code'>, detail: string, m: Messages['sessions']['errors']): string {
   switch (error.code) {
     case 'WORKING_DIRECTORY_INVALID':
-      return `The working directory cannot be used: ${error.message}`;
+      return m.workingDirectoryInvalid(detail);
     case 'SESSION_IS_LIVE':
-      return 'This session is still running in tmux. Stop it first.';
+      return m.sessionIsLive;
     case 'SESSION_RECORD_NOT_FOUND':
-      return 'This session no longer exists. The list has been refreshed.';
+      return m.sessionNotFound;
     case 'SESSION_ALREADY_LINKED':
-      return 'This tmux session already belongs to a TermHub session.';
+      return m.alreadyLinked;
     case 'PROJECT_NOT_FOUND':
-      return 'This project no longer exists.';
+      return m.projectNotFound;
     case 'DATABASE_UNAVAILABLE':
-      return `The local database is unavailable: ${error.message}`;
+      return m.databaseUnavailable(detail);
     case 'AGENT_UNAVAILABLE':
-      return `The agent is not available: ${error.message}`;
+      return m.agentUnavailable(detail);
     case 'AGENT_DISABLED':
-      return 'This agent is disabled for new sessions in Settings › Agents & CLI. Choose another agent or enable it there.';
+      return m.agentDisabled;
     case 'AGENT_RESUME_UNSUPPORTED':
-      return `This launch mode is not supported: ${error.message}`;
+      return m.resumeUnsupported(detail);
     case 'TMUX_NOT_FOUND':
-      return `tmux is unavailable: ${error.message}`;
+      return m.tmuxNotFound(detail);
     default:
-      return error.message;
+      return detail;
   }
 }
 
@@ -48,6 +53,8 @@ export function FieldHint({ id, tone = 'muted', children }: { id?: string; tone?
 }
 
 export function DialogError({ testId, error, id, code }: { testId: string; error: AppError; id?: string; code?: string }) {
+  const m = useMessages();
+  const language = useLanguage();
   return (
     <div
       id={id}
@@ -57,7 +64,7 @@ export function DialogError({ testId, error, id, code }: { testId: string; error
       className="flex items-start gap-2 rounded-md border border-destructive/35 bg-destructive/8 px-3 py-2 text-sm"
     >
       <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
-      <span className="min-w-0 break-words select-text">{describeSessionError(error)}</span>
+      <span className="min-w-0 break-words select-text">{describeSessionError(error, errorMessage(error, language), m.sessions.errors)}</span>
     </div>
   );
 }

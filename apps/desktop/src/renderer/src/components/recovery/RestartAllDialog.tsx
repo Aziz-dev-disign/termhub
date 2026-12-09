@@ -12,12 +12,13 @@ import {
 } from '@renderer/components/ui/dialog';
 import {
   planGroupedRestart,
-  SKIP_REASON_LABEL,
   summarizeOutcomes,
   type GroupedRestartOutcome,
   type GroupedRestartPlanItem,
 } from '@renderer/lib/recovery';
+import { errorMessage } from '@renderer/lib/app-error';
 import { cn } from '@renderer/lib/utils';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useRecoveryStore } from '@renderer/stores/recovery-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
@@ -37,6 +38,8 @@ export function RestartAllDialog() {
   // Frozen at open time (the listing keeps refreshing underneath).
   const [plan] = useState<GroupedRestartPlanItem[]>(() => planGroupedRestart(sessions, projects));
   const running = state.phase === 'running';
+  const m = useMessages();
+  const t = m.recovery.restartAll;
   const restartCount = useMemo(() => plan.filter((item) => item.action === 'restart').length, [plan]);
 
   return (
@@ -44,12 +47,12 @@ export function RestartAllDialog() {
       <DialogContent data-testid="recovery-restart-all-dialog" className="sm:max-w-lg" showCloseButton={!running}>
         <DialogHeader>
           <DialogTitle>
-            {state.phase === 'done' ? 'Restart finished' : 'Restart all as plain shells?'}
+            {state.phase === 'done' ? t.titleDone : t.title}
           </DialogTitle>
           <DialogDescription>
             {state.phase === 'done'
-              ? 'Each session was handled independently.'
-              : 'Each interrupted session gets a new login shell in its working directory.'}
+              ? t.descriptionDone
+              : t.description}
           </DialogDescription>
         </DialogHeader>
 
@@ -60,8 +63,9 @@ export function RestartAllDialog() {
             <p className="flex gap-2 text-sm text-muted-foreground">
               <Info className="mt-0.5 size-3.5 shrink-0 text-info" />
               <span>
-                The custom startup commands are <span className="text-foreground/90">not</span> run and no agent is
-                started. Previous processes and their memory state cannot be restored.
+                {t.infoBefore}
+                <span className="text-foreground/90">{t.infoNot}</span>
+                {t.infoAfter}
               </span>
             </p>
             <ul className="max-h-64 divide-y divide-border-subtle/70 overflow-y-auto rounded-md border border-border-subtle bg-background/60">
@@ -81,7 +85,7 @@ export function RestartAllDialog() {
                     )}
                     <span className="min-w-0 truncate text-foreground/90">{item.session.name}</span>
                     <span className="ml-auto shrink-0 text-2xs text-muted-foreground">
-                      {item.action === 'restart' ? 'New login shell' : `Skipped: ${SKIP_REASON_LABEL[item.reason]}`}
+                      {item.action === 'restart' ? t.newLoginShell : t.skipped(m.recovery.skipReason[item.reason])}
                     </span>
                   </span>
                   <span
@@ -99,12 +103,12 @@ export function RestartAllDialog() {
         <DialogFooter>
           {state.phase === 'done' ? (
             <Button autoFocus onClick={close}>
-              Close
+              {m.common.close}
             </Button>
           ) : (
             <>
               <Button variant="ghost" autoFocus disabled={running} onClick={close}>
-                Cancel
+                {m.common.cancel}
               </Button>
               <Button
                 data-testid="recovery-restart-all-confirm"
@@ -113,8 +117,8 @@ export function RestartAllDialog() {
               >
                 {running ? <Loader2 className="animate-spin" /> : <RotateCcw />}
                 {running
-                  ? `Restarting ${Math.min(state.done + 1, state.total)} of ${state.total}…`
-                  : `Restart ${restartCount} as plain ${restartCount === 1 ? 'shell' : 'shells'}`}
+                  ? t.restarting(Math.min(state.done + 1, state.total), state.total)
+                  : t.confirm(restartCount)}
               </Button>
             </>
           )}
@@ -126,6 +130,9 @@ export function RestartAllDialog() {
 
 function ResultView({ outcomes }: { outcomes: readonly GroupedRestartOutcome[] }) {
   const summary = summarizeOutcomes(outcomes);
+  const m = useMessages();
+  const language = useLanguage();
+  const t = m.recovery.restartAll;
   return (
     <div
       data-testid="recovery-result"
@@ -135,7 +142,7 @@ function ResultView({ outcomes }: { outcomes: readonly GroupedRestartOutcome[] }
       className="grid gap-2"
     >
       <p className="text-sm text-foreground/90">
-        {summary.restarted} restarted · {summary.skipped} skipped · {summary.failed} failed
+        {t.summary(summary.restarted, summary.skipped, summary.failed)}
       </p>
       <ul className="max-h-64 divide-y divide-border-subtle/70 overflow-y-auto rounded-md border border-border-subtle bg-background/60">
         {outcomes.map((o) => (
@@ -162,10 +169,10 @@ function ResultView({ outcomes }: { outcomes: readonly GroupedRestartOutcome[] }
                 )}
               >
                 {o.outcome === 'restarted'
-                  ? 'New login shell started'
+                  ? t.started
                   : o.outcome === 'skipped'
-                    ? `Skipped: ${SKIP_REASON_LABEL[o.reason]}${o.message ? ` (${o.message})` : ''}`
-                    : `${o.code}: ${o.message}`}
+                    ? `${t.skipped(m.recovery.skipReason[o.reason])}${o.message ? ` (${o.message})` : ''}`
+                    : `${o.code}: ${errorMessage(o, language)}`}
               </span>
             </span>
           </li>
@@ -174,7 +181,7 @@ function ResultView({ outcomes }: { outcomes: readonly GroupedRestartOutcome[] }
       {summary.skipped + summary.failed > 0 ? (
         <p className="flex gap-2 text-xs text-muted-foreground">
           <AlertTriangle className="mt-px size-3.5 shrink-0 text-warning" />
-          <span>Sessions not restarted stay in the list; you can restart, relocate or delete them individually.</span>
+          <span>{t.notRestarted}</span>
         </p>
       ) : null}
     </div>

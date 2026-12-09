@@ -50,36 +50,7 @@ export const PROJECT_ICON_COMPONENTS: Record<ProjectIcon, LucideIcon> = {
   layers: Layers,
 };
 
-/** Human labels, used as accessible names in the pickers. */
-export const PROJECT_ICON_LABELS: Record<ProjectIcon, string> = {
-  folder: 'Folder',
-  code: 'Code',
-  terminal: 'Terminal',
-  server: 'Server',
-  database: 'Database',
-  globe: 'Globe',
-  smartphone: 'Smartphone',
-  package: 'Package',
-  box: 'Box',
-  cpu: 'CPU',
-  cloud: 'Cloud',
-  'flask-conical': 'Flask',
-  rocket: 'Rocket',
-  'book-open': 'Book',
-  wrench: 'Wrench',
-  layers: 'Layers',
-};
-
-export const PROJECT_COLOR_LABELS: Record<ProjectColor, string> = {
-  '#9B80F5': 'Violet',
-  '#55C58A': 'Green',
-  '#6CA0F0': 'Blue',
-  '#E5B567': 'Amber',
-  '#F06C6C': 'Red',
-  '#F08CC0': 'Pink',
-  '#5CC8C8': 'Teal',
-  '#85858F': 'Gray',
-};
+/* Accessible names of the icons and colors: `m.projects.iconLabels` / `m.projects.colorLabels`. */
 
 /** Defaults proposed when creating a project. */
 export const DEFAULT_PROJECT_COLOR: ProjectColor = PROJECT_COLORS[0];

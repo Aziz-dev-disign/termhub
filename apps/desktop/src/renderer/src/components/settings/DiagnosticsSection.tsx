@@ -5,7 +5,9 @@ import { DatabaseErrorDetails, DatabaseRecoveredDetails } from '@renderer/compon
 import { Button } from '@renderer/components/ui/button';
 import { EmptyState } from '@renderer/components/ui/empty-state';
 import { Panel, PanelContent, PanelHeader } from '@renderer/components/ui/panel';
+import { errorMessage } from '@renderer/lib/app-error';
 import { cn } from '@renderer/lib/utils';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 import { useRecoveryStore } from '@renderer/stores/recovery-store';
 import { useSystemStore } from '@renderer/stores/system-store';
 import { useUiStore } from '@renderer/stores/ui-store';
@@ -23,6 +25,9 @@ export function DiagnosticsSection() {
   const loading = useSystemStore((s) => s.loading);
   const load = useSystemStore((s) => s.load);
   const openSettings = useUiStore((s) => s.openSettings);
+  const m = useMessages();
+  const t = m.settings.diagnostics;
+  const language = useLanguage();
 
   return (
     <>
@@ -35,7 +40,7 @@ export function DiagnosticsSection() {
           onClick={() => void load()}
         >
           <RefreshCw className={cn(loading && 'animate-spin')} />
-          Refresh
+          {m.settings.common.refresh}
         </Button>
       </div>
       {error ? (
@@ -44,15 +49,15 @@ export function DiagnosticsSection() {
             className="h-auto py-10"
             tone="destructive"
             icon={<AlertTriangle />}
-            title="System information unavailable"
+            title={t.unavailable}
             description={
               <span className="select-text">
-                <span className="font-mono text-2xs">{error.code}</span> — {error.message}
+                <span className="font-mono text-2xs">{error.code}</span> — {errorMessage(error, language)}
               </span>
             }
             actions={
               <Button variant="outline" disabled={loading} onClick={() => void load()}>
-                Retry
+                {m.settings.common.retry}
               </Button>
             }
           />
@@ -60,10 +65,10 @@ export function DiagnosticsSection() {
       ) : info ? (
         <SystemSections info={info} />
       ) : (
-        <p className="text-sm text-muted-foreground">Loading system information…</p>
+        <p className="text-sm text-muted-foreground">{t.loading}</p>
       )}
       <p className="text-xs text-subtle-foreground">
-        Agent detection (path, version, availability) is in{' '}
+        {t.agentsLinkBefore}{' '}
         <Button
           variant="link"
           size="sm"
@@ -71,25 +76,26 @@ export function DiagnosticsSection() {
           data-testid="diagnostics-agents-link"
           onClick={() => openSettings('agents')}
         >
-          Agents &amp; CLI
+          {m.settings.sections.agents.label}
         </Button>
-        .
+        {t.agentsLinkAfter}
       </p>
     </>
   );
 }
 
 function SystemSections({ info }: { info: SystemInfo }) {
+  const t = useMessages().settings.diagnostics;
   return (
     <>
       <Panel>
-        <PanelHeader title="Application" description="Build and runtime of this TermHub window." />
+        <PanelHeader title={t.applicationTitle} description={t.applicationDescription} />
         <PanelContent>
           <dl>
-            <Row label="TermHub version">
+            <Row label={t.version}>
               <Mono testId="settings-app-version">{info.appVersion}</Mono>
             </Row>
-            <Row label="Platform">
+            <Row label={t.platform}>
               <Mono>
                 {info.platform} · {info.arch}
               </Mono>
@@ -109,13 +115,13 @@ function SystemSections({ info }: { info: SystemInfo }) {
 
       <Panel>
         <PanelHeader
-          title="Terminal engine"
-          description="tmux keeps sessions alive when views detach or TermHub quits."
+          title={t.engineTitle}
+          description={t.engineDescription}
           aside={
             info.tmux.available ? (
-              <StateBadge ok label="Available" />
+              <StateBadge ok label={t.available} />
             ) : (
-              <StateBadge ok={false} label="Unavailable" />
+              <StateBadge ok={false} label={t.unavailableBadge} />
             )
           }
         />
@@ -123,19 +129,19 @@ function SystemSections({ info }: { info: SystemInfo }) {
           <dl>
             {info.tmux.available ? (
               <>
-                <Row label="tmux version">
+                <Row label={t.tmuxVersion}>
                   <Mono>{info.tmux.version}</Mono>
                 </Row>
-                <Row label="Executable">
+                <Row label={t.executable}>
                   <Mono>{info.tmux.path}</Mono>
                 </Row>
               </>
             ) : (
-              <Row label="Reason">
+              <Row label={t.reason}>
                 <span className="text-destructive">{info.tmux.reason}</span>
               </Row>
             )}
-            <Row label="Socket">
+            <Row label={t.socket}>
               <Mono>{info.socketName}</Mono>
             </Row>
           </dl>
@@ -149,42 +155,43 @@ function SystemSections({ info }: { info: SystemInfo }) {
 
 function DatabaseSection({ database }: { database: DatabaseStatus }) {
   const recovery = useRecoveryStore((s) => s.databaseRecovery);
+  const t = useMessages().settings.diagnostics;
   return (
     <Panel>
       <PanelHeader
-        title="Database"
-        description="Local SQLite metadata store."
+        title={t.databaseTitle}
+        description={t.databaseDescription}
         aside={
           database.status === 'ready' ? (
-            <StateBadge ok label="Ready" />
+            <StateBadge ok label={t.ready} />
           ) : (
-            <StateBadge ok={false} label="Error" />
+            <StateBadge ok={false} label={t.error} />
           )
         }
       />
       <PanelContent>
         <dl>
-          <Row label="File">
+          <Row label={t.file}>
             <Mono testId="settings-db-path">{database.path}</Mono>
           </Row>
           {database.status === 'ready' ? (
             <>
-              <Row label="SQLite version">
+              <Row label={t.sqliteVersion}>
                 <Mono>{database.sqliteVersion}</Mono>
               </Row>
-              <Row label="Applied migrations">
+              <Row label={t.appliedMigrations}>
                 <Mono testId="settings-db-migrations">{database.appliedMigrations}</Mono>
               </Row>
-              <Row label="Latest migration">
+              <Row label={t.latestMigration}>
                 {database.latestMigration ? (
                   <Mono>{database.latestMigration}</Mono>
                 ) : (
-                  <span className="text-muted-foreground">None</span>
+                  <span className="text-muted-foreground">{t.none}</span>
                 )}
               </Row>
             </>
           ) : (
-            <Row label="Error">
+            <Row label={t.error}>
               <span className="text-destructive select-text">{database.message}</span>
             </Row>
           )}

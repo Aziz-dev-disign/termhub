@@ -1,6 +1,10 @@
 import type { GeneralPreferences, LoginItemStatus, TermHubSession } from '@termhub/shared';
 
+import type { settings as SettingsMessages } from './i18n/messages/en/settings';
 import { isLiveSession } from './session-status';
+
+/** `useMessages().settings.general` (relative import: unit-tested without the `@renderer` alias). */
+export type GeneralSettingsTexts = (typeof SettingsMessages)['general'];
 
 /**
  * Settings lot 3 (General): pure rules used by the general store, the
@@ -34,18 +38,17 @@ export interface LoginItemView {
   requiresApproval: boolean;
 }
 
-export function describeLoginItem(status: LoginItemStatus | null): LoginItemView {
+export function describeLoginItem(status: LoginItemStatus | null, texts: GeneralSettingsTexts): LoginItemView {
+  const t = texts.loginItem;
   if (status === null) {
-    return { checked: false, disabled: true, description: 'Reading the login item…', requiresApproval: false };
+    return { checked: false, disabled: true, description: t.reading, requiresApproval: false };
   }
   if (!status.supported) {
     return {
       checked: false,
       disabled: true,
       description:
-        status.reason === 'development'
-          ? 'Available in the installed app (not in a development build).'
-          : 'Not supported on this version of macOS.',
+        status.reason === 'development' ? t.development : t.unsupported,
       requiresApproval: false,
     };
   }
@@ -53,23 +56,19 @@ export function describeLoginItem(status: LoginItemStatus | null): LoginItemView
     return {
       checked: status.enabled,
       disabled: false,
-      description: 'macOS needs your approval: allow TermHub in System Settings › General › Login Items.',
+      description: t.requiresApproval,
       requiresApproval: true,
     };
   }
   return {
     checked: status.enabled,
     disabled: false,
-    description: status.enabled
-      ? 'TermHub opens when you log in to your Mac.'
-      : 'TermHub does not open when you log in.',
+    description: status.enabled ? t.enabled : t.disabled,
     requiresApproval: false,
   };
 }
 
 /** "Startup" row of Settings > Workspace & Sessions > Current behavior. */
-export function describeStartup(restoreWorkspace: boolean): string {
-  return restoreWorkspace
-    ? 'The last workspace is restored; sessions lost after a restart are listed for an explicit restart'
-    : 'Starts on an empty workspace (Settings › General); sessions are still checked against tmux and lost ones are listed for an explicit restart';
+export function describeStartup(restoreWorkspace: boolean, texts: GeneralSettingsTexts): string {
+  return restoreWorkspace ? texts.startupBehavior.restore : texts.startupBehavior.empty;
 }

@@ -13,8 +13,11 @@ import {
 } from '@renderer/components/ui/dialog';
 import { NativeSelect } from '@renderer/components/ui/select';
 import { BUILTIN_TERMINAL_THEMES, DEFAULT_TERMINAL_THEME_ID } from '@renderer/lib/appearance-contract';
+import { errorMessage } from '@renderer/lib/app-error';
+import type { Messages } from '@renderer/lib/i18n/messages';
 import type { ThemeFileParse } from '@renderer/lib/theme-utils';
 import { useAppearanceStore } from '@renderer/stores/appearance-store';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 
 import { TerminalPreview, ThemeSwatch } from './ThemePreview';
 
@@ -27,12 +30,12 @@ export function themeUsage(state: AppearanceState, themeId: string): { global: b
   };
 }
 
-function usageText(usage: ReturnType<typeof themeUsage>): string {
+function usageText(usage: ReturnType<typeof themeUsage>, t: Messages['settings']['themeDialogs']): string {
   const parts: string[] = [];
-  if (usage.global) parts.push('the global appearance');
-  if (usage.projects > 0) parts.push(`${usage.projects} project${usage.projects > 1 ? 's' : ''}`);
-  if (usage.sessions > 0) parts.push(`${usage.sessions} session${usage.sessions > 1 ? 's' : ''}`);
-  return parts.length === 0 ? 'This theme is not used anywhere.' : `Used by ${parts.join(', ')}.`;
+  if (usage.global) parts.push(t.usedByGlobal);
+  if (usage.projects > 0) parts.push(t.usedByProjects(usage.projects));
+  if (usage.sessions > 0) parts.push(t.usedBySessions(usage.sessions));
+  return parts.length === 0 ? t.unused : t.usedBy(parts.join(', '));
 }
 
 /**
@@ -41,19 +44,22 @@ function usageText(usage: ReturnType<typeof themeUsage>): string {
  * reference is left behind.
  */
 export function DeleteThemeDialog({ theme, onClose }: { theme: TerminalTheme; onClose: () => void }) {
+  const m = useMessages();
+  const t = m.settings.themeDialogs;
+  const language = useLanguage();
   const state = useAppearanceStore((s) => s.state);
   const deleteTheme = useAppearanceStore((s) => s.deleteTheme);
   const [replacement, setReplacement] = useState(DEFAULT_TERMINAL_THEME_ID);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const candidates = [...BUILTIN_TERMINAL_THEMES, ...state.customThemes].filter((t) => t.id !== theme.id);
+  const candidates = [...BUILTIN_TERMINAL_THEMES, ...state.customThemes].filter((candidate) => candidate.id !== theme.id);
 
   const confirm = async (): Promise<void> => {
     setBusy(true);
     try {
       const result = await deleteTheme({ themeId: theme.id, replacementThemeId: replacement });
       if (!result.ok) {
-        setError(`${result.error.code}: ${result.error.message}`);
+        setError(`${result.error.code}: ${errorMessage(result.error, language)}`);
         return;
       }
       onClose();
@@ -66,22 +72,21 @@ export function DeleteThemeDialog({ theme, onClose }: { theme: TerminalTheme; on
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent data-testid="delete-theme-dialog">
         <DialogHeader>
-          <DialogTitle>Delete “{theme.name}”?</DialogTitle>
+          <DialogTitle>{t.deleteTitle(theme.name)}</DialogTitle>
           <DialogDescription>
-            {usageText(themeUsage(state, theme.id))} Every use of this theme moves to the replacement below. Terminals
-            keep running; only their colors change.
+            {usageText(themeUsage(state, theme.id), t)} {t.deleteDescription}
           </DialogDescription>
         </DialogHeader>
         <label className="space-y-1">
-          <span className="text-xs text-muted-foreground">Replacement theme</span>
+          <span className="text-xs text-muted-foreground">{t.replacement}</span>
           <NativeSelect
             data-testid="delete-theme-replacement"
             value={replacement}
             onChange={(event) => setReplacement(event.target.value)}
           >
-            {candidates.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
+            {candidates.map((candidate) => (
+              <option key={candidate.id} value={candidate.id}>
+                {candidate.name}
               </option>
             ))}
           </NativeSelect>
@@ -89,10 +94,10 @@ export function DeleteThemeDialog({ theme, onClose }: { theme: TerminalTheme; on
         {error ? <p className="text-sm text-destructive select-text">{error}</p> : null}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} data-testid="delete-theme-cancel">
-            Cancel
+            {m.settings.common.cancel}
           </Button>
           <Button variant="destructive" disabled={busy} onClick={() => void confirm()} data-testid="delete-theme-confirm">
-            Delete theme
+            {t.deleteConfirm}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -116,6 +121,9 @@ export function ImportThemeDialog({
   appearance: TerminalAppearance;
   onClose: () => void;
 }) {
+  const m = useMessages();
+  const t = m.settings.themeDialogs;
+  const language = useLanguage();
   const saveTheme = useAppearanceStore((s) => s.saveTheme);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -126,7 +134,7 @@ export function ImportThemeDialog({
     try {
       const result = await saveTheme({ theme: parsed.theme, replace: false });
       if (!result.ok) {
-        setError(`${result.error.code}: ${result.error.message}`);
+        setError(`${result.error.code}: ${errorMessage(result.error, language)}`);
         return;
       }
       onClose();
@@ -139,7 +147,7 @@ export function ImportThemeDialog({
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent data-testid="import-theme-dialog" data-valid={parsed.ok ? 'true' : 'false'} className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{parsed.ok ? `Import “${parsed.theme.name}”` : 'This theme file cannot be imported'}</DialogTitle>
+          <DialogTitle>{parsed.ok ? t.importTitle(parsed.theme.name) : t.cannotImport}</DialogTitle>
           <DialogDescription className="truncate">{fileName}</DialogDescription>
         </DialogHeader>
         {parsed.ok ? (
@@ -152,14 +160,13 @@ export function ImportThemeDialog({
                   <span className="font-mono" data-testid="import-theme-id">
                     {parsed.theme.id}
                   </span>
-                  <Badge variant="secondary">{parsed.theme.type === 'light' ? 'Light' : 'Dark'}</Badge>
+                  <Badge variant="secondary">{parsed.theme.type === 'light' ? m.settings.common.light : m.settings.common.dark}</Badge>
                 </p>
               </div>
             </div>
             {parsed.renamedFrom ? (
               <p data-testid="import-theme-renamed" className="text-xs text-warning">
-                A theme with the id “{parsed.renamedFrom}” already exists: this one is imported as “{parsed.theme.id}”.
-                Nothing is overwritten.
+                {t.renamed(parsed.renamedFrom, parsed.theme.id)}
               </p>
             ) : null}
             <TerminalPreview appearance={appearance} theme={parsed.theme} testId="import-theme-preview" />
@@ -174,11 +181,11 @@ export function ImportThemeDialog({
         {error ? <p className="text-sm text-destructive select-text">{error}</p> : null}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} data-testid="import-theme-cancel">
-            {parsed.ok ? 'Cancel' : 'Close'}
+            {parsed.ok ? m.settings.common.cancel : m.settings.common.close}
           </Button>
           {parsed.ok ? (
             <Button disabled={busy} onClick={() => void confirm()} data-testid="import-theme-confirm">
-              Import theme
+              {t.importConfirm}
             </Button>
           ) : null}
         </DialogFooter>

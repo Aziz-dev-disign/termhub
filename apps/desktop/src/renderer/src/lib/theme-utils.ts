@@ -1,6 +1,10 @@
 import type { TerminalTheme } from '@termhub/shared';
 
 import { BUILTIN_TERMINAL_THEMES, MAX_THEME_FILE_BYTES, TerminalThemeSchema } from './appearance-contract';
+import { settings as enSettings } from './i18n/messages/en/settings';
+
+/** `useMessages().settings.themeFile` (relative imports: unit-tested without the `@renderer` alias). */
+export type ThemeFileTexts = (typeof enSettings)['themeFile'];
 
 /**
  * Settings lot 2: pure helpers for custom themes (ids, copies, JSON import).
@@ -64,28 +68,34 @@ export type ThemeFileParse =
  * Validates an imported theme file. `byteLength` is the file size as
  * reported by the file input (checked before reading anything else). An id
  * collision is never an overwrite: the theme gets a new free id and the
- * caller shows it.
+ * caller shows it. Messages are in the language of `texts` (English by
+ * default); the schema's own issue messages (zod) stay in English.
  */
-export function parseThemeFile(text: string, byteLength: number, customThemes: readonly TerminalTheme[]): ThemeFileParse {
+export function parseThemeFile(
+  text: string,
+  byteLength: number,
+  customThemes: readonly TerminalTheme[],
+  texts: ThemeFileTexts = enSettings.themeFile,
+): ThemeFileParse {
   if (byteLength > MAX_THEME_FILE_BYTES) {
     return {
       ok: false,
-      errors: [`The file is too large (${byteLength} bytes; at most ${MAX_THEME_FILE_BYTES} bytes).`],
+      errors: [texts.tooLarge(byteLength, MAX_THEME_FILE_BYTES)],
     };
   }
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch {
-    return { ok: false, errors: ['The file is not valid JSON.'] };
+    return { ok: false, errors: [texts.notJson] };
   }
   const parsed = TerminalThemeSchema.safeParse(data);
   if (!parsed.success) {
     const errors = parsed.error.issues.slice(0, 8).map((issue) => {
-      const where = issue.path.length > 0 ? issue.path.join('.') : 'file';
+      const where = issue.path.length > 0 ? issue.path.join('.') : texts.file;
       return `${where}: ${issue.message}`;
     });
-    if (parsed.error.issues.length > 8) errors.push(`…and ${parsed.error.issues.length - 8} more problems.`);
+    if (parsed.error.issues.length > 8) errors.push(texts.more(parsed.error.issues.length - 8));
     return { ok: false, errors };
   }
   const theme = parsed.data;

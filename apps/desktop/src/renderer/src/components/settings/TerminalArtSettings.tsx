@@ -5,7 +5,9 @@ import { DEFAULT_TERMINAL_ART_GALLERY } from '@termhub/shared/constants';
 import { Button } from '@renderer/components/ui/button';
 import { IconButton } from '@renderer/components/ui/icon-button';
 import { Panel, PanelContent, PanelHeader } from '@renderer/components/ui/panel';
+import { errorMessage } from '@renderer/lib/app-error';
 import { cn } from '@renderer/lib/utils';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 import { useTerminalArtStore } from '@renderer/stores/terminal-art-store';
 
 const ACCEPT = 'image/png,image/jpeg,image/webp';
@@ -50,6 +52,10 @@ export function TerminalArtSettings() {
   const fetchRendered = useTerminalArtStore((s) => s.fetchRendered);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
+  const m = useMessages();
+  const t = m.settings.terminalArt;
+  const language = useLanguage();
+  const galleryNames: Partial<Record<string, string>> = t.galleryNames;
 
   useEffect(() => {
     void load();
@@ -77,12 +83,13 @@ export function TerminalArtSettings() {
     <Panel data-testid="terminal-art-panel">
       <PanelHeader
         title="Terminal Art"
-        description="A discreet ASCII-art background shown only on the idle workspace screen — never behind an active session."
+        description={t.description}
         aside={
           <button
             type="button"
             role="switch"
             aria-checked={preferences.enabled}
+            aria-label={t.toggle}
             data-testid="terminal-art-toggle"
             onClick={() => void setEnabled(!preferences.enabled)}
             className={cn(
@@ -102,12 +109,12 @@ export function TerminalArtSettings() {
       <PanelContent className="space-y-3">
         {error ? (
           <p className="text-sm text-destructive select-text">
-            <span className="font-mono text-2xs">{error.code}</span> — {error.message}
+            <span className="font-mono text-2xs">{error.code}</span> — {errorMessage(error, language)}
           </p>
         ) : null}
 
         <div>
-          <p className="mb-1.5 text-xs font-medium text-muted-foreground">Default gallery</p>
+          <p className="mb-1.5 text-xs font-medium text-muted-foreground">{t.gallery}</p>
           <div className="flex flex-wrap gap-1.5">
             {DEFAULT_TERMINAL_ART_GALLERY.map((entry) => (
               <button
@@ -123,16 +130,16 @@ export function TerminalArtSettings() {
                 )}
               >
                 <Sparkles className="size-3" aria-hidden />
-                {entry.name}
+                {galleryNames[entry.id] ?? entry.name}
               </button>
             ))}
           </div>
         </div>
 
         <div>
-          <p className="mb-1.5 text-xs font-medium text-muted-foreground">Imported images</p>
+          <p className="mb-1.5 text-xs font-medium text-muted-foreground">{t.imported}</p>
           {images.length === 0 ? (
-            <p className="text-xs text-subtle-foreground">No image imported yet.</p>
+            <p className="text-xs text-subtle-foreground">{t.noImage}</p>
           ) : (
             <ul className="space-y-1">
               {images.map((image) => (
@@ -152,7 +159,7 @@ export function TerminalArtSettings() {
                     <ImageIcon className="size-3 shrink-0" aria-hidden />
                     <span className="truncate font-mono">{image.id.slice(0, 8)}</span>
                   </button>
-                  <IconButton label="Delete image" size="sm" onClick={() => void deleteImage(image.id)}>
+                  <IconButton label={t.deleteImage} size="sm" onClick={() => void deleteImage(image.id)}>
                     <Trash2 className="size-3" />
                   </IconButton>
                 </li>
@@ -162,15 +169,15 @@ export function TerminalArtSettings() {
         </div>
 
         <div>
-          <p className="mb-1.5 text-xs font-medium text-muted-foreground">Preview</p>
+          <p className="mb-1.5 text-xs font-medium text-muted-foreground">{m.settings.common.preview}</p>
           <div
             data-testid="terminal-art-preview"
             className="flex h-32 items-center justify-center overflow-hidden rounded-md border border-border bg-background"
           >
             {!preferences.enabled ? (
-              <p className="text-xs text-subtle-foreground">Terminal Art is off.</p>
+              <p className="text-xs text-subtle-foreground">{t.off}</p>
             ) : !preferences.imageId ? (
-              <p className="text-xs text-subtle-foreground">Pick an image below.</p>
+              <p className="text-xs text-subtle-foreground">{t.pickImage}</p>
             ) : !rendered ? (
               <p className="text-xs text-subtle-foreground">…</p>
             ) : rendered.available ? (
@@ -179,7 +186,7 @@ export function TerminalArtSettings() {
               </pre>
             ) : (
               <p className="text-xs text-subtle-foreground">
-                {rendered.reason === 'error' ? 'Could not render this image.' : 'No preview available.'}
+                {rendered.reason === 'error' ? t.renderError : t.noPreview}
               </p>
             )}
           </div>
@@ -205,9 +212,9 @@ export function TerminalArtSettings() {
             data-testid="terminal-art-import-btn"
           >
             <Upload />
-            {importing ? 'Importing…' : 'Import image…'}
+            {importing ? t.importing : t.import}
           </Button>
-          <span className="ml-2 text-2xs text-subtle-foreground">PNG, JPG or WebP</span>
+          <span className="ml-2 text-2xs text-subtle-foreground">{t.formats}</span>
         </div>
       </PanelContent>
     </Panel>

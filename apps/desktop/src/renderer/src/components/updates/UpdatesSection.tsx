@@ -6,12 +6,17 @@ import { Panel, PanelContent, PanelHeader } from '@renderer/components/ui/panel'
 import { describeUpdateState, formatUpdateTime } from '@renderer/lib/update-notice';
 import { cn } from '@renderer/lib/utils';
 import { useUpdatesStore } from '@renderer/stores/updates-store';
+import { errorMessage } from '@renderer/lib/app-error';
+import { LOCALE } from '@renderer/lib/i18n/format';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 
 /**
  * Settings > Updates: on/off (persisted by Main), "Check now", last check.
  * TermHub only tells the user about a new release; it never updates itself.
  */
 export function UpdatesSection() {
+  const t = useMessages().updates;
+  const language = useLanguage();
   const status = useUpdatesStore((s) => s.status);
   const error = useUpdatesStore((s) => s.error);
   const busy = useUpdatesStore((s) => s.busy);
@@ -21,37 +26,37 @@ export function UpdatesSection() {
 
   const checking = status?.state === 'checking';
   const canCheck = status !== null && status.enabled && status.state !== 'unsupported' && !checking && !busy;
-  const checkedAt = formatUpdateTime(status?.checkedAt ?? null);
+  const checkedAt = formatUpdateTime(status?.checkedAt ?? null, LOCALE[language]);
 
   return (
     <Panel data-testid="updates-panel">
       <PanelHeader
-        title="Updates"
-        description="TermHub asks GitHub once a day whether a newer release exists. It never downloads or installs anything by itself."
+        title={t.section.title}
+        description={t.section.description}
         aside={
           <Button variant="ghost" size="sm" data-testid="updates-check-now" disabled={!canCheck} onClick={() => void checkNow()}>
             <RefreshCw className={cn(checking && 'animate-spin')} />
-            {checking ? 'Checking…' : 'Check now'}
+            {checking ? t.section.checking : t.section.checkNow}
           </Button>
         }
       />
       <PanelContent>
         {status ? (
           <dl>
-            <Row label="Check for updates">
+            <Row label={t.section.checkForUpdates}>
               <Switch
                 checked={status.enabled}
                 disabled={busy}
                 onChange={(enabled) => void setEnabled(enabled)}
-                label="Check GitHub for new TermHub releases"
+                label={t.section.switchLabel}
               />
             </Row>
-            <Row label="Current version">
+            <Row label={t.section.currentVersion}>
               <span data-testid="updates-current-version" className="font-mono text-sm text-foreground/90 select-text">
                 {status.currentVersion}
               </span>
             </Row>
-            <Row label="Status">
+            <Row label={t.section.status}>
               <span
                 data-testid="updates-state"
                 data-state={status.state}
@@ -61,26 +66,26 @@ export function UpdatesSection() {
                   status.state === 'error' ? 'text-warning' : status.state === 'available' ? 'text-primary' : 'text-foreground/85',
                 )}
               >
-                {describeUpdateState(status)}
+                {describeUpdateState(status, t)}
               </span>
               {status.state === 'available' ? (
                 <Button variant="link" size="sm" className="h-auto px-0" data-testid="updates-show-notice" onClick={openNotice}>
-                  How to update
+                  {t.section.howToUpdate}
                 </Button>
               ) : null}
             </Row>
-            <Row label="Last checked">
+            <Row label={t.section.lastChecked}>
               <span data-testid="updates-checked-at" className="text-sm text-muted-foreground">
-                {checkedAt ?? 'Not during this session'}
+                {checkedAt ?? t.section.notThisSession}
               </span>
             </Row>
           </dl>
         ) : !error ? (
-          <p className="py-2 text-sm text-muted-foreground">Loading update settings…</p>
+          <p className="py-2 text-sm text-muted-foreground">{t.section.loading}</p>
         ) : null}
         {error ? (
           <p data-testid="updates-error" className="py-2 text-sm text-destructive select-text">
-            <span className="font-mono text-2xs">{error.code}</span> — {error.message}
+            <span className="font-mono text-2xs">{error.code}</span> — {errorMessage(error, language)}
           </p>
         ) : null}
       </PanelContent>

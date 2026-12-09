@@ -1,28 +1,9 @@
 import { AlertTriangle, X } from 'lucide-react';
 
 import { IconButton } from '@renderer/components/ui/icon-button';
-import type { ErrorContext } from '@renderer/lib/app-error';
+import { errorMessage } from '@renderer/lib/app-error';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 import { useTerminalStore } from '@renderer/stores/terminal-store';
-
-const CONTEXT_LABEL: Record<ErrorContext, string> = {
-  system: 'System',
-  sessions: 'Listing sessions',
-  create: 'Creating session',
-  attach: 'Attaching',
-  detach: 'Detaching',
-  terminal: 'Terminal',
-  stop: 'Stopping session',
-  'session-info': 'Reading session details',
-  session: 'Session action',
-  projects: 'Projects',
-  agents: 'Agents',
-  updates: 'Update check',
-  'terminal-art': 'Terminal Art',
-  appearance: 'Terminal appearance',
-  general: 'General settings',
-  'ui-appearance': 'Application appearance',
-  'workspace-preferences': 'Workspace settings',
-};
 
 /**
  * Last terminal/session error. Floats over the main area instead of taking
@@ -31,6 +12,8 @@ const CONTEXT_LABEL: Record<ErrorContext, string> = {
 export function ErrorBanner() {
   const lastError = useTerminalStore((s) => s.lastError);
   const clearError = useTerminalStore((s) => s.clearError);
+  const m = useMessages();
+  const language = useLanguage();
 
   if (!lastError) return null;
 
@@ -44,12 +27,12 @@ export function ErrorBanner() {
       <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
       <div className="min-w-0 flex-1 select-text">
         <p className="text-sm">
-          <span className="font-medium text-destructive">{CONTEXT_LABEL[lastError.context]} failed</span>
+          <span className="font-medium text-destructive">{m.layout.errorBanner.failed(m.layout.errorBanner.context[lastError.context])}</span>
           <span className="ml-1.5 font-mono text-2xs text-muted-foreground">{lastError.code}</span>
         </p>
-        <p className="mt-0.5 text-sm break-words text-foreground/85">{lastError.message}</p>
+        <p className="mt-0.5 text-sm break-words text-foreground/85">{errorMessage(lastError, language)}</p>
       </div>
-      <IconButton label="Dismiss error" onClick={clearError}>
+      <IconButton label={m.layout.errorBanner.dismiss} onClick={clearError}>
         <X />
       </IconButton>
     </div>

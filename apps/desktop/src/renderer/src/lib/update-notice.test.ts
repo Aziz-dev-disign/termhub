@@ -10,6 +10,9 @@ import {
   shouldShowUpdatePill,
   writeDismissedVersion,
 } from './update-notice';
+import { MESSAGES } from './i18n/messages';
+
+const m = MESSAGES.en.updates;
 
 function status(over: Partial<UpdateStatus> = {}): UpdateStatus {
   return {
@@ -71,24 +74,25 @@ describe('dismissed version (localStorage)', () => {
 
 describe('wording', () => {
   it('error codes map to stable, honest texts', () => {
-    expect(describeUpdateError('NETWORK')).toMatch(/could not be reached/);
-    expect(describeUpdateError('TIMEOUT')).toMatch(/did not answer in time/);
-    expect(describeUpdateError('INVALID_RESPONSE')).toMatch(/could not be read/);
-    expect(describeUpdateError('HTTP_403')).toMatch(/HTTP 403.*rate limit/);
-    expect(describeUpdateError('HTTP_500')).toMatch(/500/);
-    expect(describeUpdateError('HTTP_500')).toBe('GitHub answered with an error (HTTP 500).');
-    expect(describeUpdateError('WHATEVER')).toBe('The update check failed.');
-    expect(describeUpdateError(null)).toBe('The update check failed.');
+    expect(describeUpdateError('NETWORK', m)).toMatch(/could not be reached/);
+    expect(describeUpdateError('TIMEOUT', m)).toMatch(/did not answer in time/);
+    expect(describeUpdateError('INVALID_RESPONSE', m)).toMatch(/could not be read/);
+    expect(describeUpdateError('HTTP_403', m)).toMatch(/HTTP 403.*rate limit/);
+    expect(describeUpdateError('HTTP_500', m)).toMatch(/500/);
+    expect(describeUpdateError('HTTP_500', m)).toBe('GitHub answered with an error (HTTP 500).');
+    expect(describeUpdateError('WHATEVER', m)).toBe('The update check failed.');
+    expect(describeUpdateError(null, m)).toBe('The update check failed.');
   });
 
   it('every state has a sentence', () => {
-    expect(describeUpdateState(status())).toBe('TermHub 0.2.0 is available (you have 0.1.1).');
-    expect(describeUpdateState(status({ state: 'up-to-date', latest: null }))).toBe('TermHub 0.1.1 is the latest version.');
-    expect(describeUpdateState(status({ state: 'disabled' }))).toMatch(/turned off/);
-    expect(describeUpdateState(status({ state: 'unsupported' }))).toMatch(/development build/);
-    expect(describeUpdateState(status({ state: 'error', errorCode: 'TIMEOUT' }))).toMatch(/did not answer/);
-    expect(describeUpdateState(status({ state: 'idle' }))).toMatch(/Not checked yet/);
-    expect(describeUpdateState(status({ state: 'checking' }))).toMatch(/Checking/);
+    expect(describeUpdateState(status(), m)).toBe('TermHub 0.2.0 is available (you have 0.1.1).');
+    expect(describeUpdateState(status({ state: 'up-to-date', latest: null }), m)).toBe('TermHub 0.1.1 is the latest version.');
+    expect(describeUpdateState(status({ state: 'disabled' }), m)).toMatch(/turned off/);
+    expect(describeUpdateState(status({ state: 'unsupported' }), m)).toMatch(/development build/);
+    expect(describeUpdateState(status({ state: 'error', errorCode: 'TIMEOUT' }), m)).toMatch(/did not answer/);
+    expect(describeUpdateState(status({ state: 'idle' }), m)).toMatch(/Not checked yet/);
+    expect(describeUpdateState(status({ state: 'checking' }), m)).toMatch(/Checking/);
+    expect(describeUpdateState(status(), MESSAGES.fr.updates)).toBe('TermHub 0.2.0 est disponible (vous avez la 0.1.1).');
   });
 
   it('formatUpdateTime: null for missing or invalid timestamps', () => {

@@ -44,19 +44,20 @@ export const useSystemStore = create<SystemState>()((set, get) => ({
 export type EngineStatus =
   | { state: 'loading' }
   | { state: 'ok'; version: string; path: string; socketName: string }
-  | { state: 'error'; label: string; detail: string };
+  /** `reason` picks the translated label (`m.layout.engine[reason]`); `detail` comes from Main (not translated). */
+  | { state: 'error'; reason: 'engineUnavailable' | 'tmuxUnavailable'; detail: string };
 
 /** tmux engine status derived from SystemInfo or its load error. */
 export function deriveEngineStatus(s: Pick<SystemState, 'info' | 'error'>): EngineStatus {
   if (s.error) {
-    return { state: 'error', label: 'Engine unavailable', detail: `${s.error.code}: ${s.error.message}` };
+    return { state: 'error', reason: 'engineUnavailable', detail: `${s.error.code}: ${s.error.message}` };
   }
   if (!s.info) return { state: 'loading' };
   const { tmux, socketName } = s.info;
   if (tmux.available) {
     return { state: 'ok', version: tmux.version, path: tmux.path, socketName };
   }
-  return { state: 'error', label: 'tmux unavailable', detail: tmux.reason };
+  return { state: 'error', reason: 'tmuxUnavailable', detail: tmux.reason };
 }
 
 export type DatabaseState = 'loading' | 'ready' | 'error';

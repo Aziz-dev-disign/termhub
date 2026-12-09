@@ -45,6 +45,7 @@ import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { forgetPaneSize, paneSizeOf, useTerminalStore } from '@renderer/stores/terminal-store';
 import { useUiStore } from '@renderer/stores/ui-store';
 import { useWorkspacePreferencesStore } from '@renderer/stores/workspace-preferences-store';
+import { getMessages } from '@renderer/stores/language-store';
 
 /**
  * Workspace layout (Phase 6): tabs, each holding a binary split tree of 1..4
@@ -226,7 +227,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
   function addTab(target: PaneTarget): string | null {
     const state = layoutOf(get());
     if (!canAddTab(state)) {
-      refuse(`At most ${MAX_WORKSPACE_TABS} tabs can be open. Close a tab first.`, 'TAB_LIMIT');
+      refuse(getMessages().workspace.tabLimit(MAX_WORKSPACE_TABS), 'TAB_LIMIT');
       return null;
     }
     const pane = makePane(newId(), target);
@@ -245,7 +246,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
     const current = activePane(state);
     if (!current) return addTab(target);
     if (!canSplit(current.tab)) {
-      refuse(`A tab holds at most ${MAX_PANES_PER_TAB} panes. Close a pane or open a new tab.`, 'PANE_LIMIT');
+      refuse(getMessages().workspace.paneLimit(MAX_PANES_PER_TAB), 'PANE_LIMIT');
       return null;
     }
     const pane = makePane(newId(), target);

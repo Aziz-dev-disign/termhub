@@ -1,5 +1,10 @@
 import type { UpdateStatus } from '@termhub/shared';
 
+import type { Messages } from './i18n/messages';
+
+/** Texts of the update messages (`m.updates`); passed in so the helpers stay pure. */
+export type UpdatesMessages = Messages['updates'];
+
 /**
  * Post-MVP "new version available" notice: pure helpers (no I/O apart from
  * the injected Storage). TermHub never updates itself: the notice only shows
@@ -38,36 +43,36 @@ export function shouldShowUpdatePill(status: UpdateStatus | null, dismissedVersi
 }
 
 /** User-facing text of a stable error code (never a raw message). */
-export function describeUpdateError(code: string | null): string {
-  if (code === 'NETWORK') return 'GitHub could not be reached. Check your connection; TermHub will try again later.';
-  if (code === 'TIMEOUT') return 'GitHub did not answer in time. TermHub will try again later.';
-  if (code === 'INVALID_RESPONSE') return 'The answer from GitHub could not be read.';
+export function describeUpdateError(code: string | null, m: UpdatesMessages): string {
+  if (code === 'NETWORK') return m.error.network;
+  if (code === 'TIMEOUT') return m.error.timeout;
+  if (code === 'INVALID_RESPONSE') return m.error.invalidResponse;
   const http = code !== null ? /^HTTP_(\d{3})$/.exec(code) : null;
   if (http) {
-    const status = http[1];
-    if (status === '403' || status === '429') return `GitHub refused the request (HTTP ${status}, probably a rate limit). TermHub will try again later.`;
-    return `GitHub answered with an error (HTTP ${status}).`;
+    const status = http[1] ?? '';
+    if (status === '403' || status === '429') return m.error.rateLimited(status);
+    return m.error.http(status);
   }
-  return 'The update check failed.';
+  return m.error.failed;
 }
 
 /** One line describing the update status in Settings. */
-export function describeUpdateState(status: UpdateStatus): string {
+export function describeUpdateState(status: UpdateStatus, m: UpdatesMessages): string {
   switch (status.state) {
     case 'unsupported':
-      return 'Update checks run only in the installed app (this is a development build).';
+      return m.state.unsupported;
     case 'disabled':
-      return 'Update checks are turned off. TermHub makes no request to GitHub.';
+      return m.state.disabled;
     case 'idle':
-      return 'Not checked yet. TermHub checks shortly after launch, then once a day.';
+      return m.state.idle;
     case 'checking':
-      return 'Checking GitHub for a newer release…';
+      return m.state.checking;
     case 'up-to-date':
-      return `TermHub ${status.currentVersion} is the latest version.`;
+      return m.state.upToDate(status.currentVersion);
     case 'available':
-      return status.latest ? `TermHub ${status.latest.version} is available (you have ${status.currentVersion}).` : 'A newer version is available.';
+      return status.latest ? m.state.available(status.latest.version, status.currentVersion) : m.state.availableUnknown;
     case 'error':
-      return describeUpdateError(status.errorCode);
+      return describeUpdateError(status.errorCode, m);
   }
 }
 

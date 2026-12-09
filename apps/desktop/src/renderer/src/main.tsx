@@ -13,12 +13,15 @@ import '@xterm/xterm/css/xterm.css';
 import './styles/globals.css';
 
 import { App } from './App';
+import { bootstrapLanguage } from './stores/language-store';
 import { bootstrapUiAppearance } from './stores/ui-appearance-store';
 
 // Settings lot 4: apply the last application appearance before the first
 // render (no flash of the dark theme when light is chosen). Main's state
 // replaces it as soon as App loads it.
 bootstrapUiAppearance();
+// Settings lot 6: the last interface language, before the first render.
+bootstrapLanguage();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

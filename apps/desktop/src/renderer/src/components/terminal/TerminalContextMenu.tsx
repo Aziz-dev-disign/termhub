@@ -14,6 +14,7 @@ import {
 
 import { Kbd } from '@renderer/components/ui/kbd';
 import { cn } from '@renderer/lib/utils';
+import { useMessages } from '@renderer/stores/language-store';
 
 interface TerminalContextMenuProps {
   /** Read when the menu opens (Copy is disabled without a selection). */
@@ -56,6 +57,7 @@ export function TerminalContextMenu({
   onClosed,
   children,
 }: TerminalContextMenuProps) {
+  const t = useMessages().terminal.menu;
   const [selection, setSelection] = useState(false);
   const pending = useRef<Action | null>(null);
   const choose = (action: Action) => (): void => {
@@ -110,7 +112,7 @@ export function TerminalContextMenu({
       <ContextMenu.Portal>
         <ContextMenu.Content
           data-testid="terminal-context-menu"
-          aria-label="Terminal actions"
+          aria-label={t.ariaLabel}
           className={cn(
             'app-no-drag z-50 min-w-[12rem] overflow-hidden rounded-md border border-border-strong bg-popover p-1 text-popover-foreground shadow-(--th-shadow-popover)',
             'data-[state=open]:animate-in data-[state=open]:fade-in-0',
@@ -122,55 +124,55 @@ export function TerminalContextMenu({
         >
           <ContextMenu.Item data-testid="terminal-menu-copy" className={ITEM_CLASS} disabled={!selection} onSelect={choose('copy')}>
             <Copy />
-            Copy
+            {t.copy}
             <Kbd className="ml-auto">⌘C</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Item data-testid="terminal-menu-paste" className={ITEM_CLASS} onSelect={choose('paste')}>
             <ClipboardPaste />
-            Paste
+            {t.paste}
             <Kbd className="ml-auto">⌘V</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Item data-testid="terminal-menu-select-all" className={ITEM_CLASS} onSelect={choose('select-all')}>
             <TextSelect />
-            Select all
+            {t.selectAll}
             <Kbd className="ml-auto">⌘A</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Separator className="-mx-1 my-1 h-px bg-border-subtle" />
           <ContextMenu.Item data-testid="terminal-menu-clear" className={ITEM_CLASS} onSelect={choose('clear')}>
             <Eraser />
-            Clear
+            {t.clear}
             <Kbd className="ml-auto">⇧⌘K</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Item data-testid="terminal-menu-find" className={ITEM_CLASS} onSelect={choose('find')}>
             <Search />
-            Find…
+            {t.find}
             <Kbd className="ml-auto">⌘F</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Separator className="-mx-1 my-1 h-px bg-border-subtle" />
           <ContextMenu.Item data-testid="terminal-menu-split-right" className={ITEM_CLASS} onSelect={choose('split-right')}>
             <Columns2 />
-            Split right
+            {t.splitRight}
             <Kbd className="ml-auto">⌘D</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Item data-testid="terminal-menu-split-down" className={ITEM_CLASS} onSelect={choose('split-down')}>
             <Rows2 />
-            Split down
+            {t.splitDown}
             <Kbd className="ml-auto">⇧⌘D</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Item data-testid="terminal-menu-new-tab" className={ITEM_CLASS} onSelect={choose('new-tab')}>
             <SquarePlus />
-            New tab
+            {t.newTab}
             <Kbd className="ml-auto">⌘T</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Separator className="-mx-1 my-1 h-px bg-border-subtle" />
           <ContextMenu.Item
             data-testid="terminal-menu-close-pane"
             className={ITEM_CLASS}
-            title="Detaches the view only: the session keeps running"
+            title={t.closePaneTitle}
             onSelect={choose('close-pane')}
           >
             <X />
-            Close pane
+            {t.closePane}
             <Kbd className="ml-auto">⌘W</Kbd>
           </ContextMenu.Item>
         </ContextMenu.Content>

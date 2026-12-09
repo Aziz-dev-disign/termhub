@@ -49,6 +49,9 @@ import {
   slugifyThemeName,
   uniqueThemeId,
 } from '../../apps/desktop/src/renderer/src/lib/theme-utils';
+import { MESSAGES } from '../../apps/desktop/src/renderer/src/lib/i18n/messages';
+
+const INVALID_FONT = MESSAGES.en.settings.terminalAppearance.fontNameInvalid;
 
 const TERMHUB = BUILTIN_TERMINAL_THEMES[0] as TerminalTheme;
 const DRACULA = BUILTIN_TERMINAL_THEMES.find((t) => t.id === 'dracula') as TerminalTheme;
@@ -206,6 +209,12 @@ describe('theme-utils', () => {
   it('rejects oversized, non-JSON, malformed and extra-key files with readable errors', () => {
     expect(parseThemeFile('{}', MAX_THEME_FILE_BYTES + 1, [])).toMatchObject({ ok: false });
     expect(parseThemeFile('not json', 10, [])).toEqual({ ok: false, errors: ['The file is not valid JSON.'] });
+    expect(parseThemeFile('not json', 10, [], MESSAGES.fr.settings.themeFile)).toEqual({
+      ok: false,
+      errors: ['Le fichier n\'est pas un JSON valide.'],
+    });
+    const tooLarge = parseThemeFile('{}', MAX_THEME_FILE_BYTES + 1, [], MESSAGES.fr.settings.themeFile);
+    if (!tooLarge.ok) expect(tooLarge.errors[0]).toContain('trop volumineux');
 
     const badColor = { ...customTheme('x'), colors: { ...TERMHUB.colors, background: 'red' } };
     const r1 = parseThemeFile(JSON.stringify(badColor), 100, []);
@@ -281,9 +290,9 @@ describe('font-detection', () => {
   });
 
   it('curated names are valid font names; free entry is validated', () => {
-    for (const family of CURATED_MONOSPACE_FONTS) expect(validateFontName(family).ok, family).toBe(true);
-    expect(validateFontName('  Fira Code ')).toEqual({ ok: true, family: 'Fira Code' });
-    expect(validateFontName('Evil", serif; x').ok).toBe(false);
-    expect(validateFontName('').ok).toBe(false);
+    for (const family of CURATED_MONOSPACE_FONTS) expect(validateFontName(family, INVALID_FONT).ok, family).toBe(true);
+    expect(validateFontName('  Fira Code ', INVALID_FONT)).toEqual({ ok: true, family: 'Fira Code' });
+    expect(validateFontName('Evil", serif; x', INVALID_FONT).ok).toBe(false);
+    expect(validateFontName('', INVALID_FONT).ok).toBe(false);
   });
 });

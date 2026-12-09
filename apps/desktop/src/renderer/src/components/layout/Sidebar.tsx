@@ -7,6 +7,7 @@ import { SessionList } from '@renderer/components/sessions/SessionList';
 import { Kbd } from '@renderer/components/ui/kbd';
 import { unreadableTotal, warningText } from '@renderer/lib/unreadable-records';
 import { cn } from '@renderer/lib/utils';
+import { useMessages } from '@renderer/stores/language-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useUiStore, type View } from '@renderer/stores/ui-store';
 import { useUnreadableRecordsStore } from '@renderer/stores/unreadable-records-store';
@@ -14,6 +15,7 @@ import { useUnreadableRecordsStore } from '@renderer/stores/unreadable-records-s
 import { Logo } from './Logo';
 
 export function Sidebar() {
+  const m = useMessages();
   return (
     <aside
       data-testid="sidebar"
@@ -26,12 +28,12 @@ export function Sidebar() {
 
       <ProjectSearch />
 
-      <nav aria-label="Views" className="shrink-0 px-2 pb-3">
+      <nav aria-label={m.layout.sidebar.views} className="shrink-0 px-2 pb-3">
         <NavItem view="home" testId="nav-home" icon={<LayoutGrid />}>
-          Home
+          {m.layout.sidebar.home}
         </NavItem>
         <NavItem view="workspace" testId="nav-workspace" icon={<SquareTerminal />}>
-          Workspace
+          {m.layout.sidebar.workspace}
         </NavItem>
         <SearchItem />
       </nav>
@@ -49,7 +51,7 @@ export function Sidebar() {
           icon={<Settings />}
           trailing={<Kbd>⌘,</Kbd>}
         >
-          Settings
+          {m.layout.sidebar.settings}
         </NavItem>
       </div>
     </aside>
@@ -66,6 +68,7 @@ function UnreadableRecordsWarning() {
   const records = useUnreadableRecordsStore((s) => s.records);
   const openReview = useUnreadableRecordsStore((s) => s.openDialog);
   const count = unreadableTotal(records, listingCount);
+  const m = useMessages();
   if (count <= 0) return null;
   return (
     <div
@@ -76,14 +79,14 @@ function UnreadableRecordsWarning() {
     >
       <AlertTriangle className="mt-px size-3 shrink-0 text-warning" />
       <div className="grid min-w-0 gap-1">
-        <span>{warningText(records, count)}</span>
+        <span>{warningText(records, count, m.recovery.unreadable)}</span>
         <button
           type="button"
           data-testid="unreadable-records-review-btn"
           onClick={openReview}
           className="app-no-drag w-fit rounded-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
         >
-          Review…
+          {m.layout.sidebar.review}
         </button>
       </div>
     </div>
@@ -98,6 +101,7 @@ const NAV_ITEM_CLASS = cn(
 /** Opens the global search palette (same as ⌘K). */
 function SearchItem() {
   const openPalette = useUiStore((s) => s.openPalette);
+  const m = useMessages();
   return (
     <button
       type="button"
@@ -106,7 +110,7 @@ function SearchItem() {
       className={cn(NAV_ITEM_CLASS, 'text-muted-foreground hover:bg-surface-3/70 hover:text-foreground')}
     >
       <Search />
-      <span className="flex-1 text-left">Search</span>
+      <span className="flex-1 text-left">{m.layout.sidebar.search}</span>
       <Kbd>⌘K</Kbd>
     </button>
   );

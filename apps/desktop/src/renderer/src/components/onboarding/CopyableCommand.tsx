@@ -4,6 +4,7 @@ import { Check, Copy } from 'lucide-react';
 import { IconButton } from '@renderer/components/ui/icon-button';
 import { copyText } from '@renderer/lib/clipboard';
 import { cn } from '@renderer/lib/utils';
+import { useMessages } from '@renderer/stores/language-store';
 
 /**
  * A shell command shown verbatim, selectable, with a copy button. TermHub
@@ -18,6 +19,7 @@ export function CopyableCommand({
   copyTestId: string;
   className?: string;
 }) {
+  const t = useMessages().onboarding.copy;
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -44,7 +46,7 @@ export function CopyableCommand({
           {command}
         </code>
         <IconButton
-          label={copied ? 'Copied' : 'Copy command'}
+          label={copied ? t.copied : t.copyCommand}
           data-testid={copyTestId}
           data-copied={copied ? 'true' : 'false'}
           onClick={copy}
@@ -53,7 +55,7 @@ export function CopyableCommand({
         </IconButton>
       </div>
       {failed ? (
-        <span className="text-2xs text-subtle-foreground">Copy failed: select the command and press ⌘C.</span>
+        <span className="text-2xs text-subtle-foreground">{t.failed}</span>
       ) : null}
     </div>
   );

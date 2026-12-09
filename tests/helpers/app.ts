@@ -24,9 +24,23 @@ export interface LaunchOptions {
    * `<userData>/termhub.db`. Defaults to the per-run DEFAULT_USER_DATA_DIR.
    */
   userDataDir?: string;
-  /** Extra environment variables for the main process (e.g. a fake HOME). */
+  /**
+   * Extra environment variables for the main process (e.g. a fake HOME).
+   * TERMHUB_SYSTEM_LANGUAGES_FAKE defaults to DEFAULT_SYSTEM_LANGUAGES (the
+   * machine's language never leaks in); pass it here to simulate another one.
+   */
   env?: Record<string, string>;
+  /**
+   * Chromium locale (`--lang`), i.e. `navigator.languages`, used by the
+   * renderer before Main answers. Defaults to DEFAULT_LOCALE.
+   */
+  lang?: string;
 }
+
+/** Settings lot 6: the fake macOS preferred languages of every test, unless overridden. */
+export const DEFAULT_SYSTEM_LANGUAGES = 'en-US';
+/** Settings lot 6: the Chromium locale of every test, unless overridden. */
+export const DEFAULT_LOCALE = 'en-US';
 
 export interface LaunchedApp {
   app: ElectronApplication;
@@ -47,13 +61,15 @@ export async function launchApp(socket: string, options: LaunchOptions = {}): Pr
     throw new Error(`Built app not found at ${MAIN_ENTRY}. Run \`npm run build\` first.`);
   }
   const app = await electron.launch({
-    args: [APP_DIR, `--user-data-dir=${userDataDir}`],
+    args: [APP_DIR, `--user-data-dir=${userDataDir}`, `--lang=${options.lang ?? DEFAULT_LOCALE}`],
     cwd: REPO_ROOT,
     env: {
       ...process.env,
       TERMHUB_TMUX_SOCKET: socket,
       // Make sure a dev server URL from the outer shell can never leak in.
       ELECTRON_RENDERER_URL: '',
+      // Settings lot 6: e2e never depends on the machine's language.
+      TERMHUB_SYSTEM_LANGUAGES_FAKE: DEFAULT_SYSTEM_LANGUAGES,
       ...options.env,
     },
     timeout: 30_000,

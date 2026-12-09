@@ -11,6 +11,8 @@ import {
   type PaneTarget,
 } from '@termhub/shared/constants';
 
+import type { Messages } from './i18n/messages';
+
 /**
  * Pure operations on the workspace layout (tabs holding binary split trees of
  * panes). No store, no IPC: every function returns new objects and keeps the
@@ -182,9 +184,12 @@ export function canSplit(tab: LayoutTab): boolean {
  * Why the visible split controls (tab bar) are disabled for the active tab,
  * or null when splitting is possible. Without a tab nothing is shown to split.
  */
-export function splitBlockedReason(tab: LayoutTab | undefined): string | null {
-  if (!tab) return 'No tab to split.';
-  if (!canSplit(tab)) return `This tab already holds ${MAX_PANES_PER_TAB} panes (the maximum). Close a pane or open a new tab.`;
+export function splitBlockedReason(
+  tab: LayoutTab | undefined,
+  m: Pick<Messages['workspace'], 'noTabToSplit' | 'tabFull'>,
+): string | null {
+  if (!tab) return m.noTabToSplit;
+  if (!canSplit(tab)) return m.tabFull(MAX_PANES_PER_TAB);
   return null;
 }
 

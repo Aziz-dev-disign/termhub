@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 
-import { PROJECT_COLOR_LABELS, PROJECT_COLORS, type ProjectColor } from '@renderer/lib/project-appearance';
+import { PROJECT_COLORS, type ProjectColor } from '@renderer/lib/project-appearance';
+import { useMessages } from '@renderer/stores/language-store';
 import { handleRadioGroupKeyDown } from '@renderer/lib/roving-radio';
 import { cn } from '@renderer/lib/utils';
 
@@ -13,6 +14,7 @@ interface ColorPickerProps {
 /** Radio group over the allowlisted project colors. */
 export function ColorPicker({ value, onChange, labelledBy }: ColorPickerProps) {
   const focusable = value ?? PROJECT_COLORS[0];
+  const labels = useMessages().projects.colorLabels;
   return (
     <div
       role="radiogroup"
@@ -28,8 +30,8 @@ export function ColorPicker({ value, onChange, labelledBy }: ColorPickerProps) {
             type="button"
             role="radio"
             aria-checked={checked}
-            aria-label={PROJECT_COLOR_LABELS[color]}
-            title={PROJECT_COLOR_LABELS[color]}
+            aria-label={labels[color]}
+            title={labels[color]}
             tabIndex={color === focusable ? 0 : -1}
             data-testid="project-color-option"
             data-color={color}

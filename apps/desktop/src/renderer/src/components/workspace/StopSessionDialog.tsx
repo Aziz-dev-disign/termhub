@@ -11,7 +11,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@renderer/components/ui/dialog';
-import type { AppError } from '@renderer/lib/app-error';
+import { errorMessage, type AppError } from '@renderer/lib/app-error';
+import { useLanguage, useMessages } from '@renderer/stores/language-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useTerminalStore } from '@renderer/stores/terminal-store';
 
@@ -39,6 +40,9 @@ export function StopSessionDialog({ target, currentCommand, onClose }: StopSessi
   const sessionName = target.tmuxSessionName;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
+  const m = useMessages();
+  const language = useLanguage();
+  const t = m.workspace.stop;
 
   const onConfirm = async (): Promise<void> => {
     if (submitting) return;
@@ -60,10 +64,10 @@ export function StopSessionDialog({ target, currentCommand, onClose }: StopSessi
     <Dialog open onOpenChange={(open) => (open || submitting ? undefined : onClose())}>
       <DialogContent data-testid="stop-session-dialog">
         <DialogHeader>
-          <DialogTitle>Stop this session?</DialogTitle>
+          <DialogTitle>{t.title}</DialogTitle>
           <DialogDescription>
-            The tmux session and every process running in it will be terminated.
-            {target.kind === 'linked' ? ' The session stays in TermHub and can be restarted later.' : null}
+            {t.description}
+            {target.kind === 'linked' ? t.descriptionLinked : null}
           </DialogDescription>
         </DialogHeader>
 
@@ -85,7 +89,7 @@ export function StopSessionDialog({ target, currentCommand, onClose }: StopSessi
           </p>
           {currentCommand ? (
             <p className="mt-0.5 truncate text-xs text-muted-foreground">
-              Running: <span className="font-mono text-foreground/85">{currentCommand}</span>
+              {t.running} <span className="font-mono text-foreground/85">{currentCommand}</span>
             </p>
           ) : null}
         </div>
@@ -94,13 +98,13 @@ export function StopSessionDialog({ target, currentCommand, onClose }: StopSessi
           <li className="flex gap-2">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
             <span>
-              <span className="font-medium text-foreground/90">This cannot be undone.</span> Unsaved work
-              in its programs is lost, and the scrollback history is discarded.
+              <span className="font-medium text-foreground/90">{t.cannotUndo}</span>
+              {t.cannotUndoDetail}
             </span>
           </li>
           <li className="flex gap-2">
             <Info className="mt-0.5 size-3.5 shrink-0 text-info" />
-            <span>Other sessions are not affected. To keep it running, use Detach instead.</span>
+            <span>{t.othersUnaffected}</span>
           </li>
         </ul>
 
@@ -111,14 +115,14 @@ export function StopSessionDialog({ target, currentCommand, onClose }: StopSessi
             data-error-code={error.code}
             className="rounded-md border border-destructive/35 bg-destructive/8 px-3 py-2 text-sm break-words select-text"
           >
-            {error.message}
+            {errorMessage(error, language)}
           </div>
         ) : null}
 
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="ghost" autoFocus disabled={submitting} data-testid="stop-session-cancel">
-              Cancel
+              {m.common.cancel}
             </Button>
           </DialogClose>
           <Button
@@ -128,7 +132,7 @@ export function StopSessionDialog({ target, currentCommand, onClose }: StopSessi
             onClick={() => void onConfirm()}
           >
             {submitting ? <Loader2 className="animate-spin" /> : <Square />}
-            Stop session
+            {t.confirm}
           </Button>
         </DialogFooter>
       </DialogContent>

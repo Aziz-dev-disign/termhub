@@ -43,8 +43,8 @@ the progress of each lot. One branch from an up-to-date `main` and one PR per lo
 | 2 | Terminal + terminal appearance (themes, typography, cursor, scrolling, inheritance, editor, JSON import/export) | Done (PR #16) |
 | 3 | General (launch at login, confirm before quitting, restore and deletion switches) | Done (PR #17) |
 | 4 | Application appearance (accent, UI font size, animations, light theme) | Done (PR #18) |
-| 5 | Workspace & Sessions, Agents & CLI | Done, awaiting review |
-| 6 | Language (System / English / Français) | To do |
+| 5 | Workspace & Sessions, Agents & CLI | Done (PR #19) |
+| 6 | Language (System / English / Français) | Done, awaiting review |
 
 ## Lot 1: what was delivered
 
@@ -211,3 +211,31 @@ arguments, customizable shortcuts.
 - **Command palette**: New tab, Split right, Split down, Next / Previous tab,
   Find in terminal, Clear terminal, Keyboard shortcuts (with their keys).
 
+
+## Lot 6: what was delivered
+
+- **Contract** (`@termhub/shared/language`): preference `system` (default) /
+  `en` / `fr`, stored under `ui.language`. `system` takes the first macOS
+  preferred language TermHub supports (`app.getPreferredSystemLanguages()`),
+  else English. Settings > General > Language; changes apply at once, no
+  restart.
+- **Renderer.** One catalog file per area in
+  `renderer/src/lib/i18n/messages/{en,fr}/`; French is typed against English
+  (a missing or extra key fails typecheck) and a unit test checks the shape and
+  empty strings. `useMessages()` / `getMessages()` in `stores/language-store.ts`;
+  plurals in `lib/i18n/plural.ts`, dates and relative times through Intl
+  (`lib/i18n/format.ts`). The last language is cached and applied before React
+  renders (`<html lang>` too). Error messages are localized by error code
+  (`errorMessage(error, language)` in `lib/app-error.ts`); unknown codes keep
+  Main's message.
+- **Main.** Native menu (rebuilt on change, same ids and accelerators), quit
+  confirmation and other native dialogs from `main/i18n/{en,fr}.ts`.
+- **Never translated:** terminal output, commands, CLI output, project and
+  session names, paths, tmux names, theme and font names, product names.
+- **Tests.** `TERMHUB_SYSTEM_LANGUAGES_FAKE` (ignored when packaged) fakes the
+  macOS languages; the e2e helper defaults to `en-US` and `--lang=en-US`, so
+  the suite never depends on the machine language. `settings-language.spec.ts`
+  covers System (fr / unsupported), explicit French live (terminal untouched),
+  persistence and the first frame.
+
+Also on this branch: the command palette hides actions that would do nothing.

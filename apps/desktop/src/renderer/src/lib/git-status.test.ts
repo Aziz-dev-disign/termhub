@@ -13,6 +13,10 @@ import {
   syncDescription,
   syncLabel,
 } from './git-status';
+import { MESSAGES } from './i18n/messages';
+
+const m = MESSAGES.en.git;
+const fr = MESSAGES.fr.git;
 
 function repo(over: Partial<GitRepositoryStatus> = {}): GitRepositoryStatus {
   return {
@@ -45,47 +49,54 @@ describe('keys and requests', () => {
 
 describe('labels', () => {
   it('branch: name, detached with short oid, initial commit', () => {
-    expect(branchLabel(repo())).toBe('feature/x');
-    expect(branchLabel(repo({ branch: null, detached: true }))).toBe('detached @0123456');
-    expect(branchLabel(repo({ branch: null, detached: true, headOid: null }))).toBe('detached');
-    expect(branchLabel(repo({ initial: true, headOid: null }))).toBe('feature/x (no commits)');
+    expect(branchLabel(repo(), m)).toBe('feature/x');
+    expect(branchLabel(repo({ branch: null, detached: true }), m)).toBe('detached @0123456');
+    expect(branchLabel(repo({ branch: null, detached: true, headOid: null }), m)).toBe('detached');
+    expect(branchLabel(repo({ initial: true, headOid: null }), m)).toBe('feature/x (no commits)');
   });
 
   it('counts', () => {
-    expect(countsLabel(repo())).toBe('3 changed · 2 untracked');
-    expect(countsLabel(repo({ counts: { changed: 0, staged: 0, unstaged: 0, untracked: 1, conflicted: 0 } }))).toBe(
+    expect(countsLabel(repo(), m)).toBe('3 changed · 2 untracked');
+    expect(countsLabel(repo({ counts: { changed: 0, staged: 0, unstaged: 0, untracked: 1, conflicted: 0 } }), m)).toBe(
       '1 untracked',
     );
-    expect(countsLabel(repo({ clean: true, counts: { changed: 0, staged: 0, unstaged: 0, untracked: 0, conflicted: 0 } }))).toBe(
+    expect(countsLabel(repo({ clean: true, counts: { changed: 0, staged: 0, unstaged: 0, untracked: 0, conflicted: 0 } }), m)).toBe(
       'clean',
     );
   });
 
   it('sync', () => {
-    expect(syncLabel(repo())).toBe('↑2 ↓1');
-    expect(syncLabel(repo({ sync: { state: 'tracking', upstream: 'o/m', ahead: 0, behind: 4 } }))).toBe('↓4');
-    expect(syncLabel(repo({ sync: { state: 'tracking', upstream: 'o/m', ahead: 0, behind: 0 } }))).toBe('up to date');
-    expect(syncLabel(repo({ sync: { state: 'none' } }))).toBe('no upstream');
-    expect(syncLabel(repo({ sync: { state: 'gone', upstream: 'o/m' } }))).toBe('upstream gone');
-    expect(syncDescription(repo())).toContain('as of your last fetch');
+    expect(syncLabel(repo(), m)).toBe('↑2 ↓1');
+    expect(syncLabel(repo({ sync: { state: 'tracking', upstream: 'o/m', ahead: 0, behind: 4 } }), m)).toBe('↓4');
+    expect(syncLabel(repo({ sync: { state: 'tracking', upstream: 'o/m', ahead: 0, behind: 0 } }), m)).toBe('up to date');
+    expect(syncLabel(repo({ sync: { state: 'none' } }), m)).toBe('no upstream');
+    expect(syncLabel(repo({ sync: { state: 'gone', upstream: 'o/m' } }), m)).toBe('upstream gone');
+    expect(syncDescription(repo(), m)).toContain('as of your last fetch');
   });
 
   it('checkedAgo', () => {
-    expect(checkedAgo(10_000, 10_500)).toBe('just now');
-    expect(checkedAgo(10_000, 22_000)).toBe('12 s ago');
-    expect(checkedAgo(0, 3 * 60_000)).toBe('3 min ago');
-    expect(checkedAgo(0, 2 * 3_600_000)).toBe('2 h ago');
-    expect(checkedAgo(5_000, 1_000)).toBe('just now');
+    expect(checkedAgo(10_000, 10_500, m)).toBe('just now');
+    expect(checkedAgo(10_000, 22_000, m)).toBe('12 s ago');
+    expect(checkedAgo(0, 3 * 60_000, m)).toBe('3 min ago');
+    expect(checkedAgo(0, 2 * 3_600_000, m)).toBe('2 h ago');
+    expect(checkedAgo(5_000, 1_000, m)).toBe('just now');
   });
 
   it('tooltip covers every state and mentions the main branch', () => {
-    expect(gitTooltip(repo(), null)).toContain('Main branch: main');
-    expect(gitTooltip(repo({ mainBranch: null }), null)).toContain('Main branch: not detected');
-    expect(gitTooltip({ state: 'unavailable', reason: 'git not found', checkedAt: 1 }, null)).toBe(
+    expect(gitTooltip(repo(), null, m)).toContain('Main branch: main');
+    expect(gitTooltip(repo({ mainBranch: null }), null, m)).toContain('Main branch: not detected');
+    expect(gitTooltip({ state: 'unavailable', reason: 'git not found', checkedAt: 1 }, null, m)).toBe(
       'Git unavailable: git not found',
     );
-    expect(gitTooltip(null, null)).toBe('Checking Git status…');
-    expect(gitTooltip(null, { code: 'X', message: 'boom' })).toContain('boom');
+    expect(gitTooltip(null, null, m)).toBe('Checking Git status…');
+    expect(gitTooltip(null, { code: 'X', message: 'boom' }, m)).toContain('boom');
+  });
+
+  it('French labels', () => {
+    expect(countsLabel(repo(), fr)).toBe('3 modifiés · 2 non suivis');
+    expect(syncLabel(repo({ sync: { state: 'none' } }), fr)).toBe('aucune branche amont');
+    expect(checkedAgo(0, 3 * 60_000, fr)).toBe('il y a 3 min');
+    expect(gitTooltip(repo({ mainBranch: null }), null, fr)).toContain('Branche principale : non détectée');
   });
 });
 

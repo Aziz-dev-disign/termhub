@@ -2,6 +2,9 @@ import type { AgentType, SessionStatus, TermHubSession } from '@termhub/shared';
 import { LIVE_SESSION_STATUSES, MAX_STARTUP_COMMAND_LENGTH } from '@termhub/shared/constants';
 
 import type { IndicatorState } from '@renderer/components/ui/status-indicator';
+import type { Messages } from '@renderer/lib/i18n/messages';
+
+type ValidationMessages = Messages['sessions']['validation'];
 
 export type StatusBadgeVariant = 'success' | 'secondary' | 'outline' | 'warning' | 'destructive';
 
@@ -10,43 +13,29 @@ export type StatusBadgeVariant = 'success' | 'secondary' | 'outline' | 'warning'
  * status: running = success, detached = neutral, process_exited = muted,
  * recovery_required = warning, error = destructive. `running` only means the
  * tmux session exists with a client attached, never that an agent is busy.
+ * Texts (label, short, description) live in `m.sessions.status`.
  */
 export const SESSION_STATUS_META: Record<
   SessionStatus,
-  { label: string; short: string; description: string; variant: StatusBadgeVariant; indicator: IndicatorState }
+  { variant: StatusBadgeVariant; indicator: IndicatorState }
 > = {
   running: {
-    label: 'Running',
-    short: 'Running',
-    description: 'The tmux session exists and a terminal view is attached.',
     variant: 'success',
     indicator: 'running',
   },
   detached: {
-    label: 'Detached',
-    short: 'Detached',
-    description: 'The tmux session is running with no terminal view attached.',
     variant: 'secondary',
     indicator: 'detached',
   },
   process_exited: {
-    label: 'Process exited',
-    short: 'Exited',
-    description: 'The process exited. The tmux session no longer exists.',
     variant: 'outline',
     indicator: 'process_exited',
   },
   recovery_required: {
-    label: 'Recovery required',
-    short: 'Lost',
-    description: 'Lost with its tmux server (Mac restart or tmux server stopped). It can be restarted, not restored.',
     variant: 'warning',
     indicator: 'recovery_required',
   },
   error: {
-    label: 'Error',
-    short: 'Error',
-    description: 'The last operation on this session failed.',
     variant: 'destructive',
     indicator: 'error',
   },
@@ -72,10 +61,10 @@ export function isLiveSession(session: Pick<TermHubSession, 'status'>): boolean 
 /** Mirrors SessionNameSchema (trimmed, 1..100). Main validates again. */
 export const SESSION_NAME_MAX_LENGTH = 100;
 
-export function validateSessionName(value: string): string | null {
+export function validateSessionName(value: string, m: ValidationMessages): string | null {
   const trimmed = value.trim();
-  if (trimmed.length === 0) return 'Enter a name.';
-  if (trimmed.length > SESSION_NAME_MAX_LENGTH) return `At most ${SESSION_NAME_MAX_LENGTH} characters.`;
+  if (trimmed.length === 0) return m.enterName;
+  if (trimmed.length > SESSION_NAME_MAX_LENGTH) return m.atMost(SESSION_NAME_MAX_LENGTH);
   return null;
 }
 
@@ -83,20 +72,21 @@ export function validateSessionName(value: string): string | null {
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
 /** Mirrors StartupCommandSchema (trimmed, 1..MAX, no control characters). Main validates again. */
-export function validateStartupCommand(value: string): string | null {
+export function validateStartupCommand(value: string, m: ValidationMessages): string | null {
   // Same order as StartupCommandSchema: control characters are checked before trimming.
-  if (CONTROL_CHARS.test(value)) return 'One command line only: control characters (newline, tab, escape) are not allowed.';
+  if (CONTROL_CHARS.test(value)) return m.controlChars;
   const trimmed = value.trim();
-  if (trimmed.length === 0) return 'Enter a command, or choose "Shell only".';
+  if (trimmed.length === 0) return m.enterCommand;
   if (trimmed.length > MAX_STARTUP_COMMAND_LENGTH) {
-    return `At most ${MAX_STARTUP_COMMAND_LENGTH} characters.`;
+    return m.atMost(MAX_STARTUP_COMMAND_LENGTH);
   }
   return null;
 }
 
 /**
  * "<prefix> N" with the first free N among `names` (mirrors Main's default:
- * "Shell N", "Claude N", "Codex N"; display only).
+ * "Shell N", "Claude N", "Codex N"; display only). Not translated: Main
+ * stores the session name in English and the preview must match it.
  */
 export function defaultSessionName(names: readonly string[], prefix = 'Shell'): string {
   const taken = new Set(names);
