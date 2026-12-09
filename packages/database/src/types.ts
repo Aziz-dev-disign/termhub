@@ -366,6 +366,37 @@ export interface AgentSessionsRepository {
   deleteBySession(sessionId: string): boolean;
 }
 
+// ---------------------------------------------------------------------------
+// Settings lot 2 — terminal appearance overrides (projects / sessions column)
+// ---------------------------------------------------------------------------
+
+export type AppearanceOverridesTarget = 'project' | 'session';
+
+/** A stored `appearance_overrides` value. Opaque JSON here: Main validates it. */
+export interface StoredAppearanceOverrides {
+  /** null when none is stored (SQL NULL) or when unreadable. */
+  value: JsonValue | null;
+  /** The stored text is not valid JSON (never thrown, never echoed). */
+  unreadable: boolean;
+}
+
+export interface AppearanceOverridesEntry extends StoredAppearanceOverrides {
+  id: string;
+}
+
+export interface AppearanceOverridesRepository {
+  /** null when the row does not exist. */
+  get(target: AppearanceOverridesTarget, id: string): StoredAppearanceOverrides | null;
+  /**
+   * Replaces the overrides of the row (null clears them). Never changes any
+   * other column. Returns false when the row does not exist. The caller
+   * checks that the row is readable first (unreadable rows are never written).
+   */
+  set(target: AppearanceOverridesTarget, id: string, value: JsonValue | null): boolean;
+  /** Rows holding a value (SQL NULL skipped), ordered by id. */
+  list(target: AppearanceOverridesTarget): AppearanceOverridesEntry[];
+}
+
 export interface TermHubDatabase {
   info(): DatabaseInfo;
   readonly preferences: PreferencesRepository;
@@ -374,6 +405,8 @@ export interface TermHubDatabase {
   readonly sessions: SessionsRepository;
   /** Phase 5. */
   readonly agentSessions: AgentSessionsRepository;
+  /** Settings lot 2. */
+  readonly appearanceOverrides: AppearanceOverridesRepository;
   /** Runs fn inside a SQLite transaction (rolled back if fn throws). */
   transaction<T>(fn: () => T): T;
   /**

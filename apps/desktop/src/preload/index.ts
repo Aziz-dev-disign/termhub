@@ -57,6 +57,14 @@ const InvokeChannel = {
   UpdatesGetStatus: 'updates:get-status',
   UpdatesCheckNow: 'updates:check-now',
   UpdatesSetEnabled: 'updates:set-enabled',
+  AppearanceGetState: 'appearance:get-state',
+  AppearanceSetGlobal: 'appearance:set-global',
+  AppearanceSetBehavior: 'appearance:set-behavior',
+  AppearanceSetProject: 'appearance:set-project',
+  AppearanceSetSession: 'appearance:set-session',
+  AppearanceSaveTheme: 'appearance:save-theme',
+  AppearanceDeleteTheme: 'appearance:delete-theme',
+  AppearanceExportTheme: 'appearance:export-theme',
 } as const satisfies typeof InvokeChannelMap;
 
 const SendChannel = {
@@ -74,6 +82,7 @@ const EventChannel = {
   SessionsChanged: 'sessions:changed',
   MenuCommand: 'menu:command',
   UpdatesChanged: 'updates:changed',
+  AppearanceChanged: 'appearance:changed',
 } as const satisfies typeof EventChannelMap;
 
 type EventChannelName = (typeof EventChannel)[keyof typeof EventChannel];
@@ -100,6 +109,17 @@ const api: TermHubApi = {
     checkNow: () => ipcRenderer.invoke(InvokeChannel.UpdatesCheckNow),
     setEnabled: (req) => ipcRenderer.invoke(InvokeChannel.UpdatesSetEnabled, req),
     onChanged: (listener) => subscribe(EventChannel.UpdatesChanged, listener),
+  },
+  appearance: {
+    getState: () => ipcRenderer.invoke(InvokeChannel.AppearanceGetState),
+    setGlobal: (req) => ipcRenderer.invoke(InvokeChannel.AppearanceSetGlobal, req),
+    setBehavior: (req) => ipcRenderer.invoke(InvokeChannel.AppearanceSetBehavior, req),
+    setProject: (req) => ipcRenderer.invoke(InvokeChannel.AppearanceSetProject, req),
+    setSession: (req) => ipcRenderer.invoke(InvokeChannel.AppearanceSetSession, req),
+    saveTheme: (req) => ipcRenderer.invoke(InvokeChannel.AppearanceSaveTheme, req),
+    deleteTheme: (req) => ipcRenderer.invoke(InvokeChannel.AppearanceDeleteTheme, req),
+    exportTheme: (req) => ipcRenderer.invoke(InvokeChannel.AppearanceExportTheme, req),
+    onChanged: (listener) => subscribe(EventChannel.AppearanceChanged, listener),
   },
   records: {
     listUnreadable: () => ipcRenderer.invoke(InvokeChannel.RecordsListUnreadable),

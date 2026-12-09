@@ -83,7 +83,7 @@ describe('openDatabase: file creation', () => {
 
   it('works in memory', () => {
     const db = openTestDb(':memory:');
-    expect(db.info()).toMatchObject({ path: ':memory:', appliedMigrations: 2, latestMigration: '0001_project_favorites' });
+    expect(db.info()).toMatchObject({ path: ':memory:', appliedMigrations: 3, latestMigration: '0002_appearance_overrides' });
     db.preferences.set('a', 1);
     expect(db.preferences.get('a')?.value).toBe(1);
   });
@@ -119,7 +119,7 @@ describe('openDatabase: schema and migrations', () => {
     expect(second.preferences.get('theme')?.value).toBe('dark');
     second.close();
     const third = openTestDb(file);
-    expect(third.info().appliedMigrations).toBe(2);
+    expect(third.info().appliedMigrations).toBe(3);
   });
 
   it('info() reports path, SQLite version and latest migration tag', () => {
@@ -130,7 +130,7 @@ describe('openDatabase: schema and migrations', () => {
     expect(info.sqliteVersion).toMatch(/^3\.\d+\.\d+$/);
     expect(info.appliedMigrations).toBe(journal.entries.length);
     expect(info.latestMigration).toBe(journal.entries.at(-1)?.tag);
-    expect(info.latestMigration).toBe('0001_project_favorites');
+    expect(info.latestMigration).toBe('0002_appearance_overrides');
   });
 
   it('applies a later migration on an existing database and reports its tag', () => {
@@ -139,12 +139,12 @@ describe('openDatabase: schema and migrations', () => {
 
     const folder = migrationsWithExtra('0001_extra', 'CREATE TABLE `extra` (`id` text PRIMARY KEY NOT NULL);');
     const db = openTestDb(file, folder);
-    expect(db.info()).toMatchObject({ appliedMigrations: 3, latestMigration: '0001_extra' });
+    expect(db.info()).toMatchObject({ appliedMigrations: 4, latestMigration: '0001_extra' });
     db.close();
 
     // An older build (journal without 0001) still opens it; the unknown tag is reported as null.
     const older = openTestDb(file);
-    expect(older.info()).toMatchObject({ appliedMigrations: 3, latestMigration: null });
+    expect(older.info()).toMatchObject({ appliedMigrations: 4, latestMigration: null });
   });
 
   it('a failing migration throws DatabaseMigrationError and leaves the schema at the previous version', () => {
@@ -162,12 +162,12 @@ describe('openDatabase: schema and migrations', () => {
     const raw = new Database(file, { readonly: true });
     try {
       expect(tableNames(raw)).not.toContain('half_done');
-      expect(count(raw, '__drizzle_migrations')).toBe(2);
+      expect(count(raw, '__drizzle_migrations')).toBe(3);
     } finally {
       raw.close();
     }
     const reopened = openTestDb(file);
-    expect(reopened.info()).toMatchObject({ appliedMigrations: 2, latestMigration: '0001_project_favorites' });
+    expect(reopened.info()).toMatchObject({ appliedMigrations: 3, latestMigration: '0002_appearance_overrides' });
     expect(reopened.preferences.get('keep')?.value).toBe('me');
   });
 

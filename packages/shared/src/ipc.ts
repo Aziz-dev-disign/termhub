@@ -1,4 +1,15 @@
 import { z } from 'zod';
+import type {
+  AppearanceState,
+  DeleteCustomThemeRequest,
+  ExportThemeRequest,
+  ExportThemeResult,
+  SaveCustomThemeRequest,
+  SetGlobalAppearanceRequest,
+  SetProjectAppearanceRequest,
+  SetSessionAppearanceRequest,
+  SetTerminalBehaviorRequest,
+} from './appearance';
 import type { IpcResult } from './result';
 import { PROJECT_COLORS, PROJECT_ICONS, type ProjectColor, type ProjectIcon } from './constants';
 
@@ -123,6 +134,15 @@ export const InvokeChannel = {
   UpdatesGetStatus: 'updates:get-status',
   UpdatesCheckNow: 'updates:check-now',
   UpdatesSetEnabled: 'updates:set-enabled',
+  // Settings lot 2 — terminal appearance and behavior
+  AppearanceGetState: 'appearance:get-state',
+  AppearanceSetGlobal: 'appearance:set-global',
+  AppearanceSetBehavior: 'appearance:set-behavior',
+  AppearanceSetProject: 'appearance:set-project',
+  AppearanceSetSession: 'appearance:set-session',
+  AppearanceSaveTheme: 'appearance:save-theme',
+  AppearanceDeleteTheme: 'appearance:delete-theme',
+  AppearanceExportTheme: 'appearance:export-theme',
 } as const;
 
 /** Renderer -> Main, fire-and-forget (ipcRenderer.send / ipcMain.on). */
@@ -146,6 +166,8 @@ export const EventChannel = {
   MenuCommand: 'menu:command',
   /** Post-MVP: the update check status changed (payload: UpdateStatus). */
   UpdatesChanged: 'updates:changed',
+  /** Settings lot 2: appearance state changed (payload: AppearanceState), sent to every window. */
+  AppearanceChanged: 'appearance:changed',
 } as const;
 
 export type InvokeChannelName = (typeof InvokeChannel)[keyof typeof InvokeChannel];
@@ -1127,6 +1149,22 @@ export interface TermHubApi {
     checkNow(): Promise<IpcResult<UpdateStatus>>;
     setEnabled(req: SetUpdatesEnabledRequest): Promise<IpcResult<UpdateStatus>>;
     onChanged(listener: (status: UpdateStatus) => void): Unsubscribe;
+  };
+  /**
+   * Settings lot 2: terminal appearance (Session > Project > Global) and
+   * behavior. Every mutation returns the full new state and also emits
+   * `onChanged` to all windows.
+   */
+  appearance: {
+    getState(): Promise<IpcResult<AppearanceState>>;
+    setGlobal(req: SetGlobalAppearanceRequest): Promise<IpcResult<AppearanceState>>;
+    setBehavior(req: SetTerminalBehaviorRequest): Promise<IpcResult<AppearanceState>>;
+    setProject(req: SetProjectAppearanceRequest): Promise<IpcResult<AppearanceState>>;
+    setSession(req: SetSessionAppearanceRequest): Promise<IpcResult<AppearanceState>>;
+    saveTheme(req: SaveCustomThemeRequest): Promise<IpcResult<AppearanceState>>;
+    deleteTheme(req: DeleteCustomThemeRequest): Promise<IpcResult<AppearanceState>>;
+    exportTheme(req: ExportThemeRequest): Promise<IpcResult<ExportThemeResult>>;
+    onChanged(listener: (state: AppearanceState) => void): Unsubscribe;
   };
   /** Phase 8 (review fix): unreadable rows that still hold a unique key. */
   records: {

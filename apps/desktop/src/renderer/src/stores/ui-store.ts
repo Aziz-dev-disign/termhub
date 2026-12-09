@@ -16,6 +16,12 @@ import { DEFAULT_SETTINGS_SECTION, type SettingsSectionId } from '@renderer/lib/
  */
 export type View = 'home' | 'workspace' | 'settings' | 'project';
 
+/** Settings lot 2: scope edited by Settings > Appearance > Terminal appearance. */
+export type AppearanceScopeSelection =
+  | { kind: 'global' }
+  | { kind: 'project'; projectId: string }
+  | { kind: 'session'; sessionId: string };
+
 interface UiState {
   view: View;
   navigate: (view: View) => void;
@@ -24,6 +30,10 @@ interface UiState {
   /** Shows Settings, on `section` when given (otherwise the last one shown). */
   openSettings: (section?: SettingsSectionId) => void;
   setSettingsSection: (section: SettingsSectionId) => void;
+  appearanceScope: AppearanceScopeSelection;
+  setAppearanceScope: (scope: AppearanceScopeSelection) => void;
+  /** Shows Settings > Appearance on `scope` (session / project menus). */
+  openAppearanceSettings: (scope: AppearanceScopeSelection) => void;
   /** Phase 6: global search palette (Cmd+K). */
   paletteOpen: boolean;
   openPalette: () => void;
@@ -36,6 +46,9 @@ export const useUiStore = create<UiState>()((set) => ({
   settingsSection: DEFAULT_SETTINGS_SECTION,
   openSettings: (section) => set((state) => ({ view: 'settings', settingsSection: section ?? state.settingsSection })),
   setSettingsSection: (section) => set({ settingsSection: section }),
+  appearanceScope: { kind: 'global' },
+  setAppearanceScope: (scope) => set({ appearanceScope: scope }),
+  openAppearanceSettings: (scope) => set({ view: 'settings', settingsSection: 'appearance', appearanceScope: scope }),
   paletteOpen: false,
   openPalette: () => set({ paletteOpen: true }),
   closePalette: () => set({ paletteOpen: false }),

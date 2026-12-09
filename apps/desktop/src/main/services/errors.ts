@@ -236,3 +236,35 @@ export class TerminalArtImageLimitError extends Error {
     super(`At most ${max} imported images are kept. Remove one before importing another.`);
   }
 }
+
+// ---------------------------------------------------------------------------
+// Settings lot 2 — terminal appearance. Same rule: user-safe messages only.
+// ---------------------------------------------------------------------------
+
+export class ThemeNotFoundError extends Error {
+  override readonly name = 'ThemeNotFoundError';
+  constructor() {
+    super('This terminal theme does not exist.');
+  }
+}
+
+export class ThemeExistsError extends Error {
+  override readonly name = 'ThemeExistsError';
+  constructor() {
+    super('A custom theme with this id already exists. Choose another id, or edit that theme.');
+  }
+}
+
+export class ThemeBuiltinError extends Error {
+  override readonly name = 'ThemeBuiltinError';
+  constructor() {
+    super('Built-in themes cannot be changed or deleted. Duplicate the theme to customize it.');
+  }
+}
+
+export class ThemeLimitError extends Error {
+  override readonly name = 'ThemeLimitError';
+  constructor(readonly max: number) {
+    super(`At most ${max} custom themes are kept. Delete one before adding another.`);
+  }
+}

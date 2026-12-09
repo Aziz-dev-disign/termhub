@@ -218,3 +218,23 @@
     opacity: 1;
   }
 }
+
+/* Settings lot 2: blinking cursor of the static terminal appearance preview. */
+@keyframes th-cursor-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+.th-cursor-blink {
+  animation: th-cursor-blink 1.2s step-end infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .th-cursor-blink {
+    animation: none;
+  }
+}

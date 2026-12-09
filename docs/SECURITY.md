@@ -100,7 +100,8 @@ function), `workspace.selectSession` and `projects.pickDirectory(req?)`.
 `terminal.createSession` / `terminal.listSessions` were removed. `ipcRenderer`,
 `IpcRendererEvent`, Node or Electron objects are never exposed; subscriptions
 return an unsubscribe function. Phase 5 adds `agents.list(req?)` and
-`agents.openDocs(req)` (no URL parameter). Channel names are redeclared locally and
+`agents.openDocs(req)` (no URL parameter). Settings lot 2 adds the
+`appearance.*` functions and `appearance.onChanged` (§14e). Channel names are redeclared locally and
 type-checked against the shared contract (`satisfies`).
 
 ## 7. Permission and navigation lockdown (`security/hardening.ts`)
@@ -479,6 +480,43 @@ environment), `services/agent-service.ts`, `services/session-service.ts`,
 - **Test-only hook `TERMHUB_GIT_PATH`**: absolute path of the git executable
   (e.g. a slow wrapper). Not absolute / not an executable file → `unavailable`.
   Not a user setting; must not be set in production.
+
+## 14e. Terminal appearance (Settings lot 2)
+
+- **Channels** (all `handleInvoke`, sender check + strict Zod schema from
+  `packages/shared/src/appearance.ts`): `appearance:get-state`,
+  `appearance:set-global`, `appearance:set-behavior`, `appearance:set-project`,
+  `appearance:set-session`, `appearance:save-theme`, `appearance:delete-theme`,
+  `appearance:export-theme`. Event `appearance:changed` (full `AppearanceState`)
+  is sent by Main to every window after each committed mutation. Preload:
+  `window.termhub.appearance.*` (invoke wrappers + `onChanged`, which returns
+  an unsubscribe function).
+- **Preferences only**: `services/appearance-service.ts` never touches tmux, a
+  process, a terminal buffer or an agent; the renderer applies the state to
+  xterm options.
+- **No executable content**: themes, appearance and behavior hold only hex
+  colors, bounded numbers, enums and short names (theme id = lower-case slug,
+  font = a name without quotes/commas/CSS). No path, command or environment
+  variable can be stored. Imported theme files are parsed and validated in the
+  renderer (`TerminalThemeSchema`, ≤ `MAX_THEME_FILE_BYTES`) and saved through
+  `appearance:save-theme`, which validates again.
+- **Storage**: global values in `preferences` (`terminal.appearance`,
+  `terminal.behavior`, `terminal.customThemes`); project / session overrides
+  in the nullable `appearance_overrides` column of the row itself (migration
+  `0002_appearance_overrides`), so deleting the row deletes them. Reading is
+  lenient: an invalid stored value falls back to the defaults (per field where
+  possible) and an invalid custom theme / override is ignored; the warning
+  names the key, field names or row id, never the stored value.
+- **Integrity rules**: built-in themes are immutable (`THEME_BUILTIN`); a
+  custom theme is replaced only with an explicit `replace: true`
+  (`THEME_EXISTS`); at most `MAX_CUSTOM_THEMES` (`THEME_LIMIT`); deleting a
+  custom theme requires an existing, different replacement and moves every
+  reference (global, projects, sessions) in one SQLite transaction.
+- **Export**: the renderer sends a theme id only; Main looks the theme up and
+  writes it through the native save dialog (sheet on the calling window, JSON
+  filter, default name `<id>.json`). The renderer never supplies a path and
+  only gets the base file name back. A built-in theme can be exported while
+  the database is unavailable; everything else returns `DATABASE_UNAVAILABLE`.
 
 ## 15. Future hardening (not implemented)
 

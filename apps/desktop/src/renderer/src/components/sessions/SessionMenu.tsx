@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import type { TermHubSession } from '@termhub/shared';
-import { Pencil, RotateCcw, Square, Trash2 } from 'lucide-react';
+import { Palette, Pencil, RotateCcw, Square, Trash2 } from 'lucide-react';
 
 import {
   DropdownMenu,
@@ -11,6 +11,7 @@ import {
 } from '@renderer/components/ui/dropdown-menu';
 import { isLiveSession } from '@renderer/lib/session-status';
 import { useSessionsStore, type SessionDialogState } from '@renderer/stores/sessions-store';
+import { useUiStore } from '@renderer/stores/ui-store';
 
 interface SessionMenuProps {
   session: TermHubSession;
@@ -59,6 +60,13 @@ export function SessionMenu({ session, open, onOpenChange, children }: SessionMe
         >
           <Pencil />
           Rename…
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          data-testid="session-action-appearance"
+          onSelect={() => useUiStore.getState().openAppearanceSettings({ kind: 'session', sessionId: session.id })}
+        >
+          <Palette />
+          Terminal appearance…
         </DropdownMenuItem>
         {live ? (
           <DropdownMenuItem

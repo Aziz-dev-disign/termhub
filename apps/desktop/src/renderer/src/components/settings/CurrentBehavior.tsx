@@ -1,7 +1,6 @@
 import { LIVE_WORKSPACE_TABS } from '@termhub/shared/constants';
 
 import { Panel, PanelContent, PanelHeader } from '@renderer/components/ui/panel';
-import { SCROLLBACK_LINES, TERMINAL_FONT_SIZE, TERMINAL_LINE_HEIGHT } from '@renderer/lib/terminal-defaults';
 
 import { Row } from './settings-ui';
 
@@ -41,30 +40,27 @@ export function WindowAndQuitPanel() {
   );
 }
 
+/**
+ * Terminal behavior that stays fixed (Settings lot 2 made font, colors,
+ * cursor, scrollback, scrolling, copy on selection and the Option key
+ * configurable: they are no longer listed here).
+ */
 export function TerminalDefaultsPanel() {
   return (
     <Panel data-testid="settings-terminal-defaults">
-      <PanelHeader title="Current behavior" description="These terminal options are not configurable yet." />
+      <PanelHeader title="Current behavior" description="These terminal behaviors are not configurable." />
       <PanelContent>
         <dl>
-          <Row label="Font">
-            <span className="text-sm text-foreground/90">
-              JetBrains Mono (Menlo when unavailable), {TERMINAL_FONT_SIZE} px, line height {TERMINAL_LINE_HEIGHT}
-            </span>
-          </Row>
-          <Row label="Cursor">
-            <span className="text-sm text-foreground/90">Blinking block</span>
-          </Row>
-          <Row label="Scrollback">
-            <span className="text-sm text-foreground/90">
-              {SCROLLBACK_LINES.toLocaleString('en-US')} lines in the view; tmux keeps the session history
-            </span>
-          </Row>
-          <Row label="Option key">
-            <span className="text-sm text-foreground/90">Acts as Meta (Esc prefix), as in most terminals</span>
-          </Row>
           <Row label="Dropped files">
             <span className="text-sm text-foreground/90">Their quoted path is inserted, never run</span>
+          </Row>
+          <Row label="Clear (⇧⌘K)">
+            <span className="text-sm text-foreground/90">
+              Clears the terminal view only; the tmux session history is kept
+            </span>
+          </Row>
+          <Row label="Font, colors, cursor">
+            <span className="text-sm text-foreground/90">Settings › Appearance › Terminal appearance</span>
           </Row>
         </dl>
       </PanelContent>

@@ -5,6 +5,7 @@ import { IconButton } from '@renderer/components/ui/icon-button';
 import { Kbd } from '@renderer/components/ui/kbd';
 import { ScrollArea } from '@renderer/components/ui/scroll-area';
 import { TerminalArtSettings } from '@renderer/components/settings/TerminalArtSettings';
+import { TerminalAppearanceSettings } from '@renderer/components/settings/appearance/TerminalAppearanceSettings';
 import { UpdatesSection } from '@renderer/components/updates/UpdatesSection';
 import { SETTINGS_SECTIONS, settingsSectionInfo, type SettingsSectionId } from '@renderer/lib/settings-sections';
 import { cn } from '@renderer/lib/utils';
@@ -14,6 +15,7 @@ import { AgentsSection } from './AgentsSection';
 import { TerminalDefaultsPanel, WindowAndQuitPanel, WorkspaceDefaultsPanel } from './CurrentBehavior';
 import { DiagnosticsSection } from './DiagnosticsSection';
 import { ShortcutsSection } from './ShortcutsSection';
+import { TerminalBehaviorSettings } from './TerminalBehaviorSettings';
 
 const SECTION_ICONS: Record<SettingsSectionId, ComponentType<{ className?: string }>> = {
   general: Settings2,
@@ -35,9 +37,19 @@ function sectionContent(id: SettingsSectionId): ReactNode {
         </>
       );
     case 'appearance':
-      return <TerminalArtSettings />;
+      return (
+        <>
+          <TerminalAppearanceSettings />
+          <TerminalArtSettings />
+        </>
+      );
     case 'terminal':
-      return <TerminalDefaultsPanel />;
+      return (
+        <>
+          <TerminalBehaviorSettings />
+          <TerminalDefaultsPanel />
+        </>
+      );
     case 'agents':
       return <AgentsSection />;
     case 'workspace':

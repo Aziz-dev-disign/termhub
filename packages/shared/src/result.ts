@@ -50,6 +50,15 @@ export type IpcErrorCode =
   | 'TERMINAL_ART_IMAGE_NOT_FOUND'
   /** importImage refused: the maximum number of imported images is already reached. */
   | 'TERMINAL_ART_IMAGE_LIMIT'
+  // Settings lot 2 — terminal appearance
+  /** The referenced terminal theme exists neither as a built-in nor as a custom theme. */
+  | 'THEME_NOT_FOUND'
+  /** saveTheme refused: a custom theme with this id exists and `replace` was false. */
+  | 'THEME_EXISTS'
+  /** saveTheme / deleteTheme refused: built-in themes are immutable. */
+  | 'THEME_BUILTIN'
+  /** saveTheme refused: MAX_CUSTOM_THEMES custom themes already exist. */
+  | 'THEME_LIMIT'
   | 'INTERNAL_ERROR';
 
 export interface IpcError {

@@ -38,6 +38,12 @@ export const projects = sqliteTable('projects', {
   createdAt: integer('created_at', { mode: 'number' }).notNull(),
   updatedAt: integer('updated_at', { mode: 'number' }).notNull(),
   sortOrder: integer('sort_order', { mode: 'number' }).notNull().default(0),
+  /**
+   * Settings lot 2 (0002_appearance_overrides): terminal appearance overrides
+   * of the project as JSON text (validated by Main), SQL NULL = none. Never
+   * exposed through the Project IPC type; deleted with the row.
+   */
+  appearanceOverrides: text('appearance_overrides'),
 });
 
 export const sessions = sqliteTable(
@@ -58,6 +64,8 @@ export const sessions = sqliteTable(
     createdAt: integer('created_at', { mode: 'number' }).notNull(),
     updatedAt: integer('updated_at', { mode: 'number' }).notNull(),
     lastActiveAt: integer('last_active_at', { mode: 'number' }),
+    /** Settings lot 2: same as projects.appearance_overrides, for the session. */
+    appearanceOverrides: text('appearance_overrides'),
   },
   (t) => [
     index('sessions_project_id_idx').on(t.projectId),

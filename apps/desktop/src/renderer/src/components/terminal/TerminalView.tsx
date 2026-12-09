@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Terminal, type ITheme } from '@xterm/xterm';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Terminal } from '@xterm/xterm';
+import type { TerminalAppearance, TerminalBehavior, TerminalTheme } from '@termhub/shared';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon, type ISearchOptions } from '@xterm/addon-search';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
@@ -11,11 +12,12 @@ import { getTermHubApi } from '@renderer/lib/termhub-api';
 import { dropText } from '@renderer/lib/shell-quote';
 import { subscribeTerminalData } from '@renderer/lib/terminal-data-bus';
 import {
-  SCROLLBACK_LINES,
-  TERMINAL_FONT_FAMILY,
-  TERMINAL_FONT_SIZE,
-  TERMINAL_LINE_HEIGHT,
-} from '@renderer/lib/terminal-defaults';
+  fontLoadDescriptors,
+  fontMetricsKey,
+  liveTerminalOptions,
+  metricsChanged,
+  type LiveTerminalOptions,
+} from '@renderer/lib/terminal-appearance';
 import { registerTerminal, rememberFit, setCellSize } from '@renderer/lib/terminal-registry';
 import { cn } from '@renderer/lib/utils';
 import { useTerminalArtStore } from '@renderer/stores/terminal-art-store';
@@ -40,43 +42,6 @@ const SEARCH_DECORATIONS: NonNullable<ISearchOptions['decorations']> = {
   activeMatchColorOverviewRuler: '#E5B567',
 };
 
-const TERMINAL_BACKGROUND = '#171719';
-
-const BASE_TERMINAL_THEME: Omit<ITheme, 'background'> = {
-  foreground: '#F4F4F5',
-  cursor: '#9B80F5',
-  cursorAccent: '#171719',
-  selectionBackground: 'rgba(155, 128, 245, 0.35)',
-  selectionInactiveBackground: 'rgba(155, 128, 245, 0.2)',
-  black: '#252529',
-  red: '#F06C6C',
-  green: '#55C58A',
-  yellow: '#E5B567',
-  blue: '#6CA0F0',
-  magenta: '#9B80F5',
-  cyan: '#5FC4D0',
-  white: '#D4D4D8',
-  brightBlack: '#85858F',
-  brightRed: '#FF8A8A',
-  brightGreen: '#74D9A2',
-  brightYellow: '#F0CA8A',
-  brightBlue: '#8DB8F7',
-  brightMagenta: '#B7A2F8',
-  brightCyan: '#86D7E0',
-  brightWhite: '#F4F4F5',
-};
-
-/**
- * Phase 12 (accepted extension, 2026-12-08): when Terminal Art is enabled
- * and has a rendered image, xterm's OWN background becomes transparent so
- * the independent CSS layer behind it (TerminalArtBackdrop, in PaneView)
- * shows through untouched cells. This only changes a theme color — no data
- * ever crosses into or out of the tmux/xterm data stream because of it.
- */
-function terminalTheme(transparentBackground: boolean): ITheme {
-  return { ...BASE_TERMINAL_THEME, background: transparentBackground ? 'rgba(0, 0, 0, 0)' : TERMINAL_BACKGROUND };
-}
-
 interface TerminalViewProps {
   /** Workspace pane owning this terminal (size reporting, action registry). */
   paneId: string;
@@ -96,14 +61,26 @@ interface TerminalViewProps {
    * by the difference. The pane re-attaches at the fitted size.
    */
   onAttachSizeMismatch?: () => void;
+  /**
+   * Settings lot 2: effective appearance of this terminal's session, its
+   * theme and the global behavior. Changes are applied live through
+   * `term.options` — the Terminal, its tmux client, its buffer and its
+   * scrollback are kept. `behavior.scrollback` only applies to terminals
+   * created afterwards.
+   */
+  appearance: TerminalAppearance;
+  theme: TerminalTheme;
+  behavior: TerminalBehavior;
   className?: string;
 }
 
-/** Waits until the terminal font is usable so xterm measures cells correctly. */
-async function waitForTerminalFont(): Promise<void> {
+/**
+ * Waits until the terminal fonts (chosen + bundled fallback, regular and bold
+ * weights) are usable so xterm measures cells correctly.
+ */
+async function waitForTerminalFont(appearance: TerminalAppearance): Promise<void> {
   try {
-    await document.fonts.load(`${TERMINAL_FONT_SIZE}px "JetBrains Mono"`);
-    await document.fonts.load(`bold ${TERMINAL_FONT_SIZE}px "JetBrains Mono"`);
+    await Promise.all(fontLoadDescriptors(appearance).map((font) => document.fonts.load(font)));
     await document.fonts.ready;
   } catch {
     // Font loading failure is non-fatal: xterm falls back to the next family.
@@ -172,6 +149,9 @@ export function TerminalView({
   autoFocus = true,
   onFirstOutput,
   onAttachSizeMismatch,
+  appearance,
+  theme,
+  behavior,
   className,
 }: TerminalViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -188,8 +168,24 @@ export function TerminalView({
   const [dropActive, setDropActive] = useState(false);
 
   const terminalArtActive = useTerminalArtStore((s) => Boolean(s.preferences?.enabled && s.rendered?.available));
-  const terminalArtActiveRef = useRef(terminalArtActive);
-  terminalArtActiveRef.current = terminalArtActive;
+
+  // Settings lot 2: options derived from the effective appearance. Terminal
+  // Art (Phase 12) keeps making xterm's own background transparent.
+  const liveOptions = useMemo(
+    () => liveTerminalOptions(appearance, theme, behavior, { transparentBackground: terminalArtActive }),
+    [appearance, theme, behavior, terminalArtActive],
+  );
+  const liveOptionsRef = useRef(liveOptions);
+  liveOptionsRef.current = liveOptions;
+  const appearanceRef = useRef(appearance);
+  appearanceRef.current = appearance;
+  const behaviorRef = useRef(behavior);
+  behaviorRef.current = behavior;
+  /** Options last applied to xterm, and the font metrics its cells were measured with. */
+  const appliedOptionsRef = useRef<LiveTerminalOptions | null>(null);
+  const metricsKeyRef = useRef(fontMetricsKey(appearance));
+  /** Refit + tmux resize of the mounted terminal (set by the creation effect). */
+  const refitRef = useRef<(() => void) | null>(null);
 
   const autoFocusRef = useRef(autoFocus);
   autoFocusRef.current = autoFocus;
@@ -269,25 +265,24 @@ export function TerminalView({
     let disposed = false;
     const cleanups: Array<() => void> = [];
 
+    const createdOptions = liveOptionsRef.current;
+    const createdAppearance = appearanceRef.current;
     const term = new Terminal({
       // Must equal the attach size: the attach snapshot positions rows
       // absolutely for that size. Fitting to the container happens afterwards
       // and resizes both xterm (reflow) and the tmux pane.
       cols: initialSize.cols,
       rows: initialSize.rows,
-      fontFamily: TERMINAL_FONT_FAMILY,
-      fontSize: TERMINAL_FONT_SIZE,
-      lineHeight: TERMINAL_LINE_HEIGHT,
-      cursorBlink: true,
-      cursorStyle: 'block',
+      ...createdOptions,
       // Required by `term.unicode` (Unicode11Addon) and by the decorations
       // API the SearchAddon uses to highlight matches.
       allowProposedApi: true,
-      scrollback: SCROLLBACK_LINES,
-      macOptionIsMeta: true,
-      theme: terminalTheme(terminalArtActiveRef.current),
+      // Fixed for this terminal's lifetime (Settings > Terminal says so).
+      scrollback: behaviorRef.current.scrollback,
     });
     termRef.current = term;
+    appliedOptionsRef.current = createdOptions;
+    metricsKeyRef.current = fontMetricsKey(createdAppearance);
     const fitAddon = new FitAddon();
     const searchAddon = new SearchAddon();
     searchAddonRef.current = searchAddon;
@@ -444,8 +439,8 @@ export function TerminalView({
         return;
       }
       const { cols, rows } = term;
-      setCellSize(container.clientWidth / cols, container.clientHeight / rows);
-      rememberFit(container.clientWidth, container.clientHeight, { cols, rows });
+      setCellSize(metricsKeyRef.current, container.clientWidth / cols, container.clientHeight / rows);
+      rememberFit(metricsKeyRef.current, container.clientWidth, container.clientHeight, { cols, rows });
       if (!firstFitChecked) {
         firstFitChecked = true;
         if (cols !== initialSize.cols || rows !== initialSize.rows) {
@@ -482,12 +477,40 @@ export function TerminalView({
       container.removeEventListener('focusout', onFocusOut);
     });
 
-    void waitForTerminalFont().then(() => {
+    let opened = false;
+    refitRef.current = () => {
+      if (opened) fitAndResize();
+    };
+    cleanups.push(() => {
+      refitRef.current = null;
+    });
+
+    void waitForTerminalFont(createdAppearance).then(() => {
       if (disposed) return;
       term.open(container);
+      opened = true;
       fitAndResize();
       resizeObserver.observe(container);
       if (autoFocusRef.current) term.focus();
+    });
+
+    // Copy on selection (Settings > Terminal): after a MOUSE selection in
+    // this focused terminal, copy it through the usual copy path. Keyboard
+    // selections (Cmd+A) are not copied implicitly.
+    let copyTimer: ReturnType<typeof setTimeout> | undefined;
+    const onMouseUp = (event: MouseEvent): void => {
+      if (event.button !== 0 || !behaviorRef.current.copyOnSelection) return;
+      clearTimeout(copyTimer);
+      // xterm finalizes the selection in its own mouseup handler.
+      copyTimer = setTimeout(() => {
+        if (disposed || !behaviorRef.current.copyOnSelection) return;
+        if (term.hasSelection() && container.contains(document.activeElement)) copySelection(term);
+      }, 0);
+    };
+    container.addEventListener('mouseup', onMouseUp);
+    cleanups.push(() => {
+      clearTimeout(copyTimer);
+      container.removeEventListener('mouseup', onMouseUp);
     });
 
     // Files dropped from the Finder: their quoted paths are TYPED at the
@@ -557,11 +580,43 @@ export function TerminalView({
   // initialSize is fixed for a given client (the view is keyed by clientId).
   }, [clientId, paneId]);
 
-  // Toggling Terminal Art on/off while this terminal is already open updates
-  // its background live, without recreating the instance.
+  // Appearance / behavior changes (Settings, or Terminal Art on/off) update
+  // the open terminal live, without recreating it: only xterm options change
+  // (never the tmux client, the buffer or the scrollback). A font metric
+  // change waits for the font, then refits through the normal path, which
+  // resizes the tmux pane exactly like a window resize.
   useEffect(() => {
-    if (termRef.current) termRef.current.options.theme = terminalTheme(terminalArtActive);
-  }, [terminalArtActive]);
+    const term = termRef.current;
+    const previous = appliedOptionsRef.current;
+    if (!term || !previous || previous === liveOptions) return;
+    const next = liveOptions;
+    const nextAppearance = appearance;
+    const apply = (): void => {
+      const current = appliedOptionsRef.current ?? previous;
+      const changed: Partial<LiveTerminalOptions> = {};
+      for (const key of Object.keys(next) as Array<keyof LiveTerminalOptions>) {
+        if (current[key] !== next[key]) Object.assign(changed, { [key]: next[key] });
+      }
+      term.options = changed;
+      appliedOptionsRef.current = next;
+      if (metricsChanged(current, next)) {
+        metricsKeyRef.current = fontMetricsKey(nextAppearance);
+        refitRef.current?.();
+      }
+    };
+    if (!metricsChanged(previous, next)) {
+      apply();
+      return;
+    }
+    let cancelled = false;
+    void waitForTerminalFont(nextAppearance).then(() => {
+      if (!cancelled && termRef.current === term) apply();
+    });
+    return () => {
+      cancelled = true;
+    };
+    // `appearance` changes always come with a new `liveOptions` (derived from it).
+  }, [liveOptions]);
 
   const scrollToBottom = (): void => {
     termRef.current?.scrollToBottom();

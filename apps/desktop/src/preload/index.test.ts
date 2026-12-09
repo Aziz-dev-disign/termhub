@@ -115,3 +115,40 @@ describe('preload update notice API (post-MVP)', () => {
     expect(handlers.size).toBe(0);
   });
 });
+
+describe('preload Settings lot 2 appearance API', () => {
+  const projectId = '3b241101-e2bb-4255-8caf-4136c566a962';
+  it('appearance.getState invokes appearance:get-state without payload', async () => {
+    await api.appearance.getState();
+    expect(invoke).toHaveBeenLastCalledWith('appearance:get-state');
+  });
+
+  it.each([
+    ['setGlobal', 'appearance:set-global', { patch: { fontSize: 14 } }],
+    ['setBehavior', 'appearance:set-behavior', { patch: { copyOnSelection: true } }],
+    ['setProject', 'appearance:set-project', { projectId, overrides: { themeId: 'nord' } }],
+    ['setSession', 'appearance:set-session', { sessionId: projectId, overrides: {} }],
+    ['deleteTheme', 'appearance:delete-theme', { themeId: 'mine', replacementThemeId: 'termhub' }],
+    ['exportTheme', 'appearance:export-theme', { themeId: 'nord' }],
+  ] as const)('appearance.%s invokes %s with the request only', async (method, channel, req) => {
+    await (api.appearance[method] as (r: unknown) => Promise<unknown>)(req);
+    expect(invoke).toHaveBeenLastCalledWith(channel, req);
+  });
+
+  it('appearance.saveTheme invokes appearance:save-theme with the request only', async () => {
+    const req = { theme: { id: 'x' } as never, replace: false };
+    await api.appearance.saveTheme(req);
+    expect(invoke).toHaveBeenLastCalledWith('appearance:save-theme', req);
+  });
+
+  it('appearance.onChanged forwards the payload only and removes its listener on unsubscribe', () => {
+    const received: unknown[] = [];
+    const unsubscribe = api.appearance.onChanged((state) => received.push(state));
+    const handlers = listeners.get('appearance:changed')!;
+    expect(handlers.size).toBe(1);
+    for (const handler of handlers) handler({ sender: 'ipc-event' }, { global: {} });
+    expect(received).toEqual([{ global: {} }]);
+    unsubscribe();
+    expect(handlers.size).toBe(0);
+  });
+});
