@@ -15,6 +15,16 @@ const anyDialogOpen = (): boolean =>
   useSessionsStore.getState().dialog !== null ||
   useUiStore.getState().paletteOpen;
 
+/**
+ * An overlay with its own Escape handling is open (Settings dialogs and menus
+ * keep their state locally, e.g. the theme editor): Escape closes it, not
+ * Settings.
+ */
+const overlayOpen = (): boolean =>
+  document.querySelector(
+    '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"]',
+  ) !== null;
+
 /** Cmd+N: new session dialog, preselecting the selected project. */
 function openNewSession(): void {
   const { projects, selectedProjectId } = useProjectsStore.getState();
@@ -173,7 +183,9 @@ export function useGlobalShortcuts(): void {
         view === 'settings' &&
         !event.defaultPrevented &&
         !anyDialogOpen() &&
-        !(event.target instanceof HTMLInputElement)
+        !overlayOpen() &&
+        !(event.target instanceof HTMLInputElement) &&
+        !(event.target instanceof HTMLSelectElement)
       ) {
         event.preventDefault();
         navigate('workspace');

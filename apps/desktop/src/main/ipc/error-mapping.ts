@@ -24,6 +24,10 @@ import {
   SessionRecordNotFoundError,
   TerminalArtImageLimitError,
   TerminalArtImageNotFoundError,
+  ThemeBuiltinError,
+  ThemeExistsError,
+  ThemeLimitError,
+  ThemeNotFoundError,
   TooManyClientsError,
   UnreadableProjectInUseError,
   WorkingDirectoryInvalidError,
@@ -86,6 +90,11 @@ const MAPPINGS: ReadonlyArray<readonly [ErrorClass, string, IpcErrorCode, string
   // Phase 12 — Terminal Art.
   [TerminalArtImageNotFoundError, 'TerminalArtImageNotFoundError', 'TERMINAL_ART_IMAGE_NOT_FOUND'],
   [TerminalArtImageLimitError, 'TerminalArtImageLimitError', 'TERMINAL_ART_IMAGE_LIMIT'],
+  // Settings lot 2 — terminal appearance.
+  [ThemeNotFoundError, 'ThemeNotFoundError', 'THEME_NOT_FOUND'],
+  [ThemeExistsError, 'ThemeExistsError', 'THEME_EXISTS'],
+  [ThemeBuiltinError, 'ThemeBuiltinError', 'THEME_BUILTIN'],
+  [ThemeLimitError, 'ThemeLimitError', 'THEME_LIMIT'],
 ];
 
 /**

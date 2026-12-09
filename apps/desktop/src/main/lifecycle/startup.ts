@@ -12,7 +12,7 @@ import {
 } from '@termhub/agents';
 import { openDatabase } from '@termhub/database';
 import { createGitClient } from '@termhub/git';
-import { EventChannel, type SessionsChangedEvent, type UpdateStatus } from '@termhub/shared';
+import { EventChannel, type AppearanceState, type SessionsChangedEvent, type UpdateStatus } from '@termhub/shared';
 import {
   buildTmuxConfig,
   createTerminalEngine,
@@ -29,6 +29,7 @@ import { buildDevCsp, installCspHeaders, PRODUCTION_CSP } from '../security/csp'
 import { denyAllPermissions, installGlobalWebContentsGuard } from '../security/hardening';
 import { SenderValidator } from '../security/sender';
 import { AgentService } from '../services/agent-service';
+import { AppearanceService } from '../services/appearance-service';
 import type { AppContext } from '../services/app-context';
 import { ClaudeUsageService } from '../services/claude-usage-service';
 import { DatabaseRecovery } from '../services/database-recovery';
@@ -316,6 +317,12 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     }),
     claudeUsage: new ClaudeUsageService({ database }),
     terminalArt: new TerminalArtService({ database, artDir: join(app.getPath('userData'), TERMINAL_ART_DIR_NAME) }),
+    // Settings lot 2: preferences only (never touches tmux, processes or terminal buffers).
+    appearance: new AppearanceService({
+      database,
+      logger: createLogger('appearance'),
+      broadcast: broadcastAppearanceChanged,
+    }),
   };
 }
 
@@ -337,6 +344,15 @@ function broadcastUpdatesChanged(status: UpdateStatus): void {
     const contents = window.webContents;
     if (contents.isDestroyed()) continue;
     contents.send(EventChannel.UpdatesChanged, status);
+  }
+}
+
+/** Settings lot 2: `appearance:changed` (full state) to every window (all are created by us and trusted). */
+function broadcastAppearanceChanged(state: AppearanceState): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    const contents = window.webContents;
+    if (contents.isDestroyed()) continue;
+    contents.send(EventChannel.AppearanceChanged, state);
   }
 }
 

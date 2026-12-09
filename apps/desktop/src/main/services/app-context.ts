@@ -2,6 +2,7 @@ import type { AppConfig } from '../config';
 import type { createLogger } from '../logger';
 import type { SenderValidator } from '../security/sender';
 import type { AgentService } from './agent-service';
+import type { AppearanceService } from './appearance-service';
 import type { ClaudeUsageService } from './claude-usage-service';
 import type { DatabaseRecovery } from './database-recovery';
 import type { DatabaseService } from './database-service';
@@ -51,4 +52,6 @@ export interface AppContext {
   readonly claudeUsage: ClaudeUsageService;
   /** Phase 12: background ASCII art preferences, imported images, rendering (v1 reduced scope). */
   readonly terminalArt: TerminalArtService;
+  /** Settings lot 2: terminal appearance (Session > Project > Global) and behavior preferences. */
+  readonly appearance: AppearanceService;
 }

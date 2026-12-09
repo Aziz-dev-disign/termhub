@@ -7,9 +7,12 @@ import { TerminalView } from '@renderer/components/terminal/TerminalView';
 import { IconButton } from '@renderer/components/ui/icon-button';
 import { StatusIndicator } from '@renderer/components/ui/status-indicator';
 import { usePaneSession, type PaneSession } from '@renderer/hooks/use-shown-session';
+import { useTerminalAppearance } from '@renderer/hooks/use-terminal-appearance';
 import { PANE_STATE_META } from '@renderer/lib/pane-state-meta';
+import { fontMetricsKey } from '@renderer/lib/terminal-appearance';
 import { estimateTerminalSize, terminalActions } from '@renderer/lib/terminal-registry';
 import { cn } from '@renderer/lib/utils';
+import { useTerminalArtStore } from '@renderer/stores/terminal-art-store';
 import { useTerminalStore } from '@renderer/stores/terminal-store';
 import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 
@@ -82,6 +85,12 @@ export function PaneView({ paneId, target, active, split, visible }: PaneViewPro
   const focusRequest = useWorkspaceStore((s) => s.focusRequest);
   const hostRef = useRef<HTMLDivElement>(null);
   const client = pane.client?.client ?? null;
+  // Settings lot 2: effective appearance of this pane's session (Session >
+  // Project > Global); a pane without a TermHub record uses the global one.
+  const sessionId = pane.record?.id ?? (target.kind === 'session' ? target.sessionId : null);
+  const { resolved, theme, behavior } = useTerminalAppearance(sessionId);
+  const metricsKey = fontMetricsKey(resolved.value);
+  const terminalArtActive = useTerminalArtStore((s) => Boolean(s.preferences?.enabled && s.rendered?.available));
 
   // Client whose first output is on screen: until then the loader covers the
   // (still empty) terminal.
@@ -113,13 +122,13 @@ export function PaneView({ paneId, target, active, split, visible }: PaneViewPro
       const width = host.clientWidth - PAD_X;
       const height = host.clientHeight - PAD_Y;
       if (width <= 0 || height <= 0) return;
-      useTerminalStore.getState().setPaneSize(paneId, estimateTerminalSize(width, height), 'estimate');
+      useTerminalStore.getState().setPaneSize(paneId, estimateTerminalSize(metricsKey, width, height), 'estimate');
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(host);
     return () => observer.disconnect();
-  }, [paneId, client]);
+  }, [paneId, client, metricsKey]);
 
   // The active pane's terminal takes the keyboard focus when asked (tab /
   // pane switch, open from the sidebar or the palette). Retried once: a
@@ -165,6 +174,10 @@ export function PaneView({ paneId, target, active, split, visible }: PaneViewPro
         <TerminalArtBackdrop />
         {client ? (
           <div
+            data-testid="terminal-host"
+            // The padding around xterm takes the theme background (a light
+            // theme has no dark frame), except while Terminal Art shows through.
+            style={terminalArtActive ? undefined : { backgroundColor: theme.colors.background }}
             // Subtle focus indicator: a faint inset ring while the terminal has focus.
             className="absolute inset-0 pt-2 pr-1 pb-1 pl-3 shadow-[inset_0_0_0_1px_transparent] transition-shadow duration-150 has-[[data-focused=true]]:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_22%,transparent)]"
           >
@@ -176,6 +189,9 @@ export function PaneView({ paneId, target, active, split, visible }: PaneViewPro
               autoFocus={active && visible}
               onFirstOutput={() => setPaintedClientId(client.clientId)}
               onAttachSizeMismatch={onAttachSizeMismatch}
+              appearance={resolved.value}
+              theme={theme}
+              behavior={behavior}
             />
             {loading ? <PaneLoader label={paneLabel(pane)} /> : null}
           </div>

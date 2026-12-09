@@ -3,7 +3,16 @@ import path from 'node:path';
 import type Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { openDatabase } from '../src';
-import { MIGRATIONS_FOLDER, count, insertProject, insertSession, makeTmpDir, openRaw, openTestDb } from './helpers';
+import {
+  MIGRATIONS_FOLDER,
+  count,
+  insertProject,
+  insertSession,
+  makeTmpDir,
+  migrationsUpTo,
+  openRaw,
+  openTestDb,
+} from './helpers';
 
 /** Copy of the real migrations folder truncated to 0000_initial (what a Phase 1 build shipped). */
 function migrationsAt0000(): string {
@@ -44,7 +53,7 @@ describe('migration 0001_project_favorites', () => {
 
   it('applies on a fresh database', () => {
     const file = path.join(makeTmpDir(), 'termhub.db');
-    const db = openTestDb(file);
+    const db = openTestDb(file, migrationsUpTo('0001_project_favorites'));
     expect(db.info()).toMatchObject({ appliedMigrations: 2, latestMigration: '0001_project_favorites' });
     const col = projectColumns(openRaw(file)).find((c) => c.name === 'is_favorite');
     expect(col).toEqual({ name: 'is_favorite', type: 'INTEGER', notnull: 1, dflt_value: 'false' });
@@ -74,7 +83,8 @@ describe('migration 0001_project_favorites', () => {
     const sessionsBefore = before.prepare('SELECT * FROM sessions ORDER BY id').all();
     before.close();
 
-    const db = openTestDb(file);
+    // Stops at 0001: later migrations are tested on their own.
+    const db = openTestDb(file, migrationsUpTo('0001_project_favorites'));
     expect(db.info()).toMatchObject({ appliedMigrations: 2, latestMigration: '0001_project_favorites' });
 
     const raw = openRaw(file);

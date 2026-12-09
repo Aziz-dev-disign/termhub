@@ -75,3 +75,20 @@ export function insertSession(
 export function count(raw: Database.Database, table: string): number {
   return raw.prepare(`SELECT count(*) FROM "${table}"`).pluck().get() as number;
 }
+
+/** Copy of the real migrations folder truncated after `lastTag` (what an older build shipped). */
+export function migrationsUpTo(lastTag: string): string {
+  const folder = path.join(makeTmpDir(), 'drizzle');
+  fs.cpSync(MIGRATIONS_FOLDER, folder, { recursive: true });
+  const journalPath = path.join(folder, 'meta', '_journal.json');
+  const journal = JSON.parse(fs.readFileSync(journalPath, 'utf8')) as { entries: Array<{ tag: string }> };
+  const end = journal.entries.findIndex((e) => e.tag === lastTag);
+  if (end < 0) throw new Error(`unknown migration ${lastTag}`);
+  const kept = new Set(journal.entries.slice(0, end + 1).map((e) => `${e.tag}.sql`));
+  journal.entries = journal.entries.slice(0, end + 1);
+  fs.writeFileSync(journalPath, JSON.stringify(journal, null, 2));
+  for (const name of fs.readdirSync(folder)) {
+    if (name.endsWith('.sql') && !kept.has(name)) fs.rmSync(path.join(folder, name));
+  }
+  return folder;
+}

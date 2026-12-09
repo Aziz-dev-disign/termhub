@@ -16,7 +16,8 @@ export type ErrorContext =
   | 'projects'
   | 'agents'
   | 'updates'
-  | 'terminal-art';
+  | 'terminal-art'
+  | 'appearance';
 
 /** An error surfaced to the user. */
 export interface AppError {

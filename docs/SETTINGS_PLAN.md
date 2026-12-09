@@ -14,8 +14,10 @@ the progress of each lot. One branch from an up-to-date `main` and one PR per lo
    stopped. Stopping a live process and deleting a project are always
    confirmed (CLAUDE.md §5 rule 9).
 3. **Fonts.** A list of common developer fonts, each detected as installed or
-   not (`document.fonts.check`), plus free entry and a Menlo fallback. No
-   Local Font Access permission (every renderer permission stays denied).
+   not by comparing canvas text widths with the generic fallbacks
+   (`document.fonts.check` reports missing local fonts as present), plus free
+   entry; a missing font falls back to the bundled JetBrains Mono, then Menlo.
+   No Local Font Access permission (every renderer permission stays denied).
 4. **Postponed.** Font ligatures (the xterm addon reads font files from Node:
    incompatible with the sandboxed renderer), environment variables holding
    secrets (needs the macOS Keychain), free launch arguments for agents
@@ -37,8 +39,8 @@ the progress of each lot. One branch from an up-to-date `main` and one PR per lo
 
 | Lot | Content | Status |
 |---|---|---|
-| 1 | Seven-section navigation, Diagnostics, read-only Shortcuts | Done, awaiting review |
-| 2 | Terminal + terminal appearance (themes, typography, cursor, scrolling, inheritance, editor, JSON import/export) | To do |
+| 1 | Seven-section navigation, Diagnostics, read-only Shortcuts | Done (PR #15) |
+| 2 | Terminal + terminal appearance (themes, typography, cursor, scrolling, inheritance, editor, JSON import/export) | Done, awaiting review |
 | 3 | General (launch at login, confirm before quitting, restore and deletion switches) | To do |
 | 4 | Application appearance (accent, UI font size, animations, light theme) | To do |
 | 5 | Workspace & Sessions, Agents & CLI | To do |
@@ -68,3 +70,36 @@ the progress of each lot. One branch from an up-to-date `main` and one PR per lo
 - **Terminal defaults.** The fixed values (font, size, line height,
   scrollback) moved to `lib/terminal-defaults.ts`, shared by TerminalView and
   Settings.
+
+## Lot 2: what was delivered
+
+- **Contract** (`packages/shared/src/appearance.ts`, subpath
+  `@termhub/shared/appearance`): 7 immutable built-in themes (TermHub default,
+  Dracula, One Dark, Solarized Dark, GitHub Light, Ubuntu, Nord), the strict
+  JSON theme format, scoped appearance (theme, font, size, weight, line
+  height, letter spacing, cursor) resolved per property Session > Project >
+  Global, global behavior (scrollback, scroll sensitivity, smooth scrolling,
+  copy on selection, Option as Meta). Defaults = the previous look.
+- **Main.** Migration `0002_appearance_overrides` (nullable JSON column on
+  `projects` and `sessions`, removed with the row); global values and custom
+  themes in `preferences`; `appearance-service` validates on read (invalid
+  stored values ignored, never logged), refuses changes to built-ins and
+  silent overwrites, moves every reference of a deleted theme to its
+  replacement in one transaction, exports through a native save dialog.
+  Channels `appearance:*`, event `appearance:changed` to every window.
+- **Renderer.** Options are applied live through `term.options` (the
+  Terminal, its tmux client and the process are untouched; a font metric
+  change refits like a window resize); scrollback applies to terminals opened
+  afterwards. Remembered fitted sizes are keyed by font metrics.
+  Settings > Appearance: scope selector (Global / project / session) with
+  inherited values, per-property "Use inherited" and "Reset all overrides";
+  theme grid; typography with detected fonts; cursor; static preview; theme
+  editor (duplicate, edit custom, colour picker + HEX, restore original);
+  delete with replacement; JSON import with preview and id collision
+  renaming; export. Settings > Terminal: behavior. Session and project menus:
+  "Terminal appearance…".
+- **Fix.** Esc inside a Settings dropdown or dialog no longer leaves Settings.
+
+Known limits: deleting a project or session does not broadcast
+`appearance:changed` (its stale override entry is harmless: lookups are by
+id); the "bold" weight asks for 800, rendered as 700 (bundled) or synthetic.

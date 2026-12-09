@@ -92,7 +92,7 @@ describe('snapshotDatabase (Phase 10 import)', () => {
     const target = path.join(makeTmpDir(), 'snap.db');
     const counts = await snapshotDatabase({ sourcePath: source, targetPath: target, migrationsFolder: MIGRATIONS_FOLDER });
     expect(counts).toEqual({ projects: 2, sessions: 1 });
-    expect(openTestDb(target).info()).toMatchObject({ latestMigration: '0001_project_favorites' });
+    expect(openTestDb(target).info()).toMatchObject({ latestMigration: '0002_appearance_overrides' });
   });
 
   it('refuses a source migrated by a newer build (never downgraded); nothing left behind', async () => {

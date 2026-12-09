@@ -15,6 +15,10 @@ import {
   SessionAlreadyLinkedError,
   SessionIsLiveError,
   SessionRecordNotFoundError,
+  ThemeBuiltinError,
+  ThemeExistsError,
+  ThemeLimitError,
+  ThemeNotFoundError,
   UnreadableProjectInUseError,
   WorkingDirectoryInvalidError,
 } from '../services/errors';
@@ -46,6 +50,10 @@ describe('toIpcFailure', () => {
     [new RecordUnreadableConflictError('folder'), 'RECORD_UNREADABLE_CONFLICT'],
     [new RecordNotUnreadableError(), 'RECORD_NOT_UNREADABLE'],
     [new UnreadableProjectInUseError(2), 'PROJECT_HAS_SESSIONS'],
+    [new ThemeNotFoundError(), 'THEME_NOT_FOUND'],
+    [new ThemeExistsError(), 'THEME_EXISTS'],
+    [new ThemeBuiltinError(), 'THEME_BUILTIN'],
+    [new ThemeLimitError(100), 'THEME_LIMIT'],
   ])('maps %s to %s keeping its message', (err, code) => {
     expect(toIpcFailure(err)).toEqual({ ok: false, error: { code, message: err.message } });
   });

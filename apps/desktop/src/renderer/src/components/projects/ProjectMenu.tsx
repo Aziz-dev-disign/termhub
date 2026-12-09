@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Project } from '@termhub/shared';
-import { FolderSearch, Pencil, Star, StarOff, Trash2 } from 'lucide-react';
+import { FolderSearch, Palette, Pencil, Star, StarOff, Trash2 } from 'lucide-react';
 
 import {
   DropdownMenu,
@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@renderer/components/ui/dropdown-menu';
 import { useProjectsStore } from '@renderer/stores/projects-store';
+import { useUiStore } from '@renderer/stores/ui-store';
 
 interface ProjectMenuProps {
   project: Project;
@@ -41,6 +42,13 @@ export function ProjectMenu({ project, open, onOpenChange, children }: ProjectMe
         >
           <Pencil />
           Edit…
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          data-testid="project-menu-appearance"
+          onSelect={() => useUiStore.getState().openAppearanceSettings({ kind: 'project', projectId: project.id })}
+        >
+          <Palette />
+          Terminal appearance…
         </DropdownMenuItem>
         <DropdownMenuItem data-testid="project-menu-favorite" onSelect={() => void toggleFavorite(project.id)}>
           {project.isFavorite ? <StarOff /> : <Star />}
