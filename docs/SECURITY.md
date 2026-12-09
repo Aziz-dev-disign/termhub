@@ -206,6 +206,11 @@ type-checked against the shared contract (`satisfies`).
   calling `app.quit()`; nothing else asks (closing the window, Dock menu,
   system shutdown / logout, signals, `app.quit()` from code). The
   `before-quit` sequence is unchanged and never stops a tmux session.
+- Native menu commands (Settings lot 5 follow-up): Main only sends
+  `menu:command` with a value of the closed `MENU_COMMANDS` list, to the
+  target window's webContents when `senderValidator.isTrustedContents`
+  accepts it; the renderer ignores any other value (`isMenuCommand`). No
+  command starts, stops or kills a session; Close Pane only detaches.
 
 ## 12b. Terminal output flow control (`services/flow-controller.ts`)
 

@@ -178,6 +178,16 @@ export function canSplit(tab: LayoutTab): boolean {
   return paneCount(tab.root) < MAX_PANES_PER_TAB;
 }
 
+/**
+ * Why the visible split controls (tab bar) are disabled for the active tab,
+ * or null when splitting is possible. Without a tab nothing is shown to split.
+ */
+export function splitBlockedReason(tab: LayoutTab | undefined): string | null {
+  if (!tab) return 'No tab to split.';
+  if (!canSplit(tab)) return `This tab already holds ${MAX_PANES_PER_TAB} panes (the maximum). Close a pane or open a new tab.`;
+  return null;
+}
+
 export function canAddTab(state: LayoutState): boolean {
   return state.tabs.length < MAX_WORKSPACE_TABS;
 }

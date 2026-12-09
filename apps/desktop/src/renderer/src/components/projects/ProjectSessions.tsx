@@ -5,8 +5,11 @@ import { SessionStatusBadge } from '@renderer/components/sessions/SessionStatusB
 import { Button } from '@renderer/components/ui/button';
 import { Panel, PanelHeader } from '@renderer/components/ui/panel';
 import { StatusIndicator } from '@renderer/components/ui/status-indicator';
+import { openInWorkspace } from '@renderer/lib/open-in-workspace';
 import { AGENT_LABEL, isLiveSession, SESSION_STATUS_META } from '@renderer/lib/session-status';
+import { openTargetPhrase, optionClickHint } from '@renderer/lib/workspace-preferences';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
+import { useWorkspacePreferencesStore } from '@renderer/stores/workspace-preferences-store';
 
 function formatDate(epochMs: number | null): string {
   if (epochMs === null) return '—';
@@ -100,8 +103,13 @@ export function ProjectSessions({ projectId }: { projectId: string }) {
   );
 }
 
+/**
+ * "Open" shows the session where Settings > Workspace & Sessions > Open
+ * sessions in says (like the sidebar rows); ⌥-click the other way. Never
+ * starts or restarts anything.
+ */
 function SessionRow({ session }: { session: TermHubSession }) {
-  const select = useSessionsStore((s) => s.select);
+  const openSessionIn = useWorkspacePreferencesStore((s) => s.preferences.openSessionIn);
   const meta = SESSION_STATUS_META[session.status];
   const live = isLiveSession(session);
   return (
@@ -127,8 +135,8 @@ function SessionRow({ session }: { session: TermHubSession }) {
         size="sm"
         variant="ghost"
         data-testid="project-session-open"
-        title={live ? 'Show this session in the Workspace' : 'Show this session (it is not running)'}
-        onClick={() => void select(session.id)}
+        title={`Show this session ${openTargetPhrase(openSessionIn, false)}${live ? '' : ' (it is not running)'}\n${optionClickHint(openSessionIn)}`}
+        onClick={(event) => void openInWorkspace({ kind: 'session', sessionId: session.id }, event.altKey)}
       >
         <Play />
         Open

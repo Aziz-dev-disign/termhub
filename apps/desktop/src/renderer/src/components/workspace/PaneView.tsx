@@ -136,6 +136,9 @@ export function PaneView({ paneId, target, active, split, visible }: PaneViewPro
   useEffect(() => {
     if (!active || !visible) return;
     const focus = (): void => {
+      // A menu opened on this pane (right-click activates it) keeps the
+      // focus: taking it would dismiss the menu. Closing it focuses the terminal.
+      if (document.activeElement?.closest('[role="menu"]')) return;
       const actions = terminalActions(paneId);
       if (actions && !actions.hasFocus()) actions.focus();
     };

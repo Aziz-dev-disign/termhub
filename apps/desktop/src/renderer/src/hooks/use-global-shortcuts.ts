@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
+import { isMenuCommand } from '@termhub/shared/constants';
 
-import { matchShortcut, type ShortcutAction } from '@renderer/lib/shortcuts';
+import { menuCommandAction, type AppAction } from '@renderer/lib/app-actions';
+import { matchShortcut } from '@renderer/lib/shortcuts';
 import { getTermHubApi } from '@renderer/lib/termhub-api';
 import { terminalActions } from '@renderer/lib/terminal-registry';
 import { useProjectsStore } from '@renderer/stores/projects-store';
@@ -97,12 +99,15 @@ function closeFromMenu(): void {
   closeActivePane();
 }
 
-function run(action: ShortcutAction): void {
+function run(action: AppAction): void {
   const ui = useUiStore.getState();
   const workspace = useWorkspaceStore.getState();
   switch (action.type) {
     case 'settings':
       ui.navigate('settings');
+      return;
+    case 'keyboard-shortcuts':
+      ui.openSettings('shortcuts');
       return;
     case 'new-project':
       void useProjectsStore.getState().startCreate();
@@ -131,10 +136,26 @@ function run(action: ShortcutAction): void {
     case 'clear-terminal':
       terminalActions(useTerminalStore.getState().activePaneId)?.clear();
       return;
+    case 'find':
+      // ⌘F itself is handled by the focused terminal; elsewhere (menu,
+      // palette, context menu) it targets the active pane of the shown Workspace.
+      if (ui.view === 'workspace') terminalActions(useTerminalStore.getState().activePaneId)?.find();
+      return;
     case 'close-pane':
-      closeFromKeydown();
+      closeActivePane();
       return;
   }
+}
+
+/**
+ * Runs an app action from a visible surface (terminal context menu, tab bar,
+ * command palette, native menu): the same code path and guards as its
+ * keyboard shortcut. Ignored while a dialog or the palette is open, like the
+ * shortcuts (the palette closes itself before running an entry).
+ */
+export function runAppAction(action: AppAction): void {
+  if (anyDialogOpen()) return;
+  run(action);
 }
 
 /**
@@ -194,8 +215,14 @@ export function useGlobalShortcuts(): void {
     window.addEventListener('keydown', onKeyDown, { capture: true });
 
     const api = getTermHubApi();
-    const unsubscribeMenu = api?.menu?.onCommand(({ command }) => {
+    // Native menu items (Main -> renderer). Close Pane owns ⌘W (dedup with
+    // the keydown above); the others have no accelerator, so a menu click is
+    // the only event of its action (never doubled with a keydown).
+    const unsubscribeMenu = api?.menu?.onCommand((event) => {
+      const command: unknown = event?.command;
+      if (!isMenuCommand(command)) return;
       if (command === 'close-pane') closeFromMenu();
+      else runAppAction(menuCommandAction(command));
     });
 
     return () => {

@@ -10,6 +10,8 @@ import { fontMetricsKey } from './terminal-appearance';
 export interface TerminalActions {
   focus: () => void;
   clear: () => void;
+  /** Opens the find bar (as ⌘F in the terminal). */
+  find: () => void;
   /** True when keyboard focus is inside this terminal. */
   hasFocus: () => boolean;
 }

@@ -76,13 +76,41 @@ export const SPLIT_RATIO_MAX = 0.85;
 
 /**
  * Commands sent by the native application menu (Main -> Renderer, event
- * `menu:command`). The menu owns these accelerators so macOS does not apply
- * its defaults (e.g. Cmd+W closing the window).
- * - close-pane: Cmd+W — closes the active pane (detach only, never kills); the
- *   tab closes with its last pane. No-op without tabs (the window stays open).
+ * `menu:command`). The renderer runs each one through the same code path as
+ * its keyboard shortcut (same guards: dialog open, view, database).
+ * - close-pane: Cmd+W, the only one whose accelerator the menu owns (so macOS
+ *   does not apply its default, closing the window) — closes the active pane
+ *   (detach only, never kills); the tab closes with its last pane. No-op
+ *   without tabs (the window stays open).
+ * - every other command: menu item WITHOUT accelerator (the renderer owns the
+ *   key: a menu accelerator would be handled before the page sees it). Never
+ *   starts, stops or kills a session.
  */
-export const MENU_COMMANDS = ['close-pane'] as const;
+export const MENU_COMMANDS = [
+  'close-pane',
+  'settings',
+  'keyboard-shortcuts',
+  'new-session',
+  'new-project',
+  'new-tab',
+  'palette',
+  'split-right',
+  'split-down',
+  'next-tab',
+  'previous-tab',
+  'focus-pane-left',
+  'focus-pane-right',
+  'focus-pane-up',
+  'focus-pane-down',
+  'find',
+  'clear-terminal',
+] as const;
 export type MenuCommand = (typeof MENU_COMMANDS)[number];
+
+/** Runtime guard for a `menu:command` payload (the renderer ignores unknown commands). */
+export function isMenuCommand(value: unknown): value is MenuCommand {
+  return typeof value === 'string' && (MENU_COMMANDS as readonly string[]).includes(value);
+}
 
 /**
  * What a pane shows. A pane always refers to an EXISTING session (or is empty

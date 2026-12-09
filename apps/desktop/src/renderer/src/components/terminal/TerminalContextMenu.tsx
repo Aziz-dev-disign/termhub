@@ -1,6 +1,16 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { ContextMenu } from 'radix-ui';
-import { ClipboardPaste, Copy, Eraser, Search, TextSelect } from 'lucide-react';
+import {
+  ClipboardPaste,
+  Columns2,
+  Copy,
+  Eraser,
+  Rows2,
+  Search,
+  SquarePlus,
+  TextSelect,
+  X,
+} from 'lucide-react';
 
 import { Kbd } from '@renderer/components/ui/kbd';
 import { cn } from '@renderer/lib/utils';
@@ -13,12 +23,17 @@ interface TerminalContextMenuProps {
   onSelectAll: () => void;
   onClear: () => void;
   onFind: () => void;
+  /** Workspace actions (same code path as ⌘D / ⌘⇧D / ⌘T / ⌘W; the right-clicked pane is the active one). */
+  onSplit: (direction: 'row' | 'column') => void;
+  onNewTab: () => void;
+  /** Detach only: the tmux session keeps running. */
+  onClosePane: () => void;
   /** The menu closed without an action (focus goes back to the terminal). */
   onClosed: () => void;
   children: ReactNode;
 }
 
-type Action = 'copy' | 'paste' | 'select-all' | 'clear' | 'find';
+type Action = 'copy' | 'paste' | 'select-all' | 'clear' | 'find' | 'split-right' | 'split-down' | 'new-tab' | 'close-pane';
 
 const ITEM_CLASS =
   "relative flex h-7 cursor-default items-center gap-2 rounded-sm px-2 text-sm outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-45 data-[highlighted]:bg-surface-3 data-[highlighted]:text-foreground [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
@@ -35,6 +50,9 @@ export function TerminalContextMenu({
   onSelectAll,
   onClear,
   onFind,
+  onSplit,
+  onNewTab,
+  onClosePane,
   onClosed,
   children,
 }: TerminalContextMenuProps) {
@@ -63,6 +81,18 @@ export function TerminalContextMenu({
         break;
       case 'find':
         onFind();
+        break;
+      case 'split-right':
+        onSplit('row');
+        break;
+      case 'split-down':
+        onSplit('column');
+        break;
+      case 'new-tab':
+        onNewTab();
+        break;
+      case 'close-pane':
+        onClosePane();
         break;
       case null:
         break;
@@ -115,6 +145,33 @@ export function TerminalContextMenu({
             <Search />
             Find…
             <Kbd className="ml-auto">⌘F</Kbd>
+          </ContextMenu.Item>
+          <ContextMenu.Separator className="-mx-1 my-1 h-px bg-border-subtle" />
+          <ContextMenu.Item data-testid="terminal-menu-split-right" className={ITEM_CLASS} onSelect={choose('split-right')}>
+            <Columns2 />
+            Split right
+            <Kbd className="ml-auto">⌘D</Kbd>
+          </ContextMenu.Item>
+          <ContextMenu.Item data-testid="terminal-menu-split-down" className={ITEM_CLASS} onSelect={choose('split-down')}>
+            <Rows2 />
+            Split down
+            <Kbd className="ml-auto">⇧⌘D</Kbd>
+          </ContextMenu.Item>
+          <ContextMenu.Item data-testid="terminal-menu-new-tab" className={ITEM_CLASS} onSelect={choose('new-tab')}>
+            <SquarePlus />
+            New tab
+            <Kbd className="ml-auto">⌘T</Kbd>
+          </ContextMenu.Item>
+          <ContextMenu.Separator className="-mx-1 my-1 h-px bg-border-subtle" />
+          <ContextMenu.Item
+            data-testid="terminal-menu-close-pane"
+            className={ITEM_CLASS}
+            title="Detaches the view only: the session keeps running"
+            onSelect={choose('close-pane')}
+          >
+            <X />
+            Close pane
+            <Kbd className="ml-auto">⌘W</Kbd>
           </ContextMenu.Item>
         </ContextMenu.Content>
       </ContextMenu.Portal>
