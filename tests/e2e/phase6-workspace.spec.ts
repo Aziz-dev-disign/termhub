@@ -755,11 +755,19 @@ test('Cmd+K palette: search by name and by project path, Enter opens, actions wo
   await page.getByTestId('nav-search').click();
   await expect(palette).toBeVisible();
   await input.fill('zqx-unique-folder');
+  // The terminal attached just before must not take the focus from the
+  // palette: the query and the arrows are for the palette, not the shell.
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('zqx-unique-folder');
   await expect(item(g.id)).toBeVisible();
   await expect(item(g.id)).toHaveAttribute('data-kind', 'session');
   await expect(item(other.id)).toHaveAttribute('data-kind', 'project');
+  const selectedItem = page.locator('[data-testid="command-palette-item"][data-selected="true"]');
   for (let i = 0; i < 5 && (await item(g.id).getAttribute('data-selected')) !== 'true'; i++) {
+    const before = await selectedItem.getAttribute('data-index');
     await page.keyboard.press('ArrowDown');
+    // Wait for the move to render before deciding to press again.
+    if (before !== null) await expect(selectedItem).not.toHaveAttribute('data-index', before);
   }
   await expect(item(g.id)).toHaveAttribute('data-selected', 'true');
   await page.keyboard.press('Enter');
@@ -770,6 +778,8 @@ test('Cmd+K palette: search by name and by project path, Enter opens, actions wo
 
   // No result.
   await page.keyboard.press('Meta+k');
+  await expect(palette).toBeVisible();
+  await expect(input).toBeFocused();
   await input.fill('zzzz-nothing-matches-this-qqq');
   await expect(page.getByTestId('command-palette-empty')).toBeVisible();
   // Esc closes, nothing opened or typed.
@@ -778,6 +788,7 @@ test('Cmd+K palette: search by name and by project path, Enter opens, actions wo
 
   // Actions: Settings, New session…
   await page.keyboard.press('Meta+k');
+  await expect(palette).toBeVisible();
   await input.fill('settings');
   await expect(item('settings')).toHaveAttribute('data-kind', 'action');
   await item('settings').click();
@@ -785,6 +796,7 @@ test('Cmd+K palette: search by name and by project path, Enter opens, actions wo
   await expect(page.getByTestId('nav-settings')).toHaveAttribute('data-active', 'true');
   await page.getByTestId('nav-workspace').click();
   await page.keyboard.press('Meta+k');
+  await expect(palette).toBeVisible();
   await input.fill('new session');
   await expect(item('new-session')).toBeVisible();
   await item('new-session').click();
@@ -794,6 +806,7 @@ test('Cmd+K palette: search by name and by project path, Enter opens, actions wo
 
   // Selecting a project result shows the project.
   await page.keyboard.press('Meta+k');
+  await expect(palette).toBeVisible();
   await input.fill('zqx-unique');
   await item(other.id).click();
   await expect(projectItem(page, other.id)).toHaveAttribute('data-selected', 'true');

@@ -8,6 +8,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { ArrowDownToLine } from 'lucide-react';
 
 import { runAppAction } from '@renderer/hooks/use-global-shortcuts';
+import { modalSurfaceOpen } from '@renderer/lib/focus-guard';
 import { isAppShortcut } from '@renderer/lib/shortcuts';
 import { getTermHubApi } from '@renderer/lib/termhub-api';
 import { dropText } from '@renderer/lib/shell-quote';
@@ -494,7 +495,8 @@ export function TerminalView({
       opened = true;
       fitAndResize();
       resizeObserver.observe(container);
-      if (autoFocusRef.current) term.focus();
+      // Not behind an open modal (palette, dialog): its keystrokes would reach the shell.
+      if (autoFocusRef.current && !modalSurfaceOpen()) term.focus();
     });
 
     // Copy on selection (Settings > Terminal): after a MOUSE selection in
