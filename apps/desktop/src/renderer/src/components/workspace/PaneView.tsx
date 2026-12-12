@@ -8,6 +8,7 @@ import { IconButton } from '@renderer/components/ui/icon-button';
 import { StatusIndicator } from '@renderer/components/ui/status-indicator';
 import { usePaneSession, type PaneSession } from '@renderer/hooks/use-shown-session';
 import { useTerminalAppearance } from '@renderer/hooks/use-terminal-appearance';
+import { modalSurfaceOpen } from '@renderer/lib/focus-guard';
 import { PANE_STATE_META } from '@renderer/lib/pane-state-meta';
 import { fontMetricsKey } from '@renderer/lib/terminal-appearance';
 import { estimateTerminalSize, terminalActions } from '@renderer/lib/terminal-registry';
@@ -143,6 +144,9 @@ export function PaneView({ paneId, target, active, split, visible }: PaneViewPro
       // A menu opened on this pane (right-click activates it) keeps the
       // focus: taking it would dismiss the menu. Closing it focuses the terminal.
       if (document.activeElement?.closest('[role="menu"]')) return;
+      // An open modal (palette, dialog) owns the keyboard: typing meant for it
+      // must never reach the shell. Its own close restores the focus.
+      if (modalSurfaceOpen()) return;
       const actions = terminalActions(paneId);
       if (actions && !actions.hasFocus()) actions.focus();
     };
