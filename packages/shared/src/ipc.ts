@@ -16,6 +16,7 @@ import type { SetWorkspacePreferencesRequest, WorkspacePreferences } from './wor
 import type { LanguageState, SetLanguageRequest } from './language';
 import type { IpcResult } from './result';
 import { PROJECT_COLORS, PROJECT_ICONS, type ProjectColor, type ProjectIcon } from './constants';
+import type { ChangesDiffRequest, ChangesListing, ChangesListRequest, ChangesRevealRequest, FileDiff } from './changes';
 
 import {
   MAX_PANES_PER_TAB,
@@ -118,6 +119,10 @@ export const InvokeChannel = {
   EditPaste: 'edit:paste',
   // Phase 7 — Git (read-only)
   GitStatus: 'git:status',
+  // Agent Intelligence phase 1 — File Changes Explorer (READ-ONLY)
+  ChangesList: 'changes:list',
+  ChangesDiff: 'changes:diff',
+  ChangesReveal: 'changes:reveal',
   // Phase 11 — best-effort Claude Code context usage (accepted-risk feature)
   AgentsClaudeUsage: 'agents:claude-usage',
   // Phase 12 — Terminal Art (background ASCII art, v1 reduced scope)
@@ -1260,6 +1265,17 @@ export interface TermHubApi {
   /** Phase 7: READ-ONLY Git status (TermHub never commits, pushes, pulls, fetches or switches branches). */
   git: {
     status(req: GitStatusRequest): Promise<IpcResult<GitStatus>>;
+  };
+  /**
+   * Agent Intelligence phase 1: READ-ONLY File Changes Explorer. Requests
+   * carry ids only (never a path): a file is designated by an entry id of a
+   * scan Main produced itself. No action ever modifies a file or the repository.
+   */
+  changes: {
+    list(req: ChangesListRequest): Promise<IpcResult<ChangesListing>>;
+    diff(req: ChangesDiffRequest): Promise<IpcResult<FileDiff>>;
+    /** Shows the file in Finder (never opens or runs it). */
+    reveal(req: ChangesRevealRequest): Promise<IpcResult<void>>;
   };
   /**
    * Phase 12: background ASCII art (v1 reduced scope). Never writes to the

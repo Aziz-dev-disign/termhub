@@ -43,6 +43,19 @@ export const SYSTEM_APPEARANCE_TEST_EVENT = 'termhub:test-system-appearance';
 export const SYSTEM_LANGUAGES_FAKE_ENV = 'TERMHUB_SYSTEM_LANGUAGES_FAKE';
 
 /**
+ * Test-only hook (Agent Intelligence phase 1): `1` replaces "Reveal in Finder"
+ * (`shell.showItemInFolder`) by an in-memory recorder, so tests never open
+ * Finder. Each revealed absolute path is appended to
+ * `globalThis[REVEAL_FAKE_GLOBAL]` in the MAIN process (bounded); e2e reads it
+ * with `electronApp.evaluate(() => globalThis.__termhubRevealed ?? [])`.
+ * Anything else than `1` is ignored.
+ */
+export const REVEAL_FAKE_ENV = 'TERMHUB_REVEAL_FAKE';
+/** Main-process global holding the paths recorded while TERMHUB_REVEAL_FAKE is honoured. */
+export const REVEAL_FAKE_GLOBAL = '__termhubRevealed';
+const MAX_RECORDED_REVEALS = 100;
+
+/**
  * Every `TERMHUB_*` variable read by TermHub, apart from TERMHUB_TMUX_SOCKET
  * (config.ts: honoured in all builds, it only isolates). Each is test-only.
  */
@@ -57,6 +70,7 @@ export const TEST_HOOK_ENV_NAMES = [
   LOGIN_ITEM_FAKE_ENV,
   SYSTEM_APPEARANCE_FAKE_ENV,
   SYSTEM_LANGUAGES_FAKE_ENV,
+  REVEAL_FAKE_ENV,
 ] as const;
 
 /**
@@ -83,6 +97,8 @@ export interface TestHooks {
   systemAppearanceFake?: FakeSystemAppearance;
   /** TERMHUB_SYSTEM_LANGUAGES_FAKE, only well-formed language tags (at least one). */
   systemLanguagesFake?: readonly string[];
+  /** TERMHUB_REVEAL_FAKE=1: reveal records the path instead of opening Finder. */
+  revealFake: boolean;
 }
 
 const MAX_UPDATE_INITIAL_DELAY_MS = 600_000;
@@ -138,7 +154,7 @@ function nonEmpty(env: NodeJS.ProcessEnv, name: string): string | undefined {
 }
 
 export function readTestHooks(isPackaged: boolean, env: NodeJS.ProcessEnv = process.env): TestHooks {
-  if (isPackaged) return { agentDisableFallback: false };
+  if (isPackaged) return { agentDisableFallback: false, revealFake: false };
   const tmuxPath = nonEmpty(env, TMUX_PATH_ENV);
   const gitPath = nonEmpty(env, GIT_PATH_ENV);
   const importSource = nonEmpty(env, IMPORT_SOURCE_ENV);
@@ -151,12 +167,28 @@ export function readTestHooks(isPackaged: boolean, env: NodeJS.ProcessEnv = proc
     ...(tmuxPath !== undefined ? { tmuxPath } : {}),
     ...(gitPath !== undefined ? { gitPath } : {}),
     agentDisableFallback: env[DISABLE_FALLBACK_ENV] === '1',
+    revealFake: env[REVEAL_FAKE_ENV] === '1',
     ...(importSource !== undefined && isAbsolute(importSource) ? { importSource } : {}),
     ...(updateUrl !== undefined && isLoopbackTestUrl(updateUrl) ? { updateUrl } : {}),
     ...(updateInitialDelayMs !== undefined ? { updateInitialDelayMs } : {}),
     ...(loginItemFake !== undefined ? { loginItemFake } : {}),
     ...(systemAppearanceFake !== undefined ? { systemAppearanceFake } : {}),
     ...(systemLanguagesFake !== undefined ? { systemLanguagesFake } : {}),
+  };
+}
+
+/**
+ * "Reveal in Finder" of the TERMHUB_REVEAL_FAKE hook: records the path in
+ * `globalThis[REVEAL_FAKE_GLOBAL]` (last MAX_RECORDED_REVEALS) and opens nothing.
+ */
+export function createRevealRecorder(target: object = globalThis): (absolutePath: string) => void {
+  return (absolutePath) => {
+    const holder = target as Record<string, unknown>;
+    const existing = holder[REVEAL_FAKE_GLOBAL];
+    const recorded: string[] = Array.isArray(existing) ? (existing as string[]) : [];
+    recorded.push(absolutePath);
+    if (recorded.length > MAX_RECORDED_REVEALS) recorded.splice(0, recorded.length - MAX_RECORDED_REVEALS);
+    holder[REVEAL_FAKE_GLOBAL] = recorded;
   };
 }
 

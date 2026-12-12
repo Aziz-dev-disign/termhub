@@ -8,6 +8,8 @@ import {
   InvalidRequestError,
   LoginItemFailedError,
   LoginItemUnsupportedError,
+  NotOnDiskError,
+  OutsideRepositoryError,
   ProjectHasLiveSessionsError,
   ProjectHasSessionsError,
   ProjectNotFoundError,
@@ -18,6 +20,7 @@ import {
   SessionAlreadyLinkedError,
   SessionIsLiveError,
   SessionRecordNotFoundError,
+  StaleScanError,
   ThemeBuiltinError,
   ThemeExistsError,
   ThemeLimitError,
@@ -61,6 +64,9 @@ describe('toIpcFailure', () => {
     [new LoginItemFailedError('Operation not permitted'), 'LOGIN_ITEM_FAILED'],
     [new AgentDisabledError('claude-code'), 'AGENT_DISABLED'],
     [new AgentDisabledError('codex'), 'AGENT_DISABLED'],
+    [new StaleScanError(), 'STALE_SCAN'],
+    [new NotOnDiskError(), 'NOT_ON_DISK'],
+    [new OutsideRepositoryError(), 'OUTSIDE_REPOSITORY'],
   ])('maps %s to %s keeping its message', (err, code) => {
     expect(toIpcFailure(err)).toEqual({ ok: false, error: { code, message: err.message } });
   });
@@ -72,6 +78,18 @@ describe('toIpcFailure', () => {
     const result = toIpcFailure(err);
     expect(result).toMatchObject({ ok: false, error: { code } });
     expect(JSON.stringify(result)).not.toMatch(/constraint|sessions\./i);
+  });
+
+  it.each([
+    ['StaleScanError', 'STALE_SCAN'],
+    ['NotOnDiskError', 'NOT_ON_DISK'],
+    ['OutsideRepositoryError', 'OUTSIDE_REPOSITORY'],
+  ])('changes errors (%s) map to %s with a fixed, path-free message even by name', (name, code) => {
+    const err = new Error('/Users/me/secret/repo/file.ts');
+    err.name = name;
+    const result = toIpcFailure(err);
+    expect(result).toMatchObject({ ok: false, error: { code } });
+    expect(JSON.stringify(result)).not.toContain('/Users');
   });
 
   it('maps by name when the class identity differs (duplicated module)', () => {

@@ -17,6 +17,8 @@ export const shortcuts: typeof en = {
     'new-session': 'Nouvelle session',
     'new-project': 'Nouveau projet',
     settings: 'Ouvrir les Réglages',
+    'open-changes': 'Ouvrir Changements',
+    'changes-search': 'Rechercher dans les fichiers modifiés',
     'leave-settings': 'Quitter les Réglages',
     'open-in-pane': 'Ouvrir une session de l\'autre façon',
     'new-tab': 'Nouvel onglet',
@@ -42,6 +44,9 @@ export const shortcuts: typeof en = {
     fullscreen: 'Activer / désactiver le plein écran',
   },
   notes: {
+    'open-changes':
+      'Liste en lecture seule des fichiers modifiés et de leurs diffs. Aussi dans Présentation › Changements et la barre latérale.',
+    'changes-search': 'Dans la vue Changements (dans l\'espace de travail, ⌘F cherche dans le terminal actif).',
     'leave-settings': 'Ignoré lorsqu\'une boîte de dialogue est ouverte ou qu\'un champ de texte est actif.',
     'open-in-pane':
       'Un clic simple (barre latérale, vue du projet, palette de recherche) suit Réglages › Espace de travail et sessions › Ouvrir les sessions dans (nouvel onglet ou volet actuel) ; ⌥-clic (⌥↵ dans la palette de recherche) utilise l\'autre choix.',

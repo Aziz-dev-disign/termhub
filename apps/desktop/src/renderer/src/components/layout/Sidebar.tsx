@@ -1,13 +1,16 @@
 import type { ReactNode } from 'react';
-import { AlertTriangle, LayoutGrid, Search, Settings, SquareTerminal } from 'lucide-react';
+import { AlertTriangle, FileDiff, LayoutGrid, Search, Settings, SquareTerminal } from 'lucide-react';
 
 import { ProjectList } from '@renderer/components/projects/ProjectList';
 import { ProjectSearch } from '@renderer/components/projects/ProjectSearch';
 import { SessionList } from '@renderer/components/sessions/SessionList';
 import { Kbd } from '@renderer/components/ui/kbd';
 import { unreadableTotal, warningText } from '@renderer/lib/unreadable-records';
+import { gitKey } from '@renderer/lib/git-status';
 import { cn } from '@renderer/lib/utils';
+import { useGitStore } from '@renderer/stores/git-store';
 import { useMessages } from '@renderer/stores/language-store';
+import { useProjectsStore } from '@renderer/stores/projects-store';
 import { useSessionsStore } from '@renderer/stores/sessions-store';
 import { useUiStore, type View } from '@renderer/stores/ui-store';
 import { useUnreadableRecordsStore } from '@renderer/stores/unreadable-records-store';
@@ -34,6 +37,9 @@ export function Sidebar() {
         </NavItem>
         <NavItem view="workspace" testId="nav-workspace" icon={<SquareTerminal />}>
           {m.layout.sidebar.workspace}
+        </NavItem>
+        <NavItem view="changes" testId="nav-changes" icon={<FileDiff />} trailing={<ChangesBadge />}>
+          {m.layout.sidebar.changes}
         </NavItem>
         <SearchItem />
       </nav>
@@ -90,6 +96,30 @@ function UnreadableRecordsWarning() {
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * Changed-file count of the selected project, from the Git status already
+ * known (status bar / Git panel). Read passively: the sidebar never triggers
+ * a Git read itself. Hidden when unknown or clean.
+ */
+function ChangesBadge() {
+  const m = useMessages();
+  const projectId = useProjectsStore((s) => s.selectedProjectId);
+  const status = useGitStore((s) => (projectId ? s.entries[gitKey({ kind: 'project', projectId })]?.status : undefined));
+  if (status?.state !== 'repository') return null;
+  const count = status.counts.changed + status.counts.untracked;
+  if (count <= 0) return null;
+  return (
+    <span
+      data-testid="nav-changes-badge"
+      data-count={count}
+      title={m.layout.sidebar.changesBadge(count)}
+      className="min-w-4 rounded-sm bg-surface-3 px-1 text-center font-mono text-2xs text-muted-foreground tabular-nums"
+    >
+      {count > 999 ? '999+' : count}
+    </span>
   );
 }
 

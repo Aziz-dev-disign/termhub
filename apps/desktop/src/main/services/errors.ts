@@ -311,3 +311,32 @@ export class AgentDisabledError extends Error {
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// Agent Intelligence phase 1 — File Changes Explorer (READ-ONLY). Fixed,
+// user-safe messages: never a path, a file name or Git output.
+// ---------------------------------------------------------------------------
+
+/** The scan id / entry id is unknown or no longer kept by Main: list the changes again. */
+export class StaleScanError extends Error {
+  override readonly name = 'StaleScanError';
+  constructor() {
+    super('The list of changes is out of date. Refresh it, then try again.');
+  }
+}
+
+/** reveal refused: the file does not exist on disk (e.g. a deleted file). */
+export class NotOnDiskError extends Error {
+  override readonly name = 'NotOnDiskError';
+  constructor() {
+    super('This file does not exist on disk.');
+  }
+}
+
+/** reveal refused: the resolved file is not inside the repository. */
+export class OutsideRepositoryError extends Error {
+  override readonly name = 'OutsideRepositoryError';
+  constructor() {
+    super('This file is not inside the repository.');
+  }
+}

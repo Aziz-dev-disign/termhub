@@ -131,6 +131,7 @@ export function buildAppMenuTemplate({
       label: m.view,
       submenu: [
         command('palette', m.commandPalette),
+        command('open-changes', m.changes),
         { type: 'separator' },
         command('split-right', m.splitRight),
         command('split-down', m.splitDown),

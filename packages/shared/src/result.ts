@@ -67,6 +67,13 @@ export type IpcErrorCode =
   // Settings lot 5 — agents
   /** sessions.create refused: this agent is disabled in Settings > Agents & CLI (new sessions only). */
   | 'AGENT_DISABLED'
+  // Agent Intelligence phase 1 — File Changes Explorer
+  /** The scan id / entry id is unknown or no longer kept: list the changes again. */
+  | 'STALE_SCAN'
+  /** reveal refused: the file does not exist on disk (e.g. a deleted file). */
+  | 'NOT_ON_DISK'
+  /** reveal / read refused: the resolved file is not inside the repository. */
+  | 'OUTSIDE_REPOSITORY'
   | 'INTERNAL_ERROR';
 
 export interface IpcError {

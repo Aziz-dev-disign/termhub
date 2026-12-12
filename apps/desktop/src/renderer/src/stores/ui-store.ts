@@ -13,8 +13,9 @@ import { DEFAULT_SETTINGS_SECTION, type SettingsSectionId } from '@renderer/lib/
  * - workspace: the attached tmux terminal (always mounted).
  * - project:   the selected project (header + its saved sessions).
  * - settings:  application settings.
+ * - changes:   READ-ONLY File Changes Explorer of the selected project (Agent Intelligence phase 1).
  */
-export type View = 'home' | 'workspace' | 'settings' | 'project';
+export type View = 'home' | 'workspace' | 'settings' | 'project' | 'changes';
 
 /** Settings lot 2: scope edited by Settings > Appearance > Terminal appearance. */
 export type AppearanceScopeSelection =

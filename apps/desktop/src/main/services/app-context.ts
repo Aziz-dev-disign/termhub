@@ -3,6 +3,7 @@ import type { createLogger } from '../logger';
 import type { SenderValidator } from '../security/sender';
 import type { AgentService } from './agent-service';
 import type { AppearanceService } from './appearance-service';
+import type { ChangesService } from './changes-service';
 import type { ClaudeUsageService } from './claude-usage-service';
 import type { DatabaseRecovery } from './database-recovery';
 import type { DatabaseService } from './database-service';
@@ -50,6 +51,8 @@ export interface AppContext {
   readonly devImport: DevDataImportService;
   /** Phase 7: READ-ONLY Git status (dedup + short cache). */
   readonly git: GitService;
+  /** Agent Intelligence phase 1: READ-ONLY File Changes Explorer (scan registry, per-window diff, reveal). */
+  readonly changes: ChangesService;
   /** Post-MVP: "new version available" notice (asks GitHub only; never downloads nor installs). */
   readonly updates: UpdateCheckService;
   /** Phase 11: best-effort Claude Code context usage (accepted-risk feature). */

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { agentBaseEnv, isLoopbackTestUrl, readTestHooks, TEST_HOOK_ENV_NAMES } from './test-hooks';
+import {
+  agentBaseEnv,
+  createRevealRecorder,
+  isLoopbackTestUrl,
+  readTestHooks,
+  REVEAL_FAKE_GLOBAL,
+  TEST_HOOK_ENV_NAMES,
+} from './test-hooks';
 
 const ALL_HOOKS: NodeJS.ProcessEnv = {
   TERMHUB_TMUX_PATH: '/nonexistent/tmux',
@@ -12,6 +19,7 @@ const ALL_HOOKS: NodeJS.ProcessEnv = {
   TERMHUB_LOGIN_ITEM_FAKE: 'requires-approval',
   TERMHUB_SYSTEM_APPEARANCE_FAKE: 'light',
   TERMHUB_SYSTEM_LANGUAGES_FAKE: 'fr-FR,en-US',
+  TERMHUB_REVEAL_FAKE: '1',
 };
 
 describe('test hooks (Phase 10, L5)', () => {
@@ -20,7 +28,7 @@ describe('test hooks (Phase 10, L5)', () => {
   });
 
   it('are ALL ignored when packaged', () => {
-    expect(readTestHooks(true, ALL_HOOKS)).toEqual({ agentDisableFallback: false });
+    expect(readTestHooks(true, ALL_HOOKS)).toEqual({ agentDisableFallback: false, revealFake: false });
     const env = agentBaseEnv(true, { ...ALL_HOOKS, PATH: '/usr/bin', HOME: '/Users/x', SHELL: '/bin/zsh' });
     expect(env).toEqual({ PATH: '/usr/bin', HOME: '/Users/x', SHELL: '/bin/zsh' });
   });
@@ -36,6 +44,7 @@ describe('test hooks (Phase 10, L5)', () => {
       loginItemFake: 'requires-approval',
       systemAppearanceFake: 'light',
       systemLanguagesFake: ['fr-FR', 'en-US'],
+      revealFake: true,
     });
     const env = { ...ALL_HOOKS, PATH: '/usr/bin' };
     expect(agentBaseEnv(false, env)).toBe(env);
@@ -53,8 +62,9 @@ describe('test hooks (Phase 10, L5)', () => {
         TERMHUB_LOGIN_ITEM_FAKE: '',
         TERMHUB_SYSTEM_APPEARANCE_FAKE: '',
         TERMHUB_SYSTEM_LANGUAGES_FAKE: '',
+        TERMHUB_REVEAL_FAKE: 'yes',
       }),
-    ).toEqual({ agentDisableFallback: false });
+    ).toEqual({ agentDisableFallback: false, revealFake: false });
   });
 
   it('the update endpoint hook accepts only http://127.0.0.1:<port>/ (never a remote host)', () => {
@@ -108,5 +118,19 @@ describe('test hooks (Phase 10, L5)', () => {
       expect(read(bad), bad).toBeUndefined();
     }
     expect(read(Array.from({ length: 40 }, () => 'en').join(','))).toHaveLength(16);
+  });
+});
+
+describe('reveal recorder (TERMHUB_REVEAL_FAKE)', () => {
+  it('records revealed paths on the given global (bounded) and opens nothing', () => {
+    const target: Record<string, unknown> = {};
+    const reveal = createRevealRecorder(target);
+    reveal('/tmp/repo/a.ts');
+    reveal('/tmp/repo/b.ts');
+    expect(target[REVEAL_FAKE_GLOBAL]).toEqual(['/tmp/repo/a.ts', '/tmp/repo/b.ts']);
+    for (let i = 0; i < 150; i += 1) reveal(`/tmp/repo/${i}`);
+    const recorded = target[REVEAL_FAKE_GLOBAL] as string[];
+    expect(recorded).toHaveLength(100);
+    expect(recorded.at(-1)).toBe('/tmp/repo/149');
   });
 });

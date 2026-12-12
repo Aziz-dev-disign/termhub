@@ -11,11 +11,18 @@ export interface RunOptions {
   env: Readonly<Record<string, string>>;
   timeoutMs?: number;
   maxBuffer?: number;
+  /**
+   * Aborting kills the whole process group and resolves `{ ok: false, reason:
+   * 'aborted' }`. An already-aborted signal never spawns anything.
+   */
+  signal?: AbortSignal;
+  /** Also return the raw stdout bytes (exact UTF-8 validation by the caller). */
+  keepBytes?: boolean;
 }
 
 export type RunResult =
-  | { ok: true; stdout: string }
-  | { ok: false; reason: 'timeout' | 'spawn-failed' | 'max-buffer' }
+  | { ok: true; stdout: string; bytes?: Buffer }
+  | { ok: false; reason: 'timeout' | 'spawn-failed' | 'max-buffer' | 'aborted' }
   | { ok: false; reason: 'exit-code'; code: number | null; stderr: string };
 
 /**
@@ -27,6 +34,10 @@ export function runCommand(executable: string, args: readonly string[], options:
   const timeoutMs = options.timeoutMs ?? GIT_TIMEOUT_MS;
   const maxBuffer = options.maxBuffer ?? GIT_MAX_STDOUT;
   return new Promise((resolve) => {
+    if (options.signal?.aborted) {
+      resolve({ ok: false, reason: 'aborted' });
+      return;
+    }
     let settled = false;
     const chunks: Buffer[] = [];
     let size = 0;
@@ -63,13 +74,19 @@ export function runCommand(executable: string, args: readonly string[], options:
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      options.signal?.removeEventListener('abort', onAbort);
       resolve(result);
+    };
+    const onAbort = (): void => {
+      killGroup();
+      finish({ ok: false, reason: 'aborted' });
     };
 
     const timer = setTimeout(() => {
       killGroup();
       finish({ ok: false, reason: 'timeout' });
     }, timeoutMs);
+    options.signal?.addEventListener('abort', onAbort, { once: true });
 
     child.stdout?.on('data', (chunk: Buffer) => {
       if (settled) return;
@@ -86,8 +103,12 @@ export function runCommand(executable: string, args: readonly string[], options:
     });
     child.on('error', () => finish({ ok: false, reason: 'spawn-failed' }));
     child.on('close', (code) => {
-      if (code === 0) finish({ ok: true, stdout: Buffer.concat(chunks).toString('utf8') });
-      else finish({ ok: false, reason: 'exit-code', code, stderr });
+      if (code === 0) {
+        const bytes = Buffer.concat(chunks);
+        finish(options.keepBytes ? { ok: true, stdout: bytes.toString('utf8'), bytes } : { ok: true, stdout: bytes.toString('utf8') });
+      } else {
+        finish({ ok: false, reason: 'exit-code', code, stderr });
+      }
     });
   });
 }

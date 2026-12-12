@@ -1,6 +1,6 @@
 import type { GitFileChange, GitStatus } from '@termhub/shared';
 import { MAX_GIT_FILES } from '@termhub/shared/constants';
-import { GitBranch, RefreshCw } from 'lucide-react';
+import { FileDiff, GitBranch, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Badge } from '@renderer/components/ui/badge';
@@ -20,6 +20,8 @@ import { useGitStatus, useGitStore } from '@renderer/stores/git-store';
 import { errorMessage } from '@renderer/lib/app-error';
 import { formatDateTime } from '@renderer/lib/i18n/format';
 import { useLanguage, useMessages } from '@renderer/stores/language-store';
+import { useProjectsStore } from '@renderer/stores/projects-store';
+import { useUiStore } from '@renderer/stores/ui-store';
 
 type RepoStatus = Extract<GitStatus, { state: 'repository' }>;
 
@@ -57,6 +59,7 @@ export function GitPanel({ projectId }: { projectId: string }) {
         aside={
           <div className="flex items-center gap-2">
             {status ? <CheckedAt checkedAt={status.checkedAt} /> : null}
+            {status?.state === 'repository' ? <OpenChangesButton projectId={projectId} /> : null}
             <Button
               size="sm"
               variant="outline"
@@ -71,6 +74,22 @@ export function GitPanel({ projectId }: { projectId: string }) {
       />
       <GitPanelBody status={status} error={error} />
     </Panel>
+  );
+}
+
+/** Opens the READ-ONLY Changes view on this project (file list + diffs). */
+function OpenChangesButton({ projectId }: { projectId: string }) {
+  const t = useMessages().git;
+  const open = (): void => {
+    const projects = useProjectsStore.getState();
+    if (projects.selectedProjectId !== projectId) void projects.select(projectId);
+    useUiStore.getState().navigate('changes');
+  };
+  return (
+    <Button size="sm" variant="ghost" data-testid="git-panel-open-changes" onClick={open}>
+      <FileDiff />
+      {t.panel.viewAllChanges}
+    </Button>
   );
 }
 
