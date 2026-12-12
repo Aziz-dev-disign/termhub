@@ -7,6 +7,9 @@ export const layout: typeof en = {
     views: 'Vues',
     home: 'Accueil',
     workspace: 'Espace de travail',
+    changes: 'Changements',
+    changesBadge: (n: number) =>
+      `${n} ${frPlural(n, 'fichier modifié', 'fichiers modifiés')} dans le projet sélectionné`,
     search: 'Rechercher',
     settings: 'Réglages',
     review: 'Examiner…',

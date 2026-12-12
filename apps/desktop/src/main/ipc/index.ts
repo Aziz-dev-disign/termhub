@@ -3,6 +3,7 @@ import type { AppContext } from '../services/app-context';
 import { createIpcRegistrar, type IpcRegistrar } from './ipc-helper';
 import { registerAgentHandlers } from './agents';
 import { registerAppearanceHandlers } from './appearance';
+import { registerChangesHandlers } from './changes';
 import { registerGeneralHandlers } from './general';
 import { registerGitHandlers } from './git';
 import { registerLanguageHandlers } from './language';
@@ -39,6 +40,7 @@ export function registerIpcHandlers(ctx: AppContext): void {
   registerSessionHandlers(ipc, ctx);
   registerAgentHandlers(ipc, ctx);
   registerGitHandlers(ipc, ctx);
+  registerChangesHandlers(ipc, ctx);
   registerRecordHandlers(ipc, ctx);
   registerUpdateHandlers(ipc, ctx);
   registerTerminalArtHandlers(ipc, ctx);

@@ -15,6 +15,7 @@ export const search = {
     'previous-tab': { name: 'Previous tab', keywords: 'switch, tabs' },
     find: { name: 'Find in terminal…', keywords: 'search, text' },
     'clear-terminal': { name: 'Clear terminal', keywords: 'erase, reset, screen' },
+    'open-changes': { name: 'Open Changes', keywords: 'git, diff, files, modified, staged, review' },
     settings: { name: 'Settings', keywords: 'preferences, options' },
     'keyboard-shortcuts': { name: 'Keyboard shortcuts', keywords: 'keys, help, settings' },
   } satisfies Record<string, { name: string; keywords: string }>,

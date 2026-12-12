@@ -16,7 +16,8 @@ export type ShortcutAction =
   | { type: 'step-tab'; delta: 1 | -1 }
   | { type: 'focus-pane'; direction: 'left' | 'right' | 'up' | 'down' }
   | { type: 'clear-terminal' }
-  | { type: 'close-pane' };
+  | { type: 'close-pane' }
+  | { type: 'open-changes' };
 
 export type ShortcutEvent = Pick<KeyboardEvent, 'code' | 'key' | 'metaKey' | 'shiftKey' | 'altKey' | 'ctrlKey'>;
 
@@ -50,6 +51,8 @@ export function matchShortcut(event: ShortcutEvent): ShortcutAction | null {
         return { type: 'split', direction: 'column' };
       case 'KeyK':
         return { type: 'clear-terminal' };
+      case 'KeyC':
+        return { type: 'open-changes' };
       case 'BracketLeft':
         return { type: 'step-tab', delta: -1 };
       case 'BracketRight':

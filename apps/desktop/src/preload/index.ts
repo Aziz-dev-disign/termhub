@@ -48,6 +48,9 @@ const InvokeChannel = {
   TerminalArtGetRendered: 'terminal-art:get-rendered',
   WorkspaceSaveLayout: 'workspace:save-layout',
   GitStatus: 'git:status',
+  ChangesList: 'changes:list',
+  ChangesDiff: 'changes:diff',
+  ChangesReveal: 'changes:reveal',
   SystemRecoverDatabase: 'system:recover-database',
   SystemRecheckTmux: 'system:recheck-tmux',
   SystemGetImportCandidate: 'system:get-import-candidate',
@@ -190,6 +193,11 @@ const api: TermHubApi = {
   },
   git: {
     status: (req) => ipcRenderer.invoke(InvokeChannel.GitStatus, req),
+  },
+  changes: {
+    list: (req) => ipcRenderer.invoke(InvokeChannel.ChangesList, req),
+    diff: (req) => ipcRenderer.invoke(InvokeChannel.ChangesDiff, req),
+    reveal: (req) => ipcRenderer.invoke(InvokeChannel.ChangesReveal, req),
   },
   terminalArt: {
     getPreferences: () => ipcRenderer.invoke(InvokeChannel.TerminalArtGetPreferences),

@@ -5,6 +5,7 @@ import { menuCommandAction, type AppAction } from '@renderer/lib/app-actions';
 import { matchShortcut } from '@renderer/lib/shortcuts';
 import { getTermHubApi } from '@renderer/lib/termhub-api';
 import { terminalActions } from '@renderer/lib/terminal-registry';
+import { useChangesStore } from '@renderer/stores/changes-store';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { sidebarSessions, useSessionsStore } from '@renderer/stores/sessions-store';
 import { useTerminalStore } from '@renderer/stores/terminal-store';
@@ -138,8 +139,13 @@ function run(action: AppAction): void {
       return;
     case 'find':
       // ⌘F itself is handled by the focused terminal; elsewhere (menu,
-      // palette, context menu) it targets the active pane of the shown Workspace.
+      // palette, context menu) it targets the active pane of the shown Workspace,
+      // or the file search of the Changes view.
       if (ui.view === 'workspace') terminalActions(useTerminalStore.getState().activePaneId)?.find();
+      else if (ui.view === 'changes') useChangesStore.getState().requestSearchFocus();
+      return;
+    case 'open-changes':
+      ui.navigate('changes');
       return;
     case 'close-pane':
       closeActivePane();
@@ -174,6 +180,10 @@ export function runAppAction(action: AppAction): void {
  * - Cmd+Shift+[ / ]  previous / next tab
  * - Cmd+Option+Arrow move the active pane
  * - Cmd+Shift+K      clear the active terminal (local xterm only)
+ * - Cmd+Shift+C      open the Changes view (READ-ONLY File Changes Explorer)
+ * - Cmd+F            in the Changes view only: focus its file search (no
+ *                    terminal is shown there; in the Workspace the focused
+ *                    terminal handles Cmd+F itself)
  * - Escape           leave Settings (only while Settings is shown; ignored
  *                    while a dialog is open or a text field has focus).
  *
@@ -199,6 +209,20 @@ export function useGlobalShortcuts(): void {
       }
 
       const { view, navigate } = useUiStore.getState();
+      if (
+        view === 'changes' &&
+        event.code === 'KeyF' &&
+        event.metaKey &&
+        !event.shiftKey &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !anyDialogOpen() &&
+        !overlayOpen()
+      ) {
+        event.preventDefault();
+        useChangesStore.getState().requestSearchFocus();
+        return;
+      }
       if (
         event.key === 'Escape' &&
         view === 'settings' &&

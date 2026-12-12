@@ -28,6 +28,7 @@ export const fr: MainMessages = {
     clearTerminal: 'Effacer le terminal',
     view: 'Présentation',
     commandPalette: 'Palette de commandes…',
+    changes: 'Changements',
     splitRight: 'Diviser à droite',
     splitDown: 'Diviser vers le bas',
     nextTab: 'Onglet suivant',

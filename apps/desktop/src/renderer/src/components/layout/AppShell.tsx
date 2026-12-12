@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 
+import { ChangesView } from '@renderer/components/changes/ChangesView';
 import { HomeView } from '@renderer/components/home/HomeView';
 import { ImportDevDataDialog } from '@renderer/components/onboarding/ImportDevDataDialog';
 import { TmuxFoundNotice, TmuxMissingScreen } from '@renderer/components/onboarding/TmuxMissingScreen';
@@ -44,6 +45,8 @@ export function AppShell() {
           <HomeView visible={view === 'home'} />
           {view === 'project' ? <ProjectView /> : null}
           {view === 'settings' ? <SettingsPanel /> : null}
+          {/* Mounted only while shown: its refresh policy runs only while visible. */}
+          {view === 'changes' ? <ChangesView /> : null}
           {/* Phase 10: covers the workspace / project view while tmux is missing (Settings stays reachable). */}
           <TmuxMissingScreen />
           <TmuxFoundNotice />

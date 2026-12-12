@@ -54,6 +54,22 @@ describe('preload Phase 7 API', () => {
   });
 });
 
+describe('preload Agent Intelligence phase 1 API (changes)', () => {
+  const ids = {
+    projectId: '3b241101-e2bb-4255-8caf-4136c566a962',
+    scanId: '9c858901-8a57-4791-81fe-4c455b099bc9',
+    entryId: 'e0',
+  };
+  it.each([
+    ['list', 'changes:list', { projectId: ids.projectId, force: true }],
+    ['diff', 'changes:diff', ids],
+    ['reveal', 'changes:reveal', ids],
+  ] as const)('changes.%s invokes %s with the request only', async (method, channel, req) => {
+    await (api.changes[method] as (r: typeof req) => Promise<unknown>)(req);
+    expect(invoke).toHaveBeenLastCalledWith(channel, req);
+  });
+});
+
 describe('preload Phase 8 API', () => {
   it('system.recoverDatabase invokes system:recover-database with the request only', async () => {
     const req = { confirm: true as const };

@@ -37,6 +37,8 @@ export function describeFailure(result: Exclude<RunResult, { ok: true }>, timeou
       return 'Too many changes for TermHub to read the status.';
     case 'spawn-failed':
       return 'Git could not be started.';
+    case 'aborted':
+      return 'The Git read was cancelled.';
     case 'exit-code':
       if (/dubious ownership/i.test(result.stderr)) {
         return 'Git refuses this repository because it is owned by another user (see "git config safe.directory").';
@@ -45,16 +47,16 @@ export function describeFailure(result: Exclude<RunResult, { ok: true }>, timeou
   }
 }
 
-function isNotRepository(result: Exclude<RunResult, { ok: true }>): boolean {
+export function isNotRepository(result: Exclude<RunResult, { ok: true }>): boolean {
   return (
     result.reason === 'exit-code' &&
     /not a git repository|must be run in a work tree/i.test(result.stderr)
   );
 }
 
-type DirectoryState = 'directory' | 'missing' | 'denied';
+export type DirectoryState = 'directory' | 'missing' | 'denied';
 
-async function directoryState(directory: string): Promise<DirectoryState> {
+export async function directoryState(directory: string): Promise<DirectoryState> {
   try {
     return (await stat(directory)).isDirectory() ? 'directory' : 'missing';
   } catch (error) {

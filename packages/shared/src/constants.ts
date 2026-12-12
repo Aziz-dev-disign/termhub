@@ -104,6 +104,7 @@ export const MENU_COMMANDS = [
   'focus-pane-down',
   'find',
   'clear-terminal',
+  'open-changes',
 ] as const;
 export type MenuCommand = (typeof MENU_COMMANDS)[number];
 
@@ -167,6 +168,28 @@ export function paneTargetKey(target: PaneTarget): string | null {
 export const MAX_GIT_FILES = 500;
 /** Renderer refresh period for the visible Git status (also refreshed on focus / selection / explicit Refresh). */
 export const GIT_REFRESH_INTERVAL_MS = 10_000;
+
+// Agent Intelligence phase 1 — File Changes Explorer limits (READ-ONLY).
+/** Entries returned by `changes:list` (counts stay complete beyond it). */
+export const MAX_CHANGES_ENTRIES = 5000;
+/** Captured stdout of one `git diff` of a single file; above it the process is killed -> too-large. */
+export const MAX_DIFF_BYTES = 2 * 1024 * 1024;
+/** Diff lines returned (rendered); above it the diff is `truncated`. */
+export const MAX_DIFF_LINES = 5000;
+/** Characters kept per diff line; longer lines are cut (`cut: true`). */
+export const MAX_DIFF_LINE_CHARS = 4000;
+/** A worktree file larger than this is never diffed or read (too-large, Git not run). */
+export const MAX_DIFF_FILE_BYTES = 10 * 1024 * 1024;
+/** Bytes read from an untracked file to show it. */
+export const MAX_UNTRACKED_READ_BYTES = 2 * 1024 * 1024;
+/** Budget for counting the lines of untracked files in a listing (beyond: lines null, lineCounts 'partial'). */
+export const UNTRACKED_LINECOUNT_BUDGET = { files: 2000, bytes: 32 * 1024 * 1024 } as const;
+/** Scans kept per project for diff / reveal requests (older ids -> STALE_SCAN). */
+export const CHANGES_SCANS_PER_PROJECT = 2;
+/** Scans kept overall. */
+export const CHANGES_SCANS_TOTAL = 32;
+/** Main-side cache of a listing (unless `force`). */
+export const CHANGES_CACHE_MS = 1_500;
 
 // ---------------------------------------------------------------------------
 // Phase 11 — Claude Code context usage (accepted-risk, best effort)

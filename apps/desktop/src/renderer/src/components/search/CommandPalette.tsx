@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Columns2,
   Eraser,
+  FileDiff,
   FolderPlus,
   Keyboard,
   Plus,
@@ -61,6 +62,7 @@ const ACTIONS = [
   { id: 'previous-tab', shortcut: '⇧⌘[', icon: ChevronLeft, action: { type: 'step-tab', delta: -1 } },
   { id: 'find', shortcut: '⌘F', icon: TextSearch, action: { type: 'find' } },
   { id: 'clear-terminal', shortcut: '⇧⌘K', icon: Eraser, action: { type: 'clear-terminal' } },
+  { id: 'open-changes', shortcut: '⇧⌘C', icon: FileDiff, action: { type: 'open-changes' } },
   { id: 'settings', shortcut: '⌘,', icon: Settings, action: { type: 'settings' } },
   { id: 'keyboard-shortcuts', shortcut: '', icon: Keyboard, action: { type: 'keyboard-shortcuts' } },
 ] as const satisfies readonly PaletteAction[];

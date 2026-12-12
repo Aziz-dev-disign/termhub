@@ -25,6 +25,10 @@ export const search: typeof en = {
     'previous-tab': { name: 'Onglet précédent', keywords: 'changer, onglets, tabs' },
     find: { name: 'Rechercher dans le terminal…', keywords: 'chercher, texte, find, search' },
     'clear-terminal': { name: 'Effacer le terminal', keywords: 'effacer, réinitialiser, écran, clear' },
+    'open-changes': {
+      name: 'Ouvrir Changements',
+      keywords: 'git, diff, fichiers, modifiés, indexés, revue, changes, files',
+    },
     settings: { name: 'Réglages', keywords: 'préférences, options, settings' },
     'keyboard-shortcuts': {
       name: 'Raccourcis clavier',

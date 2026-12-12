@@ -31,6 +31,7 @@ export const en = {
     clearTerminal: 'Clear Terminal',
     view: 'View',
     commandPalette: 'Command Palette…',
+    changes: 'Changes',
     splitRight: 'Split Right',
     splitDown: 'Split Down',
     nextTab: 'Next Tab',

@@ -11,6 +11,7 @@ import { recovery } from './recovery';
 import { onboarding } from './onboarding';
 import { updates } from './updates';
 import { git } from './git';
+import { changes } from './changes';
 import { agents } from './agents';
 import { settings } from './settings';
 import { shortcuts } from './shortcuts';
@@ -29,6 +30,7 @@ export const en = {
   onboarding,
   updates,
   git,
+  changes,
   agents,
   settings,
   shortcuts,

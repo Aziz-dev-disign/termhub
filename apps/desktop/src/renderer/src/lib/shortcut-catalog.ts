@@ -70,6 +70,18 @@ export const SHORTCUT_CATALOG: readonly ShortcutEntry[] = [
     source: { kind: 'app', probe: cmd('KeyN', 'N', { shiftKey: true }), action: { type: 'new-project' } },
   },
   {
+    id: 'open-changes',
+    group: 'workspace',
+    keys: ['⇧', '⌘', 'C'],
+    source: { kind: 'app', probe: cmd('KeyC', 'C', { shiftKey: true }), action: { type: 'open-changes' } },
+  },
+  {
+    id: 'changes-search',
+    group: 'workspace',
+    keys: ['⌘', 'F'],
+    source: { kind: 'window-key' },
+  },
+  {
     id: 'settings',
     group: 'workspace',
     keys: ['⌘', ','],

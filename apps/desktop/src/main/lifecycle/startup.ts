@@ -46,6 +46,7 @@ import { DatabaseRecovery } from '../services/database-recovery';
 import { DATABASE_FILE_NAME, DatabaseService } from '../services/database-service';
 import { DevDataImportService } from '../services/dev-data-import';
 import { GeneralService } from '../services/general-service';
+import { ChangesService } from '../services/changes-service';
 import { GitService } from '../services/git-service';
 import { LanguageService, systemLanguageOrFallback } from '../services/language-service';
 import { resolveLoginItemSupport } from '../services/login-item';
@@ -63,7 +64,13 @@ import { UnreadableRecordsService } from '../services/unreadable-records-service
 import { createUpdatePreferenceStore, UpdateCheckService } from '../services/update-check-service';
 import { GITHUB_LATEST_RELEASE_URL } from '../services/update-release';
 import { WorkspaceService } from '../services/workspace-service';
-import { agentBaseEnv, readTestHooks, SYSTEM_APPEARANCE_TEST_EVENT, type TestHooks } from '../test-hooks';
+import {
+  agentBaseEnv,
+  createRevealRecorder,
+  readTestHooks,
+  SYSTEM_APPEARANCE_TEST_EVENT,
+  type TestHooks,
+} from '../test-hooks';
 import { createMainWindow } from '../window';
 import { applyDevDockIcon } from './dock-icon';
 import { installProcessErrorHandlers } from './process-errors';
@@ -274,6 +281,9 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
 
   // Registration order == shutdown order.
   coordinator.addStep({ name: 'stop-update-checks', run: () => updates.dispose(), timeoutMs: DATABASE_CLOSE_TIMEOUT_MS });
+  // Kills the Git processes of the File Changes Explorer still running (read-only; never waits for them).
+  let changes: ChangesService | null = null;
+  coordinator.addStep({ name: 'cancel-changes-reads', run: () => changes?.dispose(), timeoutMs: DATABASE_CLOSE_TIMEOUT_MS });
   coordinator.addStep({ name: 'detach-terminal-clients', run: () => terminal.detachAll(), timeoutMs: DETACH_TIMEOUT_MS });
   coordinator.addStep({ name: 'close-database', run: () => database.close(), timeoutMs: DATABASE_CLOSE_TIMEOUT_MS });
 
@@ -309,6 +319,24 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     database,
     logger: createLogger('workspace-preferences'),
     broadcast: broadcastWorkspacePreferencesChanged,
+  });
+
+  // READ-ONLY. Git is located on the login-shell PATH resolved (and cached)
+  // by the agent registry; TERMHUB_GIT_PATH is a test-only override. One
+  // client (git located once) serves the status and the changes explorer.
+  const gitClient = createGitClient({
+    resolveEnvironment: () => agentRegistry.environment(),
+    explicitPath: hooks.gitPath,
+  });
+
+  // Agent Intelligence phase 1: File Changes Explorer (READ-ONLY). "Reveal" only
+  // shows the item in Finder (never openPath); TERMHUB_REVEAL_FAKE (tests,
+  // unpackaged only) records the path instead. Looked up at call time.
+  changes = new ChangesService({
+    database,
+    client: gitClient,
+    logger: createLogger('changes'),
+    showItemInFolder: hooks.revealFake ? createRevealRecorder() : (absolutePath) => shell.showItemInFolder(absolutePath),
   });
 
   const sessions = new SessionService({
@@ -352,12 +380,7 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     updates,
     git: new GitService({
       database,
-      // READ-ONLY. Git is located on the login-shell PATH resolved (and cached)
-      // by the agent registry; TERMHUB_GIT_PATH is a test-only override.
-      client: createGitClient({
-        resolveEnvironment: () => agentRegistry.environment(),
-        explicitPath: hooks.gitPath,
-      }),
+      client: gitClient,
       logger: createLogger('git'),
       // Follow `cd` in a live session (tmux pane_current_path; read-only query).
       liveWorkingDirectory: (name) =>
@@ -366,6 +389,7 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
           .then((info) => info.paneCurrentPath || null)
           .catch(() => null),
     }),
+    changes,
     claudeUsage: new ClaudeUsageService({ database }),
     terminalArt: new TerminalArtService({ database, artDir: join(app.getPath('userData'), TERMINAL_ART_DIR_NAME) }),
     // Settings lot 2: preferences only (never touches tmux, processes or terminal buffers).

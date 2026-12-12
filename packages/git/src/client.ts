@@ -2,6 +2,10 @@ import type { GitStatus } from '@termhub/shared';
 import { buildGitEnv } from './environment';
 import { locateGit, type GitLocation, type LocateGitOptions } from './locate';
 import { GitSpawnError, readGitStatus, type ReadGitStatusOptions } from './status';
+import type { GitChangesClient, ReadChanges, ReadFileDiff } from './changes-contract';
+import { readChanges as defaultReadChanges } from './changes';
+import { readFileDiff as defaultReadFileDiff } from './diff';
+import { resolveRevealPath } from './worktree-path';
 
 export interface GitEnvironment {
   /** PATH directories in order (login-shell PATH). */
@@ -23,6 +27,8 @@ export interface CreateGitClientOptions {
   /** Overridable for tests. */
   locate?: (options: LocateGitOptions) => Promise<GitLocation>;
   read?: (directory: string, options: ReadGitStatusOptions) => Promise<GitStatus>;
+  readChanges?: ReadChanges;
+  readFileDiff?: ReadFileDiff;
   timeoutMs?: number;
 }
 
@@ -42,11 +48,16 @@ interface Located {
  * `unavailableRetryMs`, a vanished executable is re-located at once) and
  * reads statuses with the fixed, sanitized environment.
  */
-export function createGitClient(options: CreateGitClientOptions): GitClient {
+export const REASON_CHANGES_UNEXPECTED = 'Unexpected error while reading the changes.';
+export const REASON_DIFF_UNEXPECTED = 'Unexpected error while reading the diff.';
+
+export function createGitClient(options: CreateGitClientOptions): GitClient & GitChangesClient {
   const now = options.now ?? Date.now;
   const retryMs = options.unavailableRetryMs ?? 30_000;
   const locate = options.locate ?? locateGit;
   const read = options.read ?? readGitStatus;
+  const readChanges = options.readChanges ?? defaultReadChanges;
+  const readFileDiff = options.readFileDiff ?? defaultReadFileDiff;
   let located: Promise<Located> | null = null;
 
   const resolve = async (): Promise<Located> => {
@@ -85,5 +96,49 @@ export function createGitClient(options: CreateGitClientOptions): GitClient {
         return { state: 'error', directory, reason: 'Unexpected error while reading the Git status.', checkedAt: now() };
       }
     },
+
+    async changes(directory, changeOptions = {}) {
+      const { location, env } = await current();
+      if (!location.ok) return { state: 'unavailable', reason: location.reason, checkedAt: now() };
+      try {
+        return await readChanges(directory, {
+          executable: location.executable,
+          env,
+          now,
+          timeoutMs: options.timeoutMs,
+          signal: changeOptions.signal,
+        });
+      } catch (error) {
+        if (error instanceof GitSpawnError) {
+          located = null;
+          return { state: 'unavailable', reason: error.message, checkedAt: now() };
+        }
+        return { state: 'error', reason: REASON_CHANGES_UNEXPECTED, checkedAt: now() };
+      }
+    },
+
+    async fileDiff(entry, diffOptions) {
+      const { location, env } = await current();
+      if (!location.ok) return { kind: 'error', reason: location.reason, base: null };
+      try {
+        return await readFileDiff(entry, {
+          executable: location.executable,
+          env,
+          now,
+          timeoutMs: options.timeoutMs,
+          signal: diffOptions.signal,
+          root: diffOptions.root,
+          headOid: diffOptions.headOid,
+        });
+      } catch (error) {
+        if (error instanceof GitSpawnError) {
+          located = null;
+          return { kind: 'error', reason: error.message, base: null };
+        }
+        return { kind: 'error', reason: REASON_DIFF_UNEXPECTED, base: null };
+      }
+    },
+
+    resolveRevealPath,
   };
 }

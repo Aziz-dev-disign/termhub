@@ -72,6 +72,7 @@ export const git = {
   panel: {
     description: 'Read-only repository status of the project folder.',
     refresh: 'Refresh',
+    viewAllChanges: 'View all changes',
     checked: (ago: string) => `checked ${ago}`,
     readFailed: (message: string) => `Could not read the Git status: ${message}`,
     checking: 'Checking Git status…',

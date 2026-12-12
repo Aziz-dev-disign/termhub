@@ -72,6 +72,7 @@ export const git: typeof en = {
   panel: {
     description: 'Statut du dépôt du dossier du projet, en lecture seule.',
     refresh: 'Actualiser',
+    viewAllChanges: 'Voir tous les changements',
     checked: (ago: string) => `vérifié ${ago}`,
     readFailed: (message: string) => `Impossible de lire le statut Git : ${message}`,
     checking: 'Vérification du statut Git…',

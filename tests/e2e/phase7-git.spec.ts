@@ -196,9 +196,11 @@ test('project Git panel + status bar == git CLI: clean, all change kinds, untrac
   await expectGitMatches(bar, clean, 'clean repo (status bar)');
   await expect(page.getByTestId('statusbar-git-dirty')).toHaveCount(0);
   await expect(gitPanel(page).getByTestId('git-checked-at')).toHaveAttribute('data-checked-at', /^\d{13}$/);
-  // Read-only panel: Refresh is the ONLY action it offers.
-  await expect(gitPanel(page).getByRole('button')).toHaveCount(1);
-  await expect(gitPanel(page).getByRole('button')).toHaveAttribute('data-testid', 'git-refresh-btn');
+  // Read-only panel: Refresh is the ONLY action on the repository; the only
+  // other button navigates to the (read-only) Changes view.
+  await expect(gitPanel(page).getByRole('button')).toHaveCount(2);
+  await expect(gitPanel(page).getByTestId('git-panel-open-changes')).toBeVisible();
+  await expect(gitPanel(page).getByTestId('git-refresh-btn')).toBeVisible();
 
   // --- Every change kind, made by a real git CLI outside TermHub.
   write(repo, 'mod-unstaged.txt', 'a\nb\n');

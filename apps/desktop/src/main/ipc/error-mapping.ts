@@ -15,6 +15,8 @@ import {
   InvalidRequestError,
   LoginItemFailedError,
   LoginItemUnsupportedError,
+  NotOnDiskError,
+  OutsideRepositoryError,
   ProjectHasLiveSessionsError,
   ProjectHasSessionsError,
   ProjectNotFoundError,
@@ -25,6 +27,7 @@ import {
   SessionAlreadyLinkedError,
   SessionIsLiveError,
   SessionRecordNotFoundError,
+  StaleScanError,
   TerminalArtImageLimitError,
   TerminalArtImageNotFoundError,
   ThemeBuiltinError,
@@ -103,6 +106,10 @@ const MAPPINGS: ReadonlyArray<readonly [ErrorClass, string, IpcErrorCode, string
   [LoginItemFailedError, 'LoginItemFailedError', 'LOGIN_ITEM_FAILED'],
   // Settings lot 5 — agents enabled for new sessions.
   [AgentDisabledError, 'AgentDisabledError', 'AGENT_DISABLED'],
+  // Agent Intelligence phase 1 — File Changes Explorer (fixed messages: never a path).
+  [StaleScanError, 'StaleScanError', 'STALE_SCAN', 'The list of changes is out of date. Refresh it, then try again.'],
+  [NotOnDiskError, 'NotOnDiskError', 'NOT_ON_DISK', 'This file does not exist on disk.'],
+  [OutsideRepositoryError, 'OutsideRepositoryError', 'OUTSIDE_REPOSITORY', 'This file is not inside the repository.'],
 ];
 
 /**

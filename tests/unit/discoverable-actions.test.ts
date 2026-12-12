@@ -35,6 +35,7 @@ const SHORTCUT_OF: Partial<Record<MenuCommand, ShortcutEvent>> = {
   'focus-pane-up': cmd('ArrowUp', 'ArrowUp', { altKey: true }),
   'focus-pane-down': cmd('ArrowDown', 'ArrowDown', { altKey: true }),
   'clear-terminal': cmd('KeyK', 'K', { shiftKey: true }),
+  'open-changes': cmd('KeyC', 'C', { shiftKey: true }),
 };
 
 describe('menu commands', () => {
