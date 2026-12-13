@@ -13,6 +13,7 @@ import type { GitService } from './git-service';
 import type { LanguageService } from './language-service';
 import type { ProjectService } from './project-service';
 import type { SessionService } from './session-service';
+import type { SkillsService } from './skills-service';
 import type { SystemInfoService } from './system-info-service';
 import type { TerminalArtService } from './terminal-art-service';
 import type { TerminalService } from './terminal-service';
@@ -53,6 +54,8 @@ export interface AppContext {
   readonly git: GitService;
   /** Agent Intelligence phase 1: READ-ONLY File Changes Explorer (scan registry, per-window diff, reveal). */
   readonly changes: ChangesService;
+  /** Agent Intelligence phase 2: READ-ONLY Skills Explorer (scan registry, persisted index, per-window read and watch, reveal). */
+  readonly skills: SkillsService;
   /** Post-MVP: "new version available" notice (asks GitHub only; never downloads nor installs). */
   readonly updates: UpdateCheckService;
   /** Phase 11: best-effort Claude Code context usage (accepted-risk feature). */

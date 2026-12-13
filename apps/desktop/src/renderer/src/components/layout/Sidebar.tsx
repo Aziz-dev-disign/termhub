@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { AlertTriangle, FileDiff, LayoutGrid, Search, Settings, SquareTerminal } from 'lucide-react';
+import { AlertTriangle, Bot, FileDiff, LayoutGrid, Search, Settings, SquareTerminal } from 'lucide-react';
 
 import { ProjectList } from '@renderer/components/projects/ProjectList';
 import { ProjectSearch } from '@renderer/components/projects/ProjectSearch';
@@ -40,6 +40,9 @@ export function Sidebar() {
         </NavItem>
         <NavItem view="changes" testId="nav-changes" icon={<FileDiff />} trailing={<ChangesBadge />}>
           {m.layout.sidebar.changes}
+        </NavItem>
+        <NavItem view="agents" testId="nav-agents" icon={<Bot />}>
+          {m.layout.sidebar.agents}
         </NavItem>
         <SearchItem />
       </nav>

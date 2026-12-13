@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   agentBaseEnv,
@@ -7,6 +10,8 @@ import {
   REVEAL_FAKE_GLOBAL,
   TEST_HOOK_ENV_NAMES,
 } from './test-hooks';
+
+const SKILLS_DIR = mkdtempSync(join(tmpdir(), 'termhub-skills-hook-'));
 
 const ALL_HOOKS: NodeJS.ProcessEnv = {
   TERMHUB_TMUX_PATH: '/nonexistent/tmux',
@@ -20,6 +25,7 @@ const ALL_HOOKS: NodeJS.ProcessEnv = {
   TERMHUB_SYSTEM_APPEARANCE_FAKE: 'light',
   TERMHUB_SYSTEM_LANGUAGES_FAKE: 'fr-FR,en-US',
   TERMHUB_REVEAL_FAKE: '1',
+  TERMHUB_SKILLS_ROOTS_FAKE: SKILLS_DIR,
 };
 
 describe('test hooks (Phase 10, L5)', () => {
@@ -45,6 +51,12 @@ describe('test hooks (Phase 10, L5)', () => {
       systemAppearanceFake: 'light',
       systemLanguagesFake: ['fr-FR', 'en-US'],
       revealFake: true,
+      skillsRootsFake: {
+        home: join(SKILLS_DIR, 'home'),
+        etcRoot: join(SKILLS_DIR, 'etc'),
+        claudeManagedRoot: join(SKILLS_DIR, 'managed'),
+        codexHome: null,
+      },
     });
     const env = { ...ALL_HOOKS, PATH: '/usr/bin' };
     expect(agentBaseEnv(false, env)).toBe(env);
@@ -63,6 +75,7 @@ describe('test hooks (Phase 10, L5)', () => {
         TERMHUB_SYSTEM_APPEARANCE_FAKE: '',
         TERMHUB_SYSTEM_LANGUAGES_FAKE: '',
         TERMHUB_REVEAL_FAKE: 'yes',
+        TERMHUB_SKILLS_ROOTS_FAKE: '',
       }),
     ).toEqual({ agentDisableFallback: false, revealFake: false });
   });
@@ -118,6 +131,35 @@ describe('test hooks (Phase 10, L5)', () => {
       expect(read(bad), bad).toBeUndefined();
     }
     expect(read(Array.from({ length: 40 }, () => 'en').join(','))).toHaveLength(16);
+  });
+});
+
+describe('skills roots fake (TERMHUB_SKILLS_ROOTS_FAKE)', () => {
+  it('accepts only an absolute existing directory, in unpackaged builds only', () => {
+    const read = (value: string, packaged = false) =>
+      readTestHooks(packaged, { TERMHUB_SKILLS_ROOTS_FAKE: value }).skillsRootsFake;
+    expect(read(SKILLS_DIR)).toEqual({
+      home: join(SKILLS_DIR, 'home'),
+      etcRoot: join(SKILLS_DIR, 'etc'),
+      claudeManagedRoot: join(SKILLS_DIR, 'managed'),
+      codexHome: null,
+    });
+    expect(read(SKILLS_DIR, true)).toBeUndefined();
+    const file = join(SKILLS_DIR, 'not-a-dir');
+    writeFileSync(file, 'x');
+    for (const bad of ['relative/dir', './x', join(SKILLS_DIR, 'missing'), file, '']) {
+      expect(read(bad), bad).toBeUndefined();
+    }
+  });
+
+  it('checks the directory with the injected probe (never trusts the value alone)', () => {
+    const probed: string[] = [];
+    const hooks = readTestHooks(false, { TERMHUB_SKILLS_ROOTS_FAKE: '/somewhere/fake' }, (path) => {
+      probed.push(path);
+      return false;
+    });
+    expect(hooks.skillsRootsFake).toBeUndefined();
+    expect(probed).toEqual(['/somewhere/fake']);
   });
 });
 

@@ -17,6 +17,14 @@ import type { LanguageState, SetLanguageRequest } from './language';
 import type { IpcResult } from './result';
 import { PROJECT_COLORS, PROJECT_ICONS, type ProjectColor, type ProjectIcon } from './constants';
 import type { ChangesDiffRequest, ChangesListing, ChangesListRequest, ChangesRevealRequest, FileDiff } from './changes';
+import type {
+  SkillContent,
+  SkillsEntryRequest,
+  SkillsInvalidatedEvent,
+  SkillsListing,
+  SkillsListRequest,
+  SkillsWatchRequest,
+} from './skills';
 
 import {
   MAX_PANES_PER_TAB,
@@ -123,6 +131,11 @@ export const InvokeChannel = {
   ChangesList: 'changes:list',
   ChangesDiff: 'changes:diff',
   ChangesReveal: 'changes:reveal',
+  // Agent Intelligence phase 2 — Skills Explorer (READ-ONLY)
+  SkillsList: 'skills:list',
+  SkillsRead: 'skills:read',
+  SkillsReveal: 'skills:reveal',
+  SkillsWatch: 'skills:watch',
   // Phase 11 — best-effort Claude Code context usage (accepted-risk feature)
   AgentsClaudeUsage: 'agents:claude-usage',
   // Phase 12 — Terminal Art (background ASCII art, v1 reduced scope)
@@ -204,6 +217,8 @@ export const EventChannel = {
   WorkspacePreferencesChanged: 'workspace-preferences:changed',
   /** Settings lot 6: language preference or resolved language changed (payload: LanguageState). */
   LanguageChanged: 'language:changed',
+  /** Agent Intelligence phase 2: a watched skill location changed (payload: SkillsInvalidatedEvent); the Skills view re-lists. */
+  SkillsInvalidated: 'skills:invalidated',
 } as const;
 
 export type InvokeChannelName = (typeof InvokeChannel)[keyof typeof InvokeChannel];
@@ -1276,6 +1291,20 @@ export interface TermHubApi {
     diff(req: ChangesDiffRequest): Promise<IpcResult<FileDiff>>;
     /** Shows the file in Finder (never opens or runs it). */
     reveal(req: ChangesRevealRequest): Promise<IpcResult<void>>;
+  };
+  /**
+   * Agent Intelligence phase 2: READ-ONLY Skills Explorer. Requests carry ids
+   * only (never a path). Nothing is executed, created, modified or deleted.
+   */
+  skills: {
+    list(req: SkillsListRequest): Promise<IpcResult<SkillsListing>>;
+    /** Full SKILL.md / command file content (bounded), as untrusted data. */
+    read(req: SkillsEntryRequest): Promise<IpcResult<SkillContent>>;
+    /** Shows the file in Finder (never opens or runs it). */
+    reveal(req: SkillsEntryRequest): Promise<IpcResult<void>>;
+    /** The Skills view is visible (watch its locations) or hidden (stop watching). */
+    watch(req: SkillsWatchRequest): Promise<IpcResult<void>>;
+    onInvalidated(listener: (event: SkillsInvalidatedEvent) => void): Unsubscribe;
   };
   /**
    * Phase 12: background ASCII art (v1 reduced scope). Never writes to the

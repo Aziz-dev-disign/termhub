@@ -74,6 +74,8 @@ export type IpcErrorCode =
   | 'NOT_ON_DISK'
   /** reveal / read refused: the resolved file is not inside the repository. */
   | 'OUTSIDE_REPOSITORY'
+  /** read / reveal refused: the resolved file is not inside its skill location. */
+  | 'OUTSIDE_SKILL_ROOT'
   | 'INTERNAL_ERROR';
 
 export interface IpcError {

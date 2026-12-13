@@ -6,9 +6,12 @@ import {
   createAgentRegistry,
   createClaudeCodeAdapter,
   createCodexAdapter,
+  createSkillsEngine,
   defaultCodexFallbackDirs,
+  defaultSkillRoots,
   quoteCommandLine,
   resolveAgentEnvironment,
+  type SkillsEngine,
 } from '@termhub/agents';
 import { openDatabase } from '@termhub/database';
 import { createGitClient } from '@termhub/git';
@@ -52,6 +55,7 @@ import { LanguageService, systemLanguageOrFallback } from '../services/language-
 import { resolveLoginItemSupport } from '../services/login-item';
 import { ProjectService } from '../services/project-service';
 import { SessionService } from '../services/session-service';
+import { SkillsService } from '../services/skills-service';
 import { SystemInfoService } from '../services/system-info-service';
 import { TerminalArtService } from '../services/terminal-art-service';
 import { TerminalService } from '../services/terminal-service';
@@ -248,6 +252,17 @@ function resolveImportSource(hooks: TestHooks): string | null {
   return hooks.importSource ?? null;
 }
 
+/** Skills engine created on first use (its construction failing never prevents startup). */
+function lazySkillsEngine(): SkillsEngine {
+  let engine: SkillsEngine | null = null;
+  const get = (): SkillsEngine => (engine ??= createSkillsEngine());
+  return {
+    scan: (options) => get().scan(options),
+    read: (record, options) => get().read(record, options),
+    resolveRevealPath: (record) => get().resolveRevealPath(record),
+  };
+}
+
 function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): AppContext {
   // L5: test hooks read once, all ignored when packaged.
   const hooks = readTestHooks(app.isPackaged);
@@ -284,6 +299,9 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
   // Kills the Git processes of the File Changes Explorer still running (read-only; never waits for them).
   let changes: ChangesService | null = null;
   coordinator.addStep({ name: 'cancel-changes-reads', run: () => changes?.dispose(), timeoutMs: DATABASE_CLOSE_TIMEOUT_MS });
+  // Closes the Skills Explorer's filesystem watchers and aborts its scans / reads (read-only).
+  let skills: SkillsService | null = null;
+  coordinator.addStep({ name: 'stop-skills-watchers', run: () => skills?.dispose(), timeoutMs: DATABASE_CLOSE_TIMEOUT_MS });
   coordinator.addStep({ name: 'detach-terminal-clients', run: () => terminal.detachAll(), timeoutMs: DETACH_TIMEOUT_MS });
   coordinator.addStep({ name: 'close-database', run: () => database.close(), timeoutMs: DATABASE_CLOSE_TIMEOUT_MS });
 
@@ -339,6 +357,20 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     showItemInFolder: hooks.revealFake ? createRevealRecorder() : (absolutePath) => shell.showItemInFolder(absolutePath),
   });
 
+  // Agent Intelligence phase 2: Skills Explorer (READ-ONLY). Same reveal rule
+  // (showItemInFolder only; TERMHUB_REVEAL_FAKE records). TERMHUB_SKILLS_ROOTS_FAKE
+  // (tests, unpackaged only) replaces the real skill roots. The engine is built
+  // on first use: a construction failure only fails the Skills listing.
+  skills = new SkillsService({
+    database,
+    engine: lazySkillsEngine(),
+    roots: hooks.skillsRootsFake ?? defaultSkillRoots(agentBaseEnv(app.isPackaged)),
+    git: gitClient,
+    listAgents: () => agentRegistry.list(),
+    logger: createLogger('skills'),
+    showItemInFolder: hooks.revealFake ? createRevealRecorder() : (absolutePath) => shell.showItemInFolder(absolutePath),
+  });
+
   const sessions = new SessionService({
     database,
     terminal,
@@ -390,6 +422,7 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
           .catch(() => null),
     }),
     changes,
+    skills,
     claudeUsage: new ClaudeUsageService({ database }),
     terminalArt: new TerminalArtService({ database, artDir: join(app.getPath('userData'), TERMINAL_ART_DIR_NAME) }),
     // Settings lot 2: preferences only (never touches tmux, processes or terminal buffers).

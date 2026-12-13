@@ -105,6 +105,7 @@ export const MENU_COMMANDS = [
   'find',
   'clear-terminal',
   'open-changes',
+  'open-skills',
 ] as const;
 export type MenuCommand = (typeof MENU_COMMANDS)[number];
 
@@ -190,6 +191,40 @@ export const CHANGES_SCANS_PER_PROJECT = 2;
 export const CHANGES_SCANS_TOTAL = 32;
 /** Main-side cache of a listing (unless `force`). */
 export const CHANGES_CACHE_MS = 1_500;
+
+// Agent Intelligence phase 2 — Skills Explorer (READ-ONLY) limits.
+/** Entries returned by one listing (more -> `truncated`). */
+export const MAX_SKILLS_ENTRIES = 2000;
+/** Entries read from one location (more -> location state `truncated`). */
+export const MAX_SKILLS_PER_LOCATION = 500;
+/** Legacy `.claude/commands/**` recursion depth (0 = the commands folder itself). */
+export const SKILL_COMMANDS_MAX_DEPTH = 3;
+/** Entries listed per skill folder to count supporting files (never read). */
+export const SKILL_DIR_MAX_LISTED = 200;
+/** Bytes read per file while indexing (frontmatter + fingerprint). */
+export const SKILL_INDEX_READ_BYTES = 64 * 1024;
+/** Frontmatter block cap (between the `---` fences). */
+export const SKILL_FRONTMATTER_MAX_BYTES = 16 * 1024;
+/** Full read on demand (more -> `truncated`; over MAX_SKILL_FILE_BYTES -> `too-large`). */
+export const MAX_SKILL_CONTENT_BYTES = 512 * 1024;
+/** A skill file larger than this is never read in full. */
+export const MAX_SKILL_FILE_BYTES = 5 * 1024 * 1024;
+/** Description kept per entry. */
+export const SKILL_DESCRIPTION_MAX_CHARS = 1024;
+/** Description kept per entry in the persisted index. */
+export const SKILL_INDEX_DESCRIPTION_CHARS = 300;
+/** YAML aliases allowed in a frontmatter (billion laughs guard). */
+export const SKILL_YAML_MAX_ALIASES = 100;
+/** Whole scan deadline. */
+export const SKILLS_SCAN_TIMEOUT_MS = 10_000;
+/** Main-side cache of a listing (unless `force`). */
+export const SKILLS_CACHE_MS = 3_000;
+/** Watch events coalesced into one `skills:invalidated`. */
+export const SKILLS_WATCH_DEBOUNCE_MS = 500;
+/** Scans kept for read / reveal requests (older ids -> STALE_SCAN). */
+export const SKILLS_SCANS_TOTAL = 8;
+/** `preferences` key of the persisted skills index (D9, B10). */
+export const SKILLS_INDEX_PREFERENCE_KEY = 'skills.index.v1';
 
 // ---------------------------------------------------------------------------
 // Phase 11 — Claude Code context usage (accepted-risk, best effort)

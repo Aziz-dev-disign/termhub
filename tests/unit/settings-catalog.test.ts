@@ -119,6 +119,8 @@ describe('shortcut catalog', () => {
       'focus-pane',
       'clear-terminal',
       'close-pane',
+      'open-changes',
+      'open-skills',
     ];
     for (const type of all) expect(documented, type).toContain(type);
   });

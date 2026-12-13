@@ -30,3 +30,5 @@ export {
   type CodexAdapterOptions,
 } from './codex';
 export { createAgentRegistry, type CreateAgentRegistryOptions } from './registry';
+export { createSkillsEngine, defaultSkillRoots } from './skills';
+export type * from './skills/contract';

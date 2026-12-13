@@ -52,5 +52,7 @@ export function menuCommandAction(command: MenuCommand): AppAction {
       return { type: 'clear-terminal' };
     case 'open-changes':
       return { type: 'open-changes' };
+    case 'open-skills':
+      return { type: 'open-skills' };
   }
 }

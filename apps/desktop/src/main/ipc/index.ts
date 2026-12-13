@@ -10,6 +10,7 @@ import { registerLanguageHandlers } from './language';
 import { registerProjectHandlers } from './projects';
 import { registerRecordHandlers } from './records';
 import { registerSessionHandlers } from './sessions';
+import { registerSkillsHandlers } from './skills';
 import { registerSystemHandlers } from './system';
 import { registerTerminalHandlers } from './terminal';
 import { registerTerminalArtHandlers } from './terminal-art';
@@ -41,6 +42,7 @@ export function registerIpcHandlers(ctx: AppContext): void {
   registerAgentHandlers(ipc, ctx);
   registerGitHandlers(ipc, ctx);
   registerChangesHandlers(ipc, ctx);
+  registerSkillsHandlers(ipc, ctx);
   registerRecordHandlers(ipc, ctx);
   registerUpdateHandlers(ipc, ctx);
   registerTerminalArtHandlers(ipc, ctx);

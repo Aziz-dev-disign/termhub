@@ -132,6 +132,7 @@ export function buildAppMenuTemplate({
       submenu: [
         command('palette', m.commandPalette),
         command('open-changes', m.changes),
+        command('open-skills', m.skills),
         { type: 'separator' },
         command('split-right', m.splitRight),
         command('split-down', m.splitDown),

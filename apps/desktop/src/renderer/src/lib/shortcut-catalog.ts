@@ -82,6 +82,18 @@ export const SHORTCUT_CATALOG: readonly ShortcutEntry[] = [
     source: { kind: 'window-key' },
   },
   {
+    id: 'open-skills',
+    group: 'workspace',
+    keys: ['⇧', '⌘', 'A'],
+    source: { kind: 'app', probe: cmd('KeyA', 'A', { shiftKey: true }), action: { type: 'open-skills' } },
+  },
+  {
+    id: 'skills-search',
+    group: 'workspace',
+    keys: ['⌘', 'F'],
+    source: { kind: 'window-key' },
+  },
+  {
     id: 'settings',
     group: 'workspace',
     keys: ['⌘', ','],

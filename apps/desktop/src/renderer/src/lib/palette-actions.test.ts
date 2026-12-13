@@ -32,6 +32,6 @@ describe('palette action availability', () => {
 
   it('always lists settings, shortcuts and new project', () => {
     const none: PaletteActionContext = { canCreateSession: false, tabCount: 0, canAddTab: false, canSplit: false, hasActiveTerminal: false, inWorkspace: false };
-    for (const id of ['settings', 'keyboard-shortcuts', 'new-project']) expect(isPaletteActionAvailable(id, none), id).toBe(true);
+    for (const id of ['settings', 'keyboard-shortcuts', 'new-project', 'open-changes', 'open-skills']) expect(isPaletteActionAvailable(id, none), id).toBe(true);
   });
 });

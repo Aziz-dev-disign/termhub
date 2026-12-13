@@ -19,6 +19,8 @@ export const shortcuts: typeof en = {
     settings: 'Ouvrir les Réglages',
     'open-changes': 'Ouvrir Changements',
     'changes-search': 'Rechercher dans les fichiers modifiés',
+    'open-skills': 'Ouvrir Agents › Skills',
+    'skills-search': 'Rechercher dans les skills',
     'leave-settings': 'Quitter les Réglages',
     'open-in-pane': 'Ouvrir une session de l\'autre façon',
     'new-tab': 'Nouvel onglet',
@@ -47,6 +49,8 @@ export const shortcuts: typeof en = {
     'open-changes':
       'Liste en lecture seule des fichiers modifiés et de leurs diffs. Aussi dans Présentation › Changements et la barre latérale.',
     'changes-search': 'Dans la vue Changements (dans l\'espace de travail, ⌘F cherche dans le terminal actif).',
+    'open-skills': 'Liste en lecture seule des skills Claude Code et Codex. Aussi dans Présentation › Skills et la barre latérale (Agents).',
+    'skills-search': 'Dans la vue Agents › Skills.',
     'leave-settings': 'Ignoré lorsqu\'une boîte de dialogue est ouverte ou qu\'un champ de texte est actif.',
     'open-in-pane':
       'Un clic simple (barre latérale, vue du projet, palette de recherche) suit Réglages › Espace de travail et sessions › Ouvrir les sessions dans (nouvel onglet ou volet actuel) ; ⌥-clic (⌥↵ dans la palette de recherche) utilise l\'autre choix.',

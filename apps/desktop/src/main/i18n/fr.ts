@@ -29,6 +29,7 @@ export const fr: MainMessages = {
     view: 'Présentation',
     commandPalette: 'Palette de commandes…',
     changes: 'Changements',
+    skills: 'Skills',
     splitRight: 'Diviser à droite',
     splitDown: 'Diviser vers le bas',
     nextTab: 'Onglet suivant',

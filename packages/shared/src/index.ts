@@ -5,4 +5,5 @@ export * from './workspace-preferences';
 export * from './language';
 export * from './ipc';
 export * from './changes';
+export * from './skills';
 export * from './result';
