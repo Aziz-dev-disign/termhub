@@ -6,6 +6,7 @@ import { matchShortcut } from '@renderer/lib/shortcuts';
 import { getTermHubApi } from '@renderer/lib/termhub-api';
 import { terminalActions } from '@renderer/lib/terminal-registry';
 import { useChangesStore } from '@renderer/stores/changes-store';
+import { useSkillsStore } from '@renderer/stores/skills-store';
 import { useProjectsStore } from '@renderer/stores/projects-store';
 import { sidebarSessions, useSessionsStore } from '@renderer/stores/sessions-store';
 import { useTerminalStore } from '@renderer/stores/terminal-store';
@@ -140,12 +141,16 @@ function run(action: AppAction): void {
     case 'find':
       // ⌘F itself is handled by the focused terminal; elsewhere (menu,
       // palette, context menu) it targets the active pane of the shown Workspace,
-      // or the file search of the Changes view.
+      // or the file search of the Changes view, or the search of Agents › Skills.
       if (ui.view === 'workspace') terminalActions(useTerminalStore.getState().activePaneId)?.find();
       else if (ui.view === 'changes') useChangesStore.getState().requestSearchFocus();
+      else if (ui.view === 'agents') useSkillsStore.getState().requestSearchFocus();
       return;
     case 'open-changes':
       ui.navigate('changes');
+      return;
+    case 'open-skills':
+      ui.navigate('agents');
       return;
     case 'close-pane':
       closeActivePane();
@@ -181,8 +186,10 @@ export function runAppAction(action: AppAction): void {
  * - Cmd+Option+Arrow move the active pane
  * - Cmd+Shift+K      clear the active terminal (local xterm only)
  * - Cmd+Shift+C      open the Changes view (READ-ONLY File Changes Explorer)
- * - Cmd+F            in the Changes view only: focus its file search (no
- *                    terminal is shown there; in the Workspace the focused
+ * - Cmd+Shift+A      open Agents › Skills (READ-ONLY Skills Explorer; Shift
+ *                    required: Cmd+A stays the terminal's select-all)
+ * - Cmd+F            in the Changes / Agents views only: focus their search
+ *                    (no terminal is shown there; in the Workspace the focused
  *                    terminal handles Cmd+F itself)
  * - Escape           leave Settings (only while Settings is shown; ignored
  *                    while a dialog is open or a text field has focus).
@@ -210,7 +217,7 @@ export function useGlobalShortcuts(): void {
 
       const { view, navigate } = useUiStore.getState();
       if (
-        view === 'changes' &&
+        (view === 'changes' || view === 'agents') &&
         event.code === 'KeyF' &&
         event.metaKey &&
         !event.shiftKey &&
@@ -220,7 +227,8 @@ export function useGlobalShortcuts(): void {
         !overlayOpen()
       ) {
         event.preventDefault();
-        useChangesStore.getState().requestSearchFocus();
+        if (view === 'changes') useChangesStore.getState().requestSearchFocus();
+        else useSkillsStore.getState().requestSearchFocus();
         return;
       }
       if (

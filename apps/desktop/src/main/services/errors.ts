@@ -321,7 +321,7 @@ export class AgentDisabledError extends Error {
 export class StaleScanError extends Error {
   override readonly name = 'StaleScanError';
   constructor() {
-    super('The list of changes is out of date. Refresh it, then try again.');
+    super('The list is out of date. Refresh it, then try again.');
   }
 }
 
@@ -338,5 +338,13 @@ export class OutsideRepositoryError extends Error {
   override readonly name = 'OutsideRepositoryError';
   constructor() {
     super('This file is not inside the repository.');
+  }
+}
+
+/** Agent Intelligence phase 2: read / reveal refused, the resolved file left its skill location. */
+export class OutsideSkillRootError extends Error {
+  override readonly name = 'OutsideSkillRootError';
+  constructor() {
+    super('This file is not inside its skill location.');
   }
 }

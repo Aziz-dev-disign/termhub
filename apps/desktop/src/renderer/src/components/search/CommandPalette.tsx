@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Project, TermHubSession, TmuxSessionInfo } from '@termhub/shared';
 import {
+  Bot,
   ChevronLeft,
   ChevronRight,
   Columns2,
@@ -63,6 +64,7 @@ const ACTIONS = [
   { id: 'find', shortcut: '⌘F', icon: TextSearch, action: { type: 'find' } },
   { id: 'clear-terminal', shortcut: '⇧⌘K', icon: Eraser, action: { type: 'clear-terminal' } },
   { id: 'open-changes', shortcut: '⇧⌘C', icon: FileDiff, action: { type: 'open-changes' } },
+  { id: 'open-skills', shortcut: '⇧⌘A', icon: Bot, action: { type: 'open-skills' } },
   { id: 'settings', shortcut: '⌘,', icon: Settings, action: { type: 'settings' } },
   { id: 'keyboard-shortcuts', shortcut: '', icon: Keyboard, action: { type: 'keyboard-shortcuts' } },
 ] as const satisfies readonly PaletteAction[];

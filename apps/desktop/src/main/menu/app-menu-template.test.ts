@@ -131,7 +131,7 @@ describe('application menu template', () => {
       'separator', 'menu-find', 'menu-clear-terminal',
     ]);
     expect(roles(3)).toEqual([
-      'menu-palette', 'menu-open-changes', 'separator', 'menu-split-right', 'menu-split-down', 'separator',
+      'menu-palette', 'menu-open-changes', 'menu-open-skills', 'separator', 'menu-split-right', 'menu-split-down', 'separator',
       'menu-next-tab', 'menu-previous-tab', 'Move Focus', 'separator', 'togglefullscreen',
     ]);
     expect(roles(4)).toEqual(['minimize', 'zoom', 'separator', 'front']);

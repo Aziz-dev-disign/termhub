@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 
+import { AgentsView } from '@renderer/components/agents/AgentsView';
 import { ChangesView } from '@renderer/components/changes/ChangesView';
 import { HomeView } from '@renderer/components/home/HomeView';
 import { ImportDevDataDialog } from '@renderer/components/onboarding/ImportDevDataDialog';
@@ -47,6 +48,8 @@ export function AppShell() {
           {view === 'settings' ? <SettingsPanel /> : null}
           {/* Mounted only while shown: its refresh policy runs only while visible. */}
           {view === 'changes' ? <ChangesView /> : null}
+          {/* Mounted only while shown: Main watches the skill locations only while it is visible. */}
+          {view === 'agents' ? <AgentsView /> : null}
           {/* Phase 10: covers the workspace / project view while tmux is missing (Settings stays reachable). */}
           <TmuxMissingScreen />
           <TmuxFoundNotice />

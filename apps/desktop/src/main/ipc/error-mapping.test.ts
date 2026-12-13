@@ -10,6 +10,7 @@ import {
   LoginItemUnsupportedError,
   NotOnDiskError,
   OutsideRepositoryError,
+  OutsideSkillRootError,
   ProjectHasLiveSessionsError,
   ProjectHasSessionsError,
   ProjectNotFoundError,
@@ -67,6 +68,7 @@ describe('toIpcFailure', () => {
     [new StaleScanError(), 'STALE_SCAN'],
     [new NotOnDiskError(), 'NOT_ON_DISK'],
     [new OutsideRepositoryError(), 'OUTSIDE_REPOSITORY'],
+    [new OutsideSkillRootError(), 'OUTSIDE_SKILL_ROOT'],
   ])('maps %s to %s keeping its message', (err, code) => {
     expect(toIpcFailure(err)).toEqual({ ok: false, error: { code, message: err.message } });
   });
@@ -84,6 +86,7 @@ describe('toIpcFailure', () => {
     ['StaleScanError', 'STALE_SCAN'],
     ['NotOnDiskError', 'NOT_ON_DISK'],
     ['OutsideRepositoryError', 'OUTSIDE_REPOSITORY'],
+    ['OutsideSkillRootError', 'OUTSIDE_SKILL_ROOT'],
   ])('changes errors (%s) map to %s with a fixed, path-free message even by name', (name, code) => {
     const err = new Error('/Users/me/secret/repo/file.ts');
     err.name = name;

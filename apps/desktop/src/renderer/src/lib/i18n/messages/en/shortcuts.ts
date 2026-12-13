@@ -18,6 +18,8 @@ export const shortcuts = {
     'new-project': 'New project',
     'open-changes': 'Open Changes',
     'changes-search': 'Search the changed files',
+    'open-skills': 'Open Agents › Skills',
+    'skills-search': 'Search the skills',
     settings: 'Open Settings',
     'leave-settings': 'Leave Settings',
     'open-in-pane': 'Open a session the other way',
@@ -47,6 +49,8 @@ export const shortcuts = {
   notes: {
     'open-changes': 'Read-only list of the changed files and their diffs. Also in View › Changes and the sidebar.',
     'changes-search': 'In the Changes view (in the Workspace, ⌘F searches the focused terminal).',
+    'open-skills': 'Read-only list of the Claude Code and Codex skills. Also in View › Skills and the sidebar (Agents).',
+    'skills-search': 'In the Agents › Skills view.',
     'leave-settings': 'Ignored while a dialog is open or a text field has focus.',
     'open-in-pane':
       'A plain click (sidebar, project view, search palette) follows Settings › Workspace & Sessions › Open sessions in (new tab or current pane); ⌥-click (⌥↵ in the search palette) uses the other one.',

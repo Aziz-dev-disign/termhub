@@ -29,6 +29,10 @@ export const search: typeof en = {
       name: 'Ouvrir Changements',
       keywords: 'git, diff, fichiers, modifiés, indexés, revue, changes, files',
     },
+    'open-skills': {
+      name: 'Ouvrir les skills',
+      keywords: 'agents, skills, commandes, claude, codex, SKILL.md, commands',
+    },
     settings: { name: 'Réglages', keywords: 'préférences, options, settings' },
     'keyboard-shortcuts': {
       name: 'Raccourcis clavier',

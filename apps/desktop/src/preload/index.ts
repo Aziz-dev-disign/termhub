@@ -51,6 +51,10 @@ const InvokeChannel = {
   ChangesList: 'changes:list',
   ChangesDiff: 'changes:diff',
   ChangesReveal: 'changes:reveal',
+  SkillsList: 'skills:list',
+  SkillsRead: 'skills:read',
+  SkillsReveal: 'skills:reveal',
+  SkillsWatch: 'skills:watch',
   SystemRecoverDatabase: 'system:recover-database',
   SystemRecheckTmux: 'system:recheck-tmux',
   SystemGetImportCandidate: 'system:get-import-candidate',
@@ -100,6 +104,7 @@ const EventChannel = {
   UiAppearanceChanged: 'ui-appearance:changed',
   WorkspacePreferencesChanged: 'workspace-preferences:changed',
   LanguageChanged: 'language:changed',
+  SkillsInvalidated: 'skills:invalidated',
 } as const satisfies typeof EventChannelMap;
 
 type EventChannelName = (typeof EventChannel)[keyof typeof EventChannel];
@@ -198,6 +203,13 @@ const api: TermHubApi = {
     list: (req) => ipcRenderer.invoke(InvokeChannel.ChangesList, req),
     diff: (req) => ipcRenderer.invoke(InvokeChannel.ChangesDiff, req),
     reveal: (req) => ipcRenderer.invoke(InvokeChannel.ChangesReveal, req),
+  },
+  skills: {
+    list: (req) => ipcRenderer.invoke(InvokeChannel.SkillsList, req),
+    read: (req) => ipcRenderer.invoke(InvokeChannel.SkillsRead, req),
+    reveal: (req) => ipcRenderer.invoke(InvokeChannel.SkillsReveal, req),
+    watch: (req) => ipcRenderer.invoke(InvokeChannel.SkillsWatch, req),
+    onInvalidated: (listener) => subscribe(EventChannel.SkillsInvalidated, listener),
   },
   terminalArt: {
     getPreferences: () => ipcRenderer.invoke(InvokeChannel.TerminalArtGetPreferences),

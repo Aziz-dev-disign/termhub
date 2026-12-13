@@ -14,8 +14,9 @@ import { DEFAULT_SETTINGS_SECTION, type SettingsSectionId } from '@renderer/lib/
  * - project:   the selected project (header + its saved sessions).
  * - settings:  application settings.
  * - changes:   READ-ONLY File Changes Explorer of the selected project (Agent Intelligence phase 1).
+ * - agents:    Agents › Skills, READ-ONLY Skills Explorer (Agent Intelligence phase 2).
  */
-export type View = 'home' | 'workspace' | 'settings' | 'project' | 'changes';
+export type View = 'home' | 'workspace' | 'settings' | 'project' | 'changes' | 'agents';
 
 /** Settings lot 2: scope edited by Settings > Appearance > Terminal appearance. */
 export type AppearanceScopeSelection =

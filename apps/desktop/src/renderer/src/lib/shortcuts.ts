@@ -17,7 +17,8 @@ export type ShortcutAction =
   | { type: 'focus-pane'; direction: 'left' | 'right' | 'up' | 'down' }
   | { type: 'clear-terminal' }
   | { type: 'close-pane' }
-  | { type: 'open-changes' };
+  | { type: 'open-changes' }
+  | { type: 'open-skills' };
 
 export type ShortcutEvent = Pick<KeyboardEvent, 'code' | 'key' | 'metaKey' | 'shiftKey' | 'altKey' | 'ctrlKey'>;
 
@@ -53,6 +54,9 @@ export function matchShortcut(event: ShortcutEvent): ShortcutAction | null {
         return { type: 'clear-terminal' };
       case 'KeyC':
         return { type: 'open-changes' };
+      // Shift required: ⌘A (no Shift) stays the terminal's select-all.
+      case 'KeyA':
+        return { type: 'open-skills' };
       case 'BracketLeft':
         return { type: 'step-tab', delta: -1 };
       case 'BracketRight':

@@ -32,6 +32,7 @@ export const en = {
     view: 'View',
     commandPalette: 'Command Palette…',
     changes: 'Changes',
+    skills: 'Skills',
     splitRight: 'Split Right',
     splitDown: 'Split Down',
     nextTab: 'Next Tab',

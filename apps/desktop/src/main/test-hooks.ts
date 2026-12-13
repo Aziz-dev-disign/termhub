@@ -1,4 +1,6 @@
-import { isAbsolute } from 'node:path';
+import { statSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
+import type { SkillRoots } from '@termhub/agents';
 import { DISABLE_FALLBACK_ENV, EXTRA_PATH_ENV } from '@termhub/agents';
 import { GIT_PATH_ENV } from '@termhub/git';
 import { FAKE_LOGIN_ITEM_MODES, type FakeLoginItemMode } from './services/login-item';
@@ -56,6 +58,14 @@ export const REVEAL_FAKE_GLOBAL = '__termhubRevealed';
 const MAX_RECORDED_REVEALS = 100;
 
 /**
+ * Test-only hook (Agent Intelligence phase 2): absolute path of an existing
+ * directory replacing the skill roots, so tests never read the real skills:
+ * `{ home: <dir>/home, etcRoot: <dir>/etc, claudeManagedRoot: <dir>/managed,
+ * codexHome: null }`. Anything else (relative, missing, not a directory) is ignored.
+ */
+export const SKILLS_ROOTS_FAKE_ENV = 'TERMHUB_SKILLS_ROOTS_FAKE';
+
+/**
  * Every `TERMHUB_*` variable read by TermHub, apart from TERMHUB_TMUX_SOCKET
  * (config.ts: honoured in all builds, it only isolates). Each is test-only.
  */
@@ -71,6 +81,7 @@ export const TEST_HOOK_ENV_NAMES = [
   SYSTEM_APPEARANCE_FAKE_ENV,
   SYSTEM_LANGUAGES_FAKE_ENV,
   REVEAL_FAKE_ENV,
+  SKILLS_ROOTS_FAKE_ENV,
 ] as const;
 
 /**
@@ -99,6 +110,8 @@ export interface TestHooks {
   systemLanguagesFake?: readonly string[];
   /** TERMHUB_REVEAL_FAKE=1: reveal records the path instead of opening Finder. */
   revealFake: boolean;
+  /** TERMHUB_SKILLS_ROOTS_FAKE, only an absolute existing directory (roots derived from it). */
+  skillsRootsFake?: SkillRoots;
 }
 
 const MAX_UPDATE_INITIAL_DELAY_MS = 600_000;
@@ -148,12 +161,29 @@ function parseSystemLanguagesFake(raw: string | undefined): readonly string[] | 
   return tags.length > 0 ? tags : undefined;
 }
 
+function defaultIsDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function parseSkillsRootsFake(raw: string | undefined, isDirectory: (path: string) => boolean): SkillRoots | undefined {
+  if (raw === undefined || !isAbsolute(raw) || !isDirectory(raw)) return undefined;
+  return { home: join(raw, 'home'), etcRoot: join(raw, 'etc'), claudeManagedRoot: join(raw, 'managed'), codexHome: null };
+}
+
 function nonEmpty(env: NodeJS.ProcessEnv, name: string): string | undefined {
   const value = env[name];
   return value === undefined || value === '' ? undefined : value;
 }
 
-export function readTestHooks(isPackaged: boolean, env: NodeJS.ProcessEnv = process.env): TestHooks {
+export function readTestHooks(
+  isPackaged: boolean,
+  env: NodeJS.ProcessEnv = process.env,
+  isDirectory: (path: string) => boolean = defaultIsDirectory,
+): TestHooks {
   if (isPackaged) return { agentDisableFallback: false, revealFake: false };
   const tmuxPath = nonEmpty(env, TMUX_PATH_ENV);
   const gitPath = nonEmpty(env, GIT_PATH_ENV);
@@ -163,6 +193,7 @@ export function readTestHooks(isPackaged: boolean, env: NodeJS.ProcessEnv = proc
   const loginItemFake = parseLoginItemFake(nonEmpty(env, LOGIN_ITEM_FAKE_ENV));
   const systemAppearanceFake = parseSystemAppearanceFake(nonEmpty(env, SYSTEM_APPEARANCE_FAKE_ENV));
   const systemLanguagesFake = parseSystemLanguagesFake(nonEmpty(env, SYSTEM_LANGUAGES_FAKE_ENV));
+  const skillsRootsFake = parseSkillsRootsFake(nonEmpty(env, SKILLS_ROOTS_FAKE_ENV), isDirectory);
   return {
     ...(tmuxPath !== undefined ? { tmuxPath } : {}),
     ...(gitPath !== undefined ? { gitPath } : {}),
@@ -174,6 +205,7 @@ export function readTestHooks(isPackaged: boolean, env: NodeJS.ProcessEnv = proc
     ...(loginItemFake !== undefined ? { loginItemFake } : {}),
     ...(systemAppearanceFake !== undefined ? { systemAppearanceFake } : {}),
     ...(systemLanguagesFake !== undefined ? { systemLanguagesFake } : {}),
+    ...(skillsRootsFake !== undefined ? { skillsRootsFake } : {}),
   };
 }
 

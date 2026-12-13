@@ -10,6 +10,7 @@ export const layout: typeof en = {
     changes: 'Changements',
     changesBadge: (n: number) =>
       `${n} ${frPlural(n, 'fichier modifié', 'fichiers modifiés')} dans le projet sélectionné`,
+    agents: 'Agents',
     search: 'Rechercher',
     settings: 'Réglages',
     review: 'Examiner…',

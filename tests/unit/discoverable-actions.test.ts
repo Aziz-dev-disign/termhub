@@ -36,6 +36,7 @@ const SHORTCUT_OF: Partial<Record<MenuCommand, ShortcutEvent>> = {
   'focus-pane-down': cmd('ArrowDown', 'ArrowDown', { altKey: true }),
   'clear-terminal': cmd('KeyK', 'K', { shiftKey: true }),
   'open-changes': cmd('KeyC', 'C', { shiftKey: true }),
+  'open-skills': cmd('KeyA', 'A', { shiftKey: true }),
 };
 
 describe('menu commands', () => {
@@ -50,6 +51,20 @@ describe('menu commands', () => {
     expect(others.sort()).toEqual(['find', 'keyboard-shortcuts']);
     expect(menuCommandAction('find')).toEqual({ type: 'find' });
     expect(menuCommandAction('keyboard-shortcuts')).toEqual({ type: 'keyboard-shortcuts' });
+  });
+
+  it('⇧⌘A opens Agents › Skills without shadowing ⌘A (select-all) or the other ⌘ / ⇧⌘ keys', () => {
+    expect(matchShortcut(cmd('KeyA', 'A', { shiftKey: true }))).toEqual({ type: 'open-skills' });
+    expect(menuCommandAction('open-skills')).toEqual({ type: 'open-skills' });
+    // ⌘A stays the terminal's select-all: not an app shortcut.
+    expect(matchShortcut(cmd('KeyA', 'a'))).toBeNull();
+    // Option / Control variants are not captured either.
+    expect(matchShortcut(cmd('KeyA', 'A', { shiftKey: true, altKey: true }))).toBeNull();
+    expect(matchShortcut({ ...cmd('KeyA', 'A', { shiftKey: true }), ctrlKey: true })).toBeNull();
+    expect(matchShortcut({ ...cmd('KeyA', 'A', { shiftKey: true }), metaKey: false })).toBeNull();
+    // Unchanged neighbours.
+    expect(matchShortcut(cmd('KeyC', 'C', { shiftKey: true }))).toEqual({ type: 'open-changes' });
+    expect(matchShortcut(cmd('KeyC', 'c'))).toBeNull();
   });
 
   it('validates a menu:command payload against the closed list', () => {

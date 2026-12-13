@@ -8,6 +8,7 @@ export const layout = {
     workspace: 'Workspace',
     changes: 'Changes',
     changesBadge: (n: number) => `${n} changed ${enPlural(n, 'file', 'files')} in the selected project`,
+    agents: 'Agents',
     search: 'Search',
     settings: 'Settings',
     review: 'Review…',

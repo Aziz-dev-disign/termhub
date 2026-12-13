@@ -12,6 +12,7 @@ import { onboarding } from './onboarding';
 import { updates } from './updates';
 import { git } from './git';
 import { changes } from './changes';
+import { skills } from './skills';
 import { agents } from './agents';
 import { settings } from './settings';
 import { shortcuts } from './shortcuts';
@@ -31,6 +32,7 @@ export const en = {
   updates,
   git,
   changes,
+  skills,
   agents,
   settings,
   shortcuts,
