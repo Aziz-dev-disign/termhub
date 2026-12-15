@@ -9,7 +9,20 @@
  * ("fuzzy-ish": `api` matches "Api Server", `asv` matches "Api SerVer").
  */
 
-export type PaletteKind = 'session' | 'unlinked' | 'project' | 'action';
+import {
+  PALETTE_KIND_CAPS,
+  PALETTE_KIND_ORDER,
+  PALETTE_TOTAL_LIMIT,
+  parsePaletteQuery,
+  IN_SESSION_COMMAND_KINDS,
+  type PaletteKind,
+  type PaletteSource,
+  type PaletteVerification,
+} from './palette-contract';
+
+// The kinds and their order live in the frozen contract (Phase 5); re-exported for existing importers.
+export { PALETTE_KIND_ORDER };
+export type { PaletteKind };
 
 export interface PaletteEntry {
   kind: PaletteKind;
@@ -21,20 +34,19 @@ export interface PaletteEntry {
   fields: readonly string[];
   /** Live sessions rank before ended ones at equal score. */
   live?: boolean;
+  /** Phase 5 kinds: alternative names (aliases), matched like the name. */
+  aliases?: readonly string[];
+  /** Phase 5 agent commands: the catalog kind (slash-command, cli-option…). */
+  commandKind?: string;
+  /** Phase 5 kinds: where the result comes from, and how verified it is. */
+  source?: PaletteSource;
+  verification?: PaletteVerification;
 }
 
 export interface RankedEntry<T extends PaletteEntry> {
   entry: T;
   score: number;
 }
-
-/** Order of the kinds at equal score (and in the empty-query listing). */
-export const PALETTE_KIND_ORDER: Record<PaletteKind, number> = {
-  session: 0,
-  unlinked: 1,
-  project: 2,
-  action: 3,
-};
 
 export function tokenize(query: string): string[] {
   return query
@@ -82,16 +94,29 @@ function scoreField(token: string, field: string): number {
  * nothing. An empty token list matches everything with score 0.
  */
 export function scoreEntry(entry: PaletteEntry, tokens: readonly string[]): number | null {
-  const name = entry.name.toLowerCase();
   const fields = entry.fields.map((field) => field.toLowerCase());
+  // Syntax kinds (`/compact`, `--add-dir`): the leading slash / dashes are ignored on the entry
+  // side too, for the name and the aliases (the ORIGINAL syntax is what gets copied).
+  const names = [entry.name, ...(entry.aliases ?? [])].map((n) => (hasSyntaxName(entry.kind) ? stripSyntaxPrefix(n) : n).toLowerCase());
   let total = 0;
   for (const token of tokens) {
-    let best = scoreName(token, name);
+    let best = 0;
+    for (const name of names) best = Math.max(best, scoreName(token, name));
     for (const field of fields) best = Math.max(best, scoreField(token, field));
     if (best === 0) return null;
     total += best;
   }
   return total;
+}
+
+/** Kinds whose names carry a syntax prefix (`/`, `--`, `-`) or `$`. */
+function hasSyntaxName(kind: PaletteKind): boolean {
+  return kind === 'agent-command' || kind === 'skill';
+}
+
+/** `/compact` -> `compact`, `--add-dir` -> `add-dir`, `-p` -> `p`, `$deploy` -> `deploy`. */
+export function stripSyntaxPrefix(name: string): string {
+  return name.replace(/^[/$]+/, '').replace(/^-+/, '');
 }
 
 /**
@@ -102,7 +127,7 @@ export function scoreEntry(entry: PaletteEntry, tokens: readonly string[]): numb
 export function rankEntries<T extends PaletteEntry>(
   entries: readonly T[],
   query: string,
-  limit = 50,
+  limit = PALETTE_TOTAL_LIMIT,
 ): RankedEntry<T>[] {
   const tokens = tokenize(query);
   const ranked: (RankedEntry<T> & { index: number })[] = [];
@@ -125,4 +150,62 @@ export function moveSelection(current: number, delta: number, count: number): nu
   if (count === 0) return -1;
   if (current < 0) return delta > 0 ? 0 : count - 1;
   return (((current + delta) % count) + count) % count;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 5: scopes, caps, hidden count
+// ---------------------------------------------------------------------------
+
+/** Kinds that only appear once the user types (never in the empty-query listing). */
+const SEARCH_ONLY_KINDS: ReadonlySet<PaletteKind> = new Set<PaletteKind>(['agent-command', 'skill', 'settings-section']);
+
+export interface PaletteSearchResult<T extends PaletteEntry> {
+  results: T[];
+  /** Matching entries not shown (kind cap or overflow of the total limit). */
+  hiddenCount: number;
+}
+
+function isExactMatch(entry: PaletteEntry, text: string): boolean {
+  if (text === '') return false;
+  const wanted = stripSyntaxPrefix(text.toLowerCase());
+  return [entry.name, ...(entry.aliases ?? [])].some((n) => stripSyntaxPrefix(n.toLowerCase()) === wanted);
+}
+
+function inScope(entry: PaletteEntry, scope: 'all' | 'in-session' | 'options'): boolean {
+  if (scope === 'all') return true;
+  if (entry.kind === 'skill') return scope === 'in-session';
+  if (entry.kind !== 'agent-command') return false;
+  if (scope === 'options') return entry.commandKind === 'cli-option';
+  return (IN_SESSION_COMMAND_KINDS as readonly string[]).includes(entry.commandKind ?? '');
+}
+
+/**
+ * Palette search: prefix scope (`/`, `-`), ranking over ALL matching entries,
+ * then the per-kind caps (scope `all` with a text only; exact matches are
+ * exempt), then the total limit. Stable. The empty query lists the existing
+ * kinds only (agent commands, skills and settings sections never appear
+ * without a query).
+ */
+export function searchPalette<T extends PaletteEntry>(
+  entries: readonly T[],
+  query: string,
+  limit = PALETTE_TOTAL_LIMIT,
+): PaletteSearchResult<T> {
+  const { scope, text } = parsePaletteQuery(query);
+  const pool = entries.filter((entry) => inScope(entry, scope) && !(scope === 'all' && text === '' && SEARCH_ONLY_KINDS.has(entry.kind)));
+  const ranked = rankEntries(pool, text, Number.POSITIVE_INFINITY).map((r) => r.entry);
+  const capped = scope === 'all' && text !== '';
+  const counts = new Map<PaletteKind, number>();
+  const kept: T[] = [];
+  for (const entry of ranked) {
+    const cap = capped ? PALETTE_KIND_CAPS[entry.kind] : undefined;
+    if (cap !== undefined && !isExactMatch(entry, text)) {
+      const seen = counts.get(entry.kind) ?? 0;
+      if (seen >= cap) continue;
+      counts.set(entry.kind, seen + 1);
+    }
+    kept.push(entry);
+  }
+  const results = kept.slice(0, limit);
+  return { results, hiddenCount: ranked.length - results.length };
 }
