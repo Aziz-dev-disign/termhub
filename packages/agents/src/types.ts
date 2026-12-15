@@ -57,6 +57,18 @@ export interface AgentAdapter {
    * AgentUnavailableError if not available, TypeError on an invalid id.
    */
   buildResumeCommand(context: AgentResumeContext): CommandSpec;
+  /**
+   * Agent Intelligence phase 3: same probes as `detect` (no extra process),
+   * also returning the captured top-level `--help` stdout (null when it could
+   * not be read). Optional: adapters without it give no local evidence.
+   */
+  detectDetailed?(environment: AgentEnvironment): Promise<AgentDetection>;
+}
+
+/** Phase 3: a detection plus the raw top-level help it read (untrusted text). */
+export interface AgentDetection {
+  info: AgentInfo;
+  help: string | null;
 }
 
 /** Login shell of the user (shell adapter, spec §4.1: zsh and bash). */
@@ -69,6 +81,12 @@ export interface ShellInfo {
 export interface AgentRegistry {
   /** Cached until `refresh` (detection runs the agents' --version/--help). */
   list(options?: { refresh?: boolean }): Promise<AgentInfo[]>;
+  /**
+   * Phase 3: top-level `--help` captured by the cached detection (runs the
+   * detection only if none is cached; never an extra probe). Null when the
+   * adapter has no `detectDetailed` or the help could not be read.
+   */
+  helpText(agentType: Exclude<AgentType, 'shell'>): Promise<string | null>;
   get(agentType: Exclude<AgentType, 'shell'>): AgentAdapter;
   /** Resolved login-shell environment (cached). */
   environment(): Promise<AgentEnvironment>;

@@ -25,6 +25,7 @@ import type {
   SkillsListRequest,
   SkillsWatchRequest,
 } from './skills';
+import type { CommandsListing, CommandsListRequest } from './commands';
 
 import {
   MAX_PANES_PER_TAB,
@@ -136,6 +137,8 @@ export const InvokeChannel = {
   SkillsRead: 'skills:read',
   SkillsReveal: 'skills:reveal',
   SkillsWatch: 'skills:watch',
+  // Agent Intelligence phase 3 — Agent Command Center (READ-ONLY: no execution channel)
+  CommandsList: 'commands:list',
   // Phase 11 — best-effort Claude Code context usage (accepted-risk feature)
   AgentsClaudeUsage: 'agents:claude-usage',
   // Phase 12 — Terminal Art (background ASCII art, v1 reduced scope)
@@ -1305,6 +1308,15 @@ export interface TermHubApi {
     /** The Skills view is visible (watch its locations) or hidden (stop watching). */
     watch(req: SkillsWatchRequest): Promise<IpcResult<void>>;
     onInvalidated(listener: (event: SkillsInvalidatedEvent) => void): Unsubscribe;
+  };
+  /**
+   * Agent Intelligence phase 3: READ-ONLY Agent Command Center. The static
+   * catalog of one agent resolved against its installed version and top-level
+   * `--help` (from the Phase 5 detection). There is deliberately no channel to
+   * run, insert or open anything: copy happens in the Renderer.
+   */
+  commands: {
+    list(req: CommandsListRequest): Promise<IpcResult<CommandsListing>>;
   };
   /**
    * Phase 12: background ASCII art (v1 reduced scope). Never writes to the

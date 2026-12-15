@@ -42,6 +42,7 @@ import { buildDevCsp, installCspHeaders, PRODUCTION_CSP } from '../security/csp'
 import { denyAllPermissions, installGlobalWebContentsGuard } from '../security/hardening';
 import { SenderValidator } from '../security/sender';
 import { AgentService } from '../services/agent-service';
+import { CommandsService } from '../services/commands-service';
 import { AppearanceService } from '../services/appearance-service';
 import type { AppContext } from '../services/app-context';
 import { ClaudeUsageService } from '../services/claude-usage-service';
@@ -371,6 +372,10 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     showItemInFolder: hooks.revealFake ? createRevealRecorder() : (absolutePath) => shell.showItemInFolder(absolutePath),
   });
 
+  // Agent Intelligence phase 3: Agent Command Center (READ-ONLY). Uses the
+  // registry's cached detection only (no extra probe, never runs a command).
+  const commands = new CommandsService({ registry: agentRegistry, logger: createLogger('commands') });
+
   const sessions = new SessionService({
     database,
     terminal,
@@ -423,6 +428,7 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     }),
     changes,
     skills,
+    commands,
     claudeUsage: new ClaudeUsageService({ database }),
     terminalArt: new TerminalArtService({ database, artDir: join(app.getPath('userData'), TERMINAL_ART_DIR_NAME) }),
     // Settings lot 2: preferences only (never touches tmux, processes or terminal buffers).

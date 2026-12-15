@@ -222,3 +222,29 @@ describe('Codex adapter: REAL environment (only --help / --version are run)', ()
     }
   });
 });
+
+describe('Codex adapter: detectDetailed (Phase 3)', () => {
+  const adapter = createCodexAdapter({ timeoutMs: 1000, fallbackDirs: [] });
+
+  it('returns the same info as detect plus the top-level --help (not the resume help)', async () => {
+    const dir = makeTmpDir();
+    const exe = fakeCodex(dir);
+    const detailed = await adapter.detectDetailed!(fakeEnvironment(dir));
+    expect(detailed.info).toEqual(available({ path: exe }));
+    expect(detailed.help).toBe(`${CODEX_HELP}\n`);
+    expect(await adapter.detect(fakeEnvironment(dir))).toEqual(detailed.info);
+    expect(fs.existsSync(path.join(dir, 'STARTED'))).toBe(false);
+  });
+
+  it('help null when missing or when --help fails; kept when --version fails', async () => {
+    expect((await adapter.detectDetailed!(fakeEnvironment(makeTmpDir()))).help).toBeNull();
+    const failing = makeTmpDir();
+    fakeCodex(failing, { helpBody: 'exit 3' });
+    expect(await adapter.detectDetailed!(fakeEnvironment(failing))).toMatchObject({ info: { status: 'error' }, help: null });
+    const noVersion = makeTmpDir();
+    fakeCodex(noVersion, { versionBody: 'exit 2' });
+    const detailed = await adapter.detectDetailed!(fakeEnvironment(noVersion));
+    expect(detailed.info).toMatchObject({ status: 'available', version: null });
+    expect(detailed.help).toBe(`${CODEX_HELP}\n`);
+  });
+});

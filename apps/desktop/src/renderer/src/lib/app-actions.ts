@@ -9,9 +9,11 @@ import type { ShortcutAction } from '@renderer/lib/shortcuts';
  * share one code path and the same guards as the shortcuts.
  *
  * Beyond the window-level shortcuts: `find` (⌘F is handled inside the focused
- * terminal) and `keyboard-shortcuts` (Settings > Shortcuts, no key).
+ * terminal), `keyboard-shortcuts` (Settings > Shortcuts, no key) and
+ * `open-commands` (Agents › Commands: palette and Agents tab only, no key and
+ * no menu command — Agent Intelligence phase 3, C11).
  */
-export type AppAction = ShortcutAction | { type: 'find' } | { type: 'keyboard-shortcuts' };
+export type AppAction = ShortcutAction | { type: 'find' } | { type: 'keyboard-shortcuts' } | { type: 'open-commands' };
 
 /** The action a native menu command runs (pure; one per command). */
 export function menuCommandAction(command: MenuCommand): AppAction {

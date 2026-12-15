@@ -14,9 +14,13 @@ import { DEFAULT_SETTINGS_SECTION, type SettingsSectionId } from '@renderer/lib/
  * - project:   the selected project (header + its saved sessions).
  * - settings:  application settings.
  * - changes:   READ-ONLY File Changes Explorer of the selected project (Agent Intelligence phase 1).
- * - agents:    Agents › Skills, READ-ONLY Skills Explorer (Agent Intelligence phase 2).
+ * - agents:    Agents › Skills (READ-ONLY Skills Explorer, Agent Intelligence phase 2)
+ *              or Agents › Commands (READ-ONLY Agent Command Center, phase 3): see `agentsView`.
  */
 export type View = 'home' | 'workspace' | 'settings' | 'project' | 'changes' | 'agents';
+
+/** Sub-view of the Agents view (tabs in its header). */
+export type AgentsSubView = 'skills' | 'commands';
 
 /** Settings lot 2: scope edited by Settings > Appearance > Terminal appearance. */
 export type AppearanceScopeSelection =
@@ -36,6 +40,11 @@ interface UiState {
   setAppearanceScope: (scope: AppearanceScopeSelection) => void;
   /** Shows Settings > Appearance on `scope` (session / project menus). */
   openAppearanceSettings: (scope: AppearanceScopeSelection) => void;
+  /** Sub-view shown by Agents (kept while the app runs; the sidebar reopens the last one). */
+  agentsView: AgentsSubView;
+  /** Shows Agents, on `sub` when given (otherwise the last sub-view shown). */
+  openAgents: (sub?: AgentsSubView) => void;
+  setAgentsView: (sub: AgentsSubView) => void;
   /** Phase 6: global search palette (Cmd+K). */
   paletteOpen: boolean;
   openPalette: () => void;
@@ -51,6 +60,9 @@ export const useUiStore = create<UiState>()((set) => ({
   appearanceScope: { kind: 'global' },
   setAppearanceScope: (scope) => set({ appearanceScope: scope }),
   openAppearanceSettings: (scope) => set({ view: 'settings', settingsSection: 'appearance', appearanceScope: scope }),
+  agentsView: 'skills',
+  openAgents: (sub) => set((state) => ({ view: 'agents', agentsView: sub ?? state.agentsView })),
+  setAgentsView: (sub) => set({ agentsView: sub }),
   paletteOpen: false,
   openPalette: () => set({ paletteOpen: true }),
   closePalette: () => set({ paletteOpen: false }),

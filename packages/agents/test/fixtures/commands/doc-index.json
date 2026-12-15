@@ -1,0 +1,4180 @@
+{
+  "generatedOn": "2026-12-15",
+  "pages": {
+    "claude-cli-reference": {
+      "agent": "claude-code",
+      "url": "https://code.claude.com/docs/en/cli-reference.md",
+      "sha256": "d2085dccb7837cbd82b859204517c956389978afbd0a3123b6aa24c15cecefcc",
+      "rows": [
+        {
+          "table": "CLI commands",
+          "text": "claude",
+          "names": [
+            "claude"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude \"query\"",
+          "names": [
+            "claude"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude -p \"query\"",
+          "names": [
+            "claude"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "cat file | claude -p \"query\"",
+          "names": [
+            "cat file | claude -p \"query\""
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude -c",
+          "names": [
+            "claude"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude -c -p \"query\"",
+          "names": [
+            "claude"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude -r \"<session>\" \"query\"",
+          "names": [
+            "claude"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude update",
+          "names": [
+            "claude update"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude gateway",
+          "names": [
+            "claude gateway"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude install [version]",
+          "names": [
+            "claude install"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude auth login",
+          "names": [
+            "claude auth login"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude auth logout",
+          "names": [
+            "claude auth logout"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude auth status",
+          "names": [
+            "claude auth status"
+          ],
+          "minVersions": [
+            "2.1.268"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude agents",
+          "names": [
+            "claude agents"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude attach <id|name>",
+          "names": [
+            "claude attach"
+          ],
+          "minVersions": [
+            "2.1.290"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude auto-mode defaults",
+          "names": [
+            "claude auto-mode defaults"
+          ],
+          "minVersions": [
+            "2.1.208"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude auto-mode reset",
+          "names": [
+            "claude auto-mode reset"
+          ],
+          "minVersions": [
+            "2.1.212"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude daemon logs",
+          "names": [
+            "claude daemon logs"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude daemon run",
+          "names": [
+            "claude daemon run"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude daemon status",
+          "names": [
+            "claude daemon status"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude daemon stop --any",
+          "names": [
+            "claude daemon stop"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude doctor",
+          "names": [
+            "claude doctor"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude import [source]",
+          "names": [
+            "claude import"
+          ],
+          "minVersions": [
+            "2.1.213"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude logs <id|name>",
+          "names": [
+            "claude logs"
+          ],
+          "minVersions": [
+            "2.1.290"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude mcp",
+          "names": [
+            "claude mcp"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude mcp add --web <name> <url>",
+          "names": [
+            "claude mcp add"
+          ],
+          "minVersions": [
+            "2.1.330"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude mcp login <name>",
+          "names": [
+            "claude mcp login"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude mcp logout <name>",
+          "names": [
+            "claude mcp logout"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude plugin",
+          "names": [
+            "claude plugin"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude purge [path]",
+          "names": [
+            "claude purge"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude remote-control",
+          "names": [
+            "claude remote-control"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude respawn <id>",
+          "names": [
+            "claude respawn"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude rm <id>",
+          "names": [
+            "claude rm"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude self-hosted-runner",
+          "names": [
+            "claude self-hosted-runner"
+          ],
+          "minVersions": [
+            "2.1.224"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude setup-token",
+          "names": [
+            "claude setup-token"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude stop <id>",
+          "names": [
+            "claude stop"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI commands",
+          "text": "claude ultrareview [target]",
+          "names": [
+            "claude ultrareview"
+          ],
+          "minVersions": [
+            "2.1.227"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--add-dir`",
+          "names": [
+            "--add-dir"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--advisor <model>`",
+          "names": [
+            "--advisor"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--agent`",
+          "names": [
+            "--agent"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--agents`",
+          "names": [
+            "--agents"
+          ],
+          "minVersions": [
+            "2.1.281",
+            "2.1.242"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--allow-account-switch`",
+          "names": [
+            "--allow-account-switch"
+          ],
+          "minVersions": [
+            "2.1.341"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--allow-dangerously-skip-permissions`",
+          "names": [
+            "--allow-dangerously-skip-permissions"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--allowedTools`, `--allowed-tools`",
+          "names": [
+            "--allowedTools",
+            "--allowed-tools"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--append-subagent-system-prompt`",
+          "names": [
+            "--append-subagent-system-prompt"
+          ],
+          "minVersions": [
+            "2.1.205"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--append-subagent-system-prompt-file`",
+          "names": [
+            "--append-subagent-system-prompt-file"
+          ],
+          "minVersions": [
+            "2.1.261"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--append-system-prompt`",
+          "names": [
+            "--append-system-prompt"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--append-system-prompt-file`",
+          "names": [
+            "--append-system-prompt-file"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--autocompact <auto|tokens>`",
+          "names": [
+            "--autocompact"
+          ],
+          "minVersions": [
+            "2.1.221"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--ax-screen-reader`",
+          "names": [
+            "--ax-screen-reader"
+          ],
+          "minVersions": [
+            "2.1.181"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--bare`",
+          "names": [
+            "--bare"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--betas`",
+          "names": [
+            "--betas"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--bg`, `--background`",
+          "names": [
+            "--bg",
+            "--background"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--channels`",
+          "names": [
+            "--channels"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--chrome`",
+          "names": [
+            "--chrome"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--cloud`",
+          "names": [
+            "--cloud"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--continue`, `-c`",
+          "names": [
+            "--continue",
+            "-c"
+          ],
+          "minVersions": [
+            "2.1.257"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--correlation-id <id>`",
+          "names": [
+            "--correlation-id"
+          ],
+          "minVersions": [
+            "2.1.328"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--dangerously-load-development-channels`",
+          "names": [
+            "--dangerously-load-development-channels"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--dangerously-skip-permissions`",
+          "names": [
+            "--dangerously-skip-permissions"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--debug`",
+          "names": [
+            "--debug"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--debug-file <path>`",
+          "names": [
+            "--debug-file"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--desktop`",
+          "names": [
+            "--desktop"
+          ],
+          "minVersions": [
+            "2.1.285"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--disable-slash-commands`",
+          "names": [
+            "--disable-slash-commands"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--disallowedTools`, `--disallowed-tools`",
+          "names": [
+            "--disallowedTools",
+            "--disallowed-tools"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--effort`",
+          "names": [
+            "--effort"
+          ],
+          "minVersions": [
+            "2.1.203"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--enable-auto-mode`",
+          "names": [
+            "--enable-auto-mode"
+          ],
+          "minVersions": [],
+          "removedIn": "2.1.111",
+          "removed": true
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--environment <environment-id>`",
+          "names": [
+            "--environment"
+          ],
+          "minVersions": [
+            "2.1.224"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--exclude-dynamic-system-prompt-sections`",
+          "names": [
+            "--exclude-dynamic-system-prompt-sections"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--exec`",
+          "names": [
+            "--exec"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--fallback-model`",
+          "names": [
+            "--fallback-model"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--fork-session`",
+          "names": [
+            "--fork-session"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--forward-subagent-text`",
+          "names": [
+            "--forward-subagent-text"
+          ],
+          "minVersions": [
+            "2.1.211"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--from-pr`",
+          "names": [
+            "--from-pr"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--ide`",
+          "names": [
+            "--ide"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--init`",
+          "names": [
+            "--init"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--init-only`",
+          "names": [
+            "--init-only"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--include-hook-events`",
+          "names": [
+            "--include-hook-events"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--include-partial-messages`",
+          "names": [
+            "--include-partial-messages"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--input-format`",
+          "names": [
+            "--input-format"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--json-schema`",
+          "names": [
+            "--json-schema"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--maintenance`",
+          "names": [
+            "--maintenance"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--max-budget-usd`",
+          "names": [
+            "--max-budget-usd"
+          ],
+          "minVersions": [
+            "2.1.217"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--max-turns`",
+          "names": [
+            "--max-turns"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--mcp-config`",
+          "names": [
+            "--mcp-config"
+          ],
+          "minVersions": [
+            "2.1.221"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--metadata <key=value>`",
+          "names": [
+            "--metadata"
+          ],
+          "minVersions": [
+            "2.1.328"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--model`",
+          "names": [
+            "--model"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--name`, `-n`",
+          "names": [
+            "--name",
+            "-n"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--no-chrome`",
+          "names": [
+            "--no-chrome"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--no-session-persistence`",
+          "names": [
+            "--no-session-persistence"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--output-format`",
+          "names": [
+            "--output-format"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--permission-mode`",
+          "names": [
+            "--permission-mode"
+          ],
+          "minVersions": [
+            "2.1.200"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--permission-prompt-tool`",
+          "names": [
+            "--permission-prompt-tool"
+          ],
+          "minVersions": [
+            "2.1.199"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--permission-prompts`",
+          "names": [
+            "--permission-prompts"
+          ],
+          "minVersions": [
+            "2.1.259"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--plugin-dir`",
+          "names": [
+            "--plugin-dir"
+          ],
+          "minVersions": [
+            "2.1.265"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--plugin-url`",
+          "names": [
+            "--plugin-url"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--print`, `-p`",
+          "names": [
+            "--print",
+            "-p"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--prompt-suggestions`",
+          "names": [
+            "--prompt-suggestions"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--ref <branch>`",
+          "names": [
+            "--ref"
+          ],
+          "minVersions": [
+            "2.1.224"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--remote`",
+          "names": [
+            "--remote"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--remote-control`, `--rc`",
+          "names": [
+            "--remote-control",
+            "--rc"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--remote-control-session-name-prefix <prefix>`",
+          "names": [
+            "--remote-control-session-name-prefix"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--replay-user-messages`",
+          "names": [
+            "--replay-user-messages"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--restricted`",
+          "names": [
+            "--restricted"
+          ],
+          "minVersions": [
+            "2.1.248"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--resume`, `-r`",
+          "names": [
+            "--resume",
+            "-r"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--safe-mode`",
+          "names": [
+            "--safe-mode"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--session-id`",
+          "names": [
+            "--session-id"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--setting-sources`",
+          "names": [
+            "--setting-sources"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--settings`",
+          "names": [
+            "--settings"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--strict-mcp-config`",
+          "names": [
+            "--strict-mcp-config"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--system-prompt`",
+          "names": [
+            "--system-prompt"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--system-prompt-file`",
+          "names": [
+            "--system-prompt-file"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--system-prompt-snapshot`",
+          "names": [
+            "--system-prompt-snapshot"
+          ],
+          "minVersions": [
+            "2.1.257"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--teleport`",
+          "names": [
+            "--teleport"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--teammate-mode`",
+          "names": [
+            "--teammate-mode"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--tmux`",
+          "names": [
+            "--tmux"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--tools`",
+          "names": [
+            "--tools"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--verbose`",
+          "names": [
+            "--verbose"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--version`, `-v`",
+          "names": [
+            "--version",
+            "-v"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "CLI flags",
+          "text": "`--worktree`, `-w`",
+          "names": [
+            "--worktree",
+            "-w"
+          ],
+          "minVersions": [
+            "2.1.233"
+          ],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "System prompt flags",
+          "text": "`--system-prompt`",
+          "names": [
+            "--system-prompt"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "System prompt flags",
+          "text": "`--system-prompt-file`",
+          "names": [
+            "--system-prompt-file"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "System prompt flags",
+          "text": "`--append-system-prompt`",
+          "names": [
+            "--append-system-prompt"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "System prompt flags",
+          "text": "`--append-system-prompt-file`",
+          "names": [
+            "--append-system-prompt-file"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        },
+        {
+          "table": "System prompt flags",
+          "text": "`--system-prompt-snapshot`",
+          "names": [
+            "--system-prompt-snapshot"
+          ],
+          "minVersions": [],
+          "removedIn": null,
+          "removed": false
+        }
+      ],
+      "mentions": [
+        "--add-dir",
+        "--advisor",
+        "--agent",
+        "--agents",
+        "--all",
+        "--allow-account-switch",
+        "--allow-dangerously-skip-permissions",
+        "--allowed-tools",
+        "--allowedTools",
+        "--any",
+        "--append-subagent-system-prompt",
+        "--append-subagent-system-prompt-file",
+        "--append-system-prompt",
+        "--append-system-prompt-file",
+        "--autocompact",
+        "--ax-screen-reader",
+        "--background",
+        "--bare",
+        "--betas",
+        "--bg",
+        "--channels",
+        "--chrome",
+        "--cloud",
+        "--config",
+        "--console",
+        "--continue",
+        "--correlation-id",
+        "--cwd",
+        "--dangerously-load-development-channels",
+        "--dangerously-skip-permissions",
+        "--debug",
+        "--debug-file",
+        "--desktop",
+        "--disable-slash-commands",
+        "--disallowed-tools",
+        "--disallowedTools",
+        "--dry-run",
+        "--effort",
+        "--email",
+        "--enable-auto-mode",
+        "--environment",
+        "--exclude-dynamic-system-prompt-sections",
+        "--exec",
+        "--fallback-model",
+        "--fork-session",
+        "--forward-subagent-text",
+        "--from-pr",
+        "--help",
+        "--hook-label",
+        "--ide",
+        "--include-hook-events",
+        "--include-partial-messages",
+        "--init",
+        "--init-only",
+        "--input-format",
+        "--interactive",
+        "--json",
+        "--json-schema",
+        "--keep-workers",
+        "--label",
+        "--maintenance",
+        "--max-budget-usd",
+        "--max-turns",
+        "--mcp-config",
+        "--metadata",
+        "--model",
+        "--name",
+        "--no-browser",
+        "--no-chrome",
+        "--no-post",
+        "--no-session-persistence",
+        "--output-format",
+        "--permission-mode",
+        "--permission-prompt-tool",
+        "--permission-prompts",
+        "--plugin-dir",
+        "--plugin-url",
+        "--post",
+        "--print",
+        "--prompt-suggestions",
+        "--rc",
+        "--ref",
+        "--remote",
+        "--remote-control",
+        "--remote-control-session-name-prefix",
+        "--replay-user-messages",
+        "--restricted",
+        "--resume",
+        "--safe-mode",
+        "--session-id",
+        "--setting-sources",
+        "--settings",
+        "--sso",
+        "--strict-mcp-config",
+        "--system-prompt",
+        "--system-prompt-file",
+        "--system-prompt-snapshot",
+        "--teammate-mode",
+        "--teleport",
+        "--text",
+        "--timeout",
+        "--tmux",
+        "--tools",
+        "--verbose",
+        "--version",
+        "--web",
+        "--worktree",
+        "--yes",
+        "-c",
+        "-i",
+        "-n",
+        "-p",
+        "-r",
+        "-v",
+        "-w",
+        "-x",
+        "-y"
+      ],
+      "spellings": [
+        "--add-dir",
+        "--advisor",
+        "--agent",
+        "--agents",
+        "--all",
+        "--allow-account-switch",
+        "--allow-dangerously-skip-permissions",
+        "--allowed-tools",
+        "--allowedTools",
+        "--any",
+        "--append-subagent-system-prompt",
+        "--append-subagent-system-prompt-file",
+        "--append-system-prompt",
+        "--append-system-prompt-file",
+        "--autocompact",
+        "--ax-screen-reader",
+        "--background",
+        "--bare",
+        "--betas",
+        "--bg",
+        "--channels",
+        "--chrome",
+        "--cloud",
+        "--config",
+        "--console",
+        "--continue",
+        "--correlation-id",
+        "--cwd",
+        "--dangerously-load-development-channels",
+        "--dangerously-skip-permissions",
+        "--debug",
+        "--debug-file",
+        "--debug='!mcp'",
+        "--debug='mcp,startup'",
+        "--desktop",
+        "--disable-slash-commands",
+        "--disallowed-tools",
+        "--disallowedTools",
+        "--dry-run",
+        "--effort",
+        "--email",
+        "--enable-auto-mode",
+        "--environment",
+        "--exclude-dynamic-system-prompt-sections",
+        "--exec",
+        "--fallback-model",
+        "--fork-session",
+        "--forward-subagent-text",
+        "--from-pr",
+        "--help",
+        "--hook-label",
+        "--ide",
+        "--include-hook-events",
+        "--include-partial-messages",
+        "--init",
+        "--init-only",
+        "--input-format",
+        "--interactive",
+        "--json",
+        "--json-schema",
+        "--keep-workers",
+        "--label",
+        "--maintenance",
+        "--max-budget-usd",
+        "--max-turns",
+        "--mcp-config",
+        "--metadata",
+        "--model",
+        "--name",
+        "--no-browser",
+        "--no-chrome",
+        "--no-post",
+        "--no-session-persistence",
+        "--output-format",
+        "--permission-mode",
+        "--permission-prompt-tool",
+        "--permission-prompts",
+        "--plugin-dir",
+        "--plugin-url",
+        "--post",
+        "--print",
+        "--prompt-suggestions",
+        "--rc",
+        "--ref",
+        "--remote",
+        "--remote-control",
+        "--remote-control-session-name-prefix",
+        "--replay-user-messages",
+        "--restricted",
+        "--resume",
+        "--safe-mode",
+        "--session-id",
+        "--setting-sources",
+        "--settings",
+        "--sso",
+        "--strict-mcp-config",
+        "--system-prompt",
+        "--system-prompt-file",
+        "--system-prompt-snapshot",
+        "--teammate-mode",
+        "--teleport",
+        "--text",
+        "--timeout",
+        "--tmux",
+        "--tmux=classic",
+        "--tools",
+        "--verbose",
+        "--version",
+        "--worktree",
+        "--yes",
+        "-c",
+        "-i",
+        "-n",
+        "-p",
+        "-r",
+        "-v",
+        "-w",
+        "-y",
+        "/add-dir",
+        "/autocompact",
+        "/desktop",
+        "/doctor",
+        "/import",
+        "/login",
+        "/loop",
+        "/mcp",
+        "/rename",
+        "/resume",
+        "claude",
+        "claude agents",
+        "claude attach",
+        "claude auth login",
+        "claude auth logout",
+        "claude auth status",
+        "claude auto-mode config",
+        "claude auto-mode defaults",
+        "claude auto-mode reset",
+        "claude daemon logs",
+        "claude daemon run",
+        "claude daemon status",
+        "claude daemon stop",
+        "claude doctor",
+        "claude gateway",
+        "claude import",
+        "claude import codex",
+        "claude install",
+        "claude install stable",
+        "claude kill",
+        "claude logs",
+        "claude mcp",
+        "claude mcp add",
+        "claude mcp login",
+        "claude mcp login sentry",
+        "claude mcp logout",
+        "claude mcp logout sentry",
+        "claude plugin",
+        "claude plugin install",
+        "claude plugins",
+        "claude purge",
+        "claude rc",
+        "claude remote-control",
+        "claude respawn",
+        "claude rm",
+        "claude self-hosted-runner",
+        "claude self-hosted-runner doctor",
+        "claude self-hosted-runner orchestrator",
+        "claude self-hosted-runner setup",
+        "claude setup-token",
+        "claude stop",
+        "claude udpate",
+        "claude ultrareview",
+        "claude update"
+      ]
+    },
+    "claude-commands": {
+      "agent": "claude-code",
+      "url": "https://code.claude.com/docs/en/commands.md",
+      "sha256": "73967ce89c367ecff90fdfaad38f568d115bc69969a48d68f546bc7218f67cdb",
+      "rows": [
+        {
+          "table": "All commands",
+          "text": "`/access`",
+          "names": [
+            "/access"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.334"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/add-dir <path>`",
+          "names": [
+            "/add-dir"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/advisor [model|off]`",
+          "names": [
+            "/advisor"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.260"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/agents`",
+          "names": [
+            "/agents"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/artifact-capabilities`",
+          "names": [
+            "/artifact-capabilities"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/artifact-diagramming`",
+          "names": [
+            "/artifact-diagramming"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.221"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/artifacts`",
+          "names": [
+            "/artifacts"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/auto-mode-setup`",
+          "names": [
+            "/auto-mode-setup"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.228",
+            "2.1.283"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/autocompact [auto|<tokens>]`",
+          "names": [
+            "/autocompact"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.221"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/autofix-pr [prompt]`",
+          "names": [
+            "/autofix-pr"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/background [prompt]`",
+          "names": [
+            "/background"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/batch <instruction>`",
+          "names": [
+            "/batch"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.281"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/branch [name]`",
+          "names": [
+            "/branch"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/btw [question]`",
+          "names": [
+            "/btw"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/bug [report]`",
+          "names": [
+            "/bug"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.229"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/cd <path>`",
+          "names": [
+            "/cd"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/changelog`",
+          "names": [
+            "/changelog"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.345"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/chrome`",
+          "names": [
+            "/chrome"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/claude-api [migrate|upgrade|api-version|managed-agents-onboard|managed-agents-secure|prompt-audit|harness-audit|cost-optimize|latency-optimize|build-eval|hillclimb|preserved-thinking-migration]`",
+          "names": [
+            "/claude-api"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/claude-approvals [what to change or explain]`",
+          "names": [
+            "/claude-approvals"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.331"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/claude-in-chrome [task]`",
+          "names": [
+            "/claude-in-chrome"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/clear [name]`",
+          "names": [
+            "/clear"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/code-review [low|medium|high|xhigh|max|ultra] [--fix] [--comment] [--max-findings n|all|default] [pr#|branch|path]`",
+          "names": [
+            "/code-review"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/color [color|default]`",
+          "names": [
+            "/color"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/compact [instructions]`",
+          "names": [
+            "/compact"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/config [key=value ...]`",
+          "names": [
+            "/config"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/context [all]`",
+          "names": [
+            "/context"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/copy [N]`",
+          "names": [
+            "/copy"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/cost`",
+          "names": [
+            "/cost"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/dataviz [request]`",
+          "names": [
+            "/dataviz"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/debug [description]`",
+          "names": [
+            "/debug"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/deep-research <question>`",
+          "names": [
+            "/deep-research"
+          ],
+          "marker": "workflow",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/design [brief]`",
+          "names": [
+            "/design"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.265"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/design consent`, `/design revoke`",
+          "names": [
+            "/design consent",
+            "/design revoke"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/design-login`",
+          "names": [
+            "/design-login"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/design-sync [hint]`",
+          "names": [
+            "/design-sync"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.329"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/desktop`",
+          "names": [
+            "/desktop"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/diff`",
+          "names": [
+            "/diff"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/doctor [prompt-audit [path]]`",
+          "names": [
+            "/doctor"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.283"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/effort [level|auto|status|ultracode [on|off]]`",
+          "names": [
+            "/effort"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.284"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/eval-builder [question]`",
+          "names": [
+            "/eval-builder"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.346"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/exit`",
+          "names": [
+            "/exit"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/export [filename]`",
+          "names": [
+            "/export"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/fast [on|off]`",
+          "names": [
+            "/fast"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/feedback [report]`",
+          "names": [
+            "/feedback"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/fewer-permission-prompts`",
+          "names": [
+            "/fewer-permission-prompts"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/focus`",
+          "names": [
+            "/focus"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.281"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/fork [prompt]`",
+          "names": [
+            "/fork"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.221"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/goal [condition|clear]`",
+          "names": [
+            "/goal"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/heapdump`",
+          "names": [
+            "/heapdump"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/help`",
+          "names": [
+            "/help"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/hooks`",
+          "names": [
+            "/hooks"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/ide`",
+          "names": [
+            "/ide"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/import [codex|gemini|cursor] [--dry-run] [--yes]`",
+          "names": [
+            "/import"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.265"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/init`",
+          "names": [
+            "/init"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/insights`",
+          "names": [
+            "/insights"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/install-github-app`",
+          "names": [
+            "/install-github-app"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/install-slack-app`",
+          "names": [
+            "/install-slack-app"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/keybindings`",
+          "names": [
+            "/keybindings"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/list-agents`",
+          "names": [
+            "/list-agents"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.239"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/login`",
+          "names": [
+            "/login"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/logout`",
+          "names": [
+            "/logout"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/loop [interval] [prompt]`",
+          "names": [
+            "/loop"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/mcp [(reconnect|enable|disable) (<server>|all)]`",
+          "names": [
+            "/mcp"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/memory`",
+          "names": [
+            "/memory"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/mobile`",
+          "names": [
+            "/mobile"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/model [model]`",
+          "names": [
+            "/model"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.205"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/motion [brief]`",
+          "names": [
+            "/motion"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.323"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/output-style [style]`",
+          "names": [
+            "/output-style"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.269"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/passes`",
+          "names": [
+            "/passes"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/permissions`",
+          "names": [
+            "/permissions"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/plan [description]`",
+          "names": [
+            "/plan"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/plugin [subcommand]`",
+          "names": [
+            "/plugin"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/plugin-authoring`",
+          "names": [
+            "/plugin-authoring"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.287"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/powerup`",
+          "names": [
+            "/powerup"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/pr-comments [PR]`",
+          "names": [
+            "/pr-comments"
+          ],
+          "marker": "command",
+          "removed": true,
+          "removedIn": "2.1.91",
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/privacy-settings`",
+          "names": [
+            "/privacy-settings"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/radio`",
+          "names": [
+            "/radio"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/rate-limit-options`",
+          "names": [
+            "/rate-limit-options"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.234"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/recap`",
+          "names": [
+            "/recap"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/reload-plugins [--force]`",
+          "names": [
+            "/reload-plugins"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.260"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/reload-skills`",
+          "names": [
+            "/reload-skills"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/remote-control`",
+          "names": [
+            "/remote-control"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/remote-env`",
+          "names": [
+            "/remote-env"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/rename [name]`",
+          "names": [
+            "/rename"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.221"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/restart`",
+          "names": [
+            "/restart"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.288"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/resume [session]`",
+          "names": [
+            "/resume"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/review [low|medium|high|xhigh|max|ultra] [--fix] [--comment] [--max-findings n|all|default] [pr#|branch|path]`",
+          "names": [
+            "/review"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/rewind`",
+          "names": [
+            "/rewind"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/run`",
+          "names": [
+            "/run"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/run-skill-generator`",
+          "names": [
+            "/run-skill-generator"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/sandbox`",
+          "names": [
+            "/sandbox"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/schedule [description]`",
+          "names": [
+            "/schedule"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/scroll-speed`",
+          "names": [
+            "/scroll-speed"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/security-review`",
+          "names": [
+            "/security-review"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/setup-bedrock`",
+          "names": [
+            "/setup-bedrock"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/setup-vertex`",
+          "names": [
+            "/setup-vertex"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/ship [level] [pr] [+bot]`",
+          "names": [
+            "/ship"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/ship:review`",
+          "names": [
+            "/ship:review"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/simplify [target]`",
+          "names": [
+            "/simplify"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/skill-doctor`",
+          "names": [
+            "/skill-doctor"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.252"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/skills`",
+          "names": [
+            "/skills"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/slides [brief]`",
+          "names": [
+            "/slides"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.265"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/stats`",
+          "names": [
+            "/stats"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/status`",
+          "names": [
+            "/status"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/statusline`",
+          "names": [
+            "/statusline"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/steward [pr] [+bot]`",
+          "names": [
+            "/steward"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/stickers`",
+          "names": [
+            "/stickers"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/stop`",
+          "names": [
+            "/stop"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/subtask <task>`",
+          "names": [
+            "/subtask"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/tags [tag=value ...|clear]`",
+          "names": [
+            "/tags"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.345"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/tasks`",
+          "names": [
+            "/tasks"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/team-onboarding`",
+          "names": [
+            "/team-onboarding"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/teleport`",
+          "names": [
+            "/teleport"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/terminal-setup`",
+          "names": [
+            "/terminal-setup"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/theme`",
+          "names": [
+            "/theme"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/tui [classic|fullscreen]`",
+          "names": [
+            "/tui"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/ultraplan <prompt>`",
+          "names": [
+            "/ultraplan"
+          ],
+          "marker": "command",
+          "removed": true,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/ultrareview [PR or branch]`",
+          "names": [
+            "/ultrareview"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/update-config [request]`",
+          "names": [
+            "/update-config"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/upgrade`",
+          "names": [
+            "/upgrade"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.323"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/usage`",
+          "names": [
+            "/usage"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/usage-credits`",
+          "names": [
+            "/usage-credits"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.205"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/verify`",
+          "names": [
+            "/verify"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/vim`",
+          "names": [
+            "/vim"
+          ],
+          "marker": "command",
+          "removed": true,
+          "removedIn": "2.1.92",
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/voice [hold|tap|off]`",
+          "names": [
+            "/voice"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/web-setup`",
+          "names": [
+            "/web-setup"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        },
+        {
+          "table": "All commands",
+          "text": "`/whiteboard [brief]`",
+          "names": [
+            "/whiteboard"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.323"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/workflow-authoring`",
+          "names": [
+            "/workflow-authoring"
+          ],
+          "marker": "skill",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": [
+            "2.1.248"
+          ]
+        },
+        {
+          "table": "All commands",
+          "text": "`/workflows`",
+          "names": [
+            "/workflows"
+          ],
+          "marker": "command",
+          "removed": false,
+          "removedIn": null,
+          "minVersions": []
+        }
+      ],
+      "mentions": [
+        "--chrome",
+        "--comment",
+        "--debug",
+        "--dry-run",
+        "--fix",
+        "--force",
+        "--help",
+        "--post",
+        "--settings",
+        "--yes",
+        "-diagnostics",
+        "-p"
+      ],
+      "spellings": [
+        "-",
+        "--comment",
+        "--dry-run",
+        "--fix",
+        "--force",
+        "--post",
+        "--settings",
+        "--yes",
+        "-diagnostics.json",
+        "-p",
+        "/",
+        "/access",
+        "/add-dir",
+        "/adddir",
+        "/advisor",
+        "/agents",
+        "/allowed-tools",
+        "/android",
+        "/app",
+        "/artifact-capabilities",
+        "/artifact-diagramming",
+        "/artifacts",
+        "/auto-mode-setup",
+        "/autocompact",
+        "/autofix-pr",
+        "/autofix-pr only fix lint and type errors",
+        "/background",
+        "/bashes",
+        "/batch",
+        "/batch migrate",
+        "/bg",
+        "/branch",
+        "/btw",
+        "/bug",
+        "/cd",
+        "/changelog",
+        "/checkpoint",
+        "/checkup",
+        "/chrome",
+        "/claude-api",
+        "/claude-approvals",
+        "/claude-in-chrome",
+        "/clear",
+        "/code-review",
+        "/code-review high",
+        "/code-review ultra",
+        "/color",
+        "/compact",
+        "/config",
+        "/context",
+        "/continue",
+        "/copy",
+        "/cost",
+        "/dataviz",
+        "/debug",
+        "/deep-research",
+        "/design",
+        "/design a settings screen for a mobile banking app",
+        "/design consent",
+        "/design revoke",
+        "/design-login",
+        "/design-sync",
+        "/desktop",
+        "/diff",
+        "/doctor",
+        "/effort",
+        "/eval-builder",
+        "/exit",
+        "/export",
+        "/extra-usage",
+        "/fast",
+        "/feedback",
+        "/fewer-permission-prompts",
+        "/focus",
+        "/fork",
+        "/goal",
+        "/heapdump",
+        "/help",
+        "/hooks",
+        "/ide",
+        "/import",
+        "/init",
+        "/insights",
+        "/install-github-app",
+        "/install-slack-app",
+        "/ios",
+        "/keybindings",
+        "/list-agents",
+        "/login",
+        "/logout",
+        "/loop",
+        "/mcp",
+        "/memory",
+        "/mobile",
+        "/model",
+        "/motion",
+        "/motion an explainer of how our deploy pipeline works",
+        "/new",
+        "/output-style",
+        "/output-style concise",
+        "/passes",
+        "/peers",
+        "/permissions",
+        "/plan",
+        "/plan fix the auth bug",
+        "/plugin",
+        "/plugin-authoring",
+        "/powerup",
+        "/pr-comments",
+        "/privacy-settings",
+        "/proactive",
+        "/quit",
+        "/radio",
+        "/rate-limit-options",
+        "/rc",
+        "/recap",
+        "/release-notes",
+        "/reload-plugins",
+        "/reload-skills",
+        "/remote-control",
+        "/remote-env",
+        "/rename",
+        "/reset",
+        "/restart",
+        "/resume",
+        "/review",
+        "/rewind",
+        "/routines",
+        "/run",
+        "/run-skill-generator",
+        "/sandbox",
+        "/schedule",
+        "/scroll-speed",
+        "/security-review",
+        "/settings",
+        "/setup-bedrock",
+        "/setup-vertex",
+        "/share",
+        "/ship",
+        "/ship stop",
+        "/ship:review",
+        "/ship:steward",
+        "/simplify",
+        "/skill-a",
+        "/skill-doctor",
+        "/skills",
+        "/slides",
+        "/slides a quarterly review of the platform team",
+        "/stats",
+        "/status",
+        "/statusline",
+        "/steward",
+        "/steward stop",
+        "/stickers",
+        "/stop",
+        "/subtask",
+        "/tags",
+        "/tasks",
+        "/team-onboarding",
+        "/teleport",
+        "/terminal-setup",
+        "/theme",
+        "/tp",
+        "/tui",
+        "/ultraplan",
+        "/ultrareview",
+        "/undo",
+        "/update",
+        "/update-config",
+        "/upgrade",
+        "/usage",
+        "/usage-credits",
+        "/verify",
+        "/vim",
+        "/voice",
+        "/web-setup",
+        "/whiteboard",
+        "/whiteboard a service map of the checkout flow",
+        "/workflow-authoring",
+        "/workflows",
+        "claude",
+        "claude agents",
+        "claude attach"
+      ]
+    },
+    "codex-developer-commands": {
+      "agent": "codex",
+      "url": "https://learn.chatgpt.com/docs/developer-commands.md?surface=cli",
+      "sha256": "a6bd6590d8cab3bec8514de1d5e04b97f38ef28a7924f2bab6c1a4314c73e03b",
+      "rows": [
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/permissions`](#update-permissions-with-permissions)",
+          "names": [
+            "/permissions"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/ide`](#include-ide-context-with-ide)",
+          "names": [
+            "/ide"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/config`](#change-terminal-preferences-with-config)",
+          "names": [
+            "/config"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/keymap`](#remap-tui-shortcuts-with-keymap)",
+          "names": [
+            "/keymap"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/vim`](#toggle-vim-mode-with-vim)",
+          "names": [
+            "/vim"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/setup-default-sandbox`](#set-up-the-elevated-windows-sandbox-with-setup-default-sandbox)",
+          "names": [
+            "/setup-default-sandbox"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/agents`](#manage-chats-with-agents)",
+          "names": [
+            "/agents"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/subagents`](#switch-agent-threads-with-subagents)",
+          "names": [
+            "/subagents"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/apps`](#browse-apps-with-apps)",
+          "names": [
+            "/apps"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/plugins`](#browse-plugins-with-plugins)",
+          "names": [
+            "/plugins"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/hooks`](#view-and-manage-lifecycle-hooks-with-hooks)",
+          "names": [
+            "/hooks"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/clear`](#clear-the-terminal-and-start-a-new-chat-with-clear)",
+          "names": [
+            "/clear"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/rename`](#rename-the-current-chat-with-rename)",
+          "names": [
+            "/rename"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/archive`](#archive-the-current-session-with-archive)",
+          "names": [
+            "/archive"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/delete`](#delete-the-current-session-with-delete)",
+          "names": [
+            "/delete"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/compact`](#keep-transcripts-lean-with-compact)",
+          "names": [
+            "/compact"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/copy`](#copy-the-latest-response-with-copy)",
+          "names": [
+            "/copy"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/diff`](#review-changes-with-diff)",
+          "names": [
+            "/diff"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/exit`](#exit-the-cli-with-quit-or-exit)",
+          "names": [
+            "/exit"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/experimental`](#toggle-experimental-features-with-experimental)",
+          "names": [
+            "/experimental"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/approve`](#approve-an-auto-review-denial-with-approve)",
+          "names": [
+            "/approve"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/memories`](#configure-memories-with-memories)",
+          "names": [
+            "/memories"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/skills`](#use-skills-with-skills)",
+          "names": [
+            "/skills"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/import`](#import-claude-code-or-cursor-setup-with-import)",
+          "names": [
+            "/import"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/feedback`](#send-feedback-with-feedback)",
+          "names": [
+            "/feedback"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/init`](#generate-agentsmd-with-init)",
+          "names": [
+            "/init"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/logout`](#sign-out-with-logout)",
+          "names": [
+            "/logout"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/mcp`](#list-mcp-tools-with-mcp)",
+          "names": [
+            "/mcp"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/mention`](#highlight-files-with-mention)",
+          "names": [
+            "/mention"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/model`](#set-the-active-model-with-model)",
+          "names": [
+            "/model"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/presets`](#reuse-prompts-and-commands-with-presets)",
+          "names": [
+            "/presets"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/fast`](#toggle-fast-mode-with-fast)",
+          "names": [
+            "/fast"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/daybreak`](#toggle-daybreak)",
+          "names": [
+            "/daybreak"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/voice`](#talk-to-codex-with-voice)",
+          "names": [
+            "/voice"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/plan`](#switch-to-plan-mode-with-plan)",
+          "names": [
+            "/plan"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/goal`](#set-or-view-a-task-goal-with-goal)",
+          "names": [
+            "/goal"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/ps`](#check-background-terminals-with-ps)",
+          "names": [
+            "/ps"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/stop`](#stop-background-terminals-with-stop)",
+          "names": [
+            "/stop"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/fork`](#fork-the-current-chat-with-fork)",
+          "names": [
+            "/fork"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/app`](#continue-in-the-desktop-app-with-app)",
+          "names": [
+            "/app"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/side`, `/btw`](#start-a-side-chat-with-side)",
+          "names": [
+            "/side",
+            "/btw"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/raw`](#toggle-raw-scrollback-with-raw)",
+          "names": [
+            "/raw"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/resume`](#resume-a-saved-chat-with-resume)",
+          "names": [
+            "/resume"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/new`](#start-a-new-chat-with-new)",
+          "names": [
+            "/new"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/quit`](#exit-the-cli-with-quit-or-exit)",
+          "names": [
+            "/quit"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/review`](#ask-for-a-working-tree-review-with-review)",
+          "names": [
+            "/review"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/status`](#inspect-the-session-with-status)",
+          "names": [
+            "/status"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/usage`](#view-account-usage-with-usage)",
+          "names": [
+            "/usage"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/debug-config`](#inspect-config-layers-with-debug-config)",
+          "names": [
+            "/debug-config"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/statusline`](#configure-footer-items-with-statusline)",
+          "names": [
+            "/statusline"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/title`](#configure-terminal-title-items-with-title)",
+          "names": [
+            "/title"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/theme`](#choose-a-syntax-theme-with-theme)",
+          "names": [
+            "/theme"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/pets`, `/pet`](#choose-a-terminal-pet-with-pets)",
+          "names": [
+            "/pets",
+            "/pet"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/tui`](#choose-the-terminal-mode-with-tui)",
+          "names": [
+            "/tui"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/export`](#export-a-conversation-with-export)",
+          "names": [
+            "/export"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/recap`](#summarize-the-chat-with-recap)",
+          "names": [
+            "/recap"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/cd`](#change-directories-with-cd)",
+          "names": [
+            "/cd"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/pwd`, `/cwd`](#change-directories-with-cd)",
+          "names": [
+            "/pwd",
+            "/cwd"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/worktree`](#continue-in-a-worktree-with-worktree)",
+          "names": [
+            "/worktree"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/daemon`](#manage-the-background-server-with-daemon)",
+          "names": [
+            "/daemon"
+          ]
+        },
+        {
+          "table": "Built-in slash commands",
+          "text": "[`/warnings`](#inspect-warnings-with-warnings)",
+          "names": [
+            "/warnings"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex` (interactive)",
+          "names": [
+            "codex"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex agents`",
+          "names": [
+            "codex agents"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex queue`",
+          "names": [
+            "codex queue"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex app-server`",
+          "names": [
+            "codex app-server"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex remote-control`",
+          "names": [
+            "codex remote-control"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex app`",
+          "names": [
+            "codex app"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex debug app-server send-message-v2`",
+          "names": [
+            "codex debug app-server send-message-v2"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex debug models`",
+          "names": [
+            "codex debug models"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex debug prompt-input`",
+          "names": [
+            "codex debug prompt-input"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex review`",
+          "names": [
+            "codex review"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex archive` and `codex unarchive`",
+          "names": [
+            "codex archive"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex archive` and `codex unarchive`",
+          "names": [
+            "codex unarchive"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex delete`",
+          "names": [
+            "codex delete"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex completion`",
+          "names": [
+            "codex completion"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex doctor`",
+          "names": [
+            "codex doctor"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex features`",
+          "names": [
+            "codex features"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex exec`",
+          "names": [
+            "codex exec"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex execpolicy`",
+          "names": [
+            "codex execpolicy"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex login`",
+          "names": [
+            "codex login"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex logout`",
+          "names": [
+            "codex logout"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex mcp`",
+          "names": [
+            "codex mcp"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex plugin`",
+          "names": [
+            "codex plugin"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex plugin marketplace`",
+          "names": [
+            "codex plugin marketplace"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex mcp-server`",
+          "names": [
+            "codex mcp-server"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex resume`",
+          "names": [
+            "codex resume"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex fork`",
+          "names": [
+            "codex fork"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex sandbox`",
+          "names": [
+            "codex sandbox"
+          ]
+        },
+        {
+          "table": "Command details",
+          "text": "`codex update`",
+          "names": [
+            "codex update"
+          ]
+        }
+      ],
+      "mentions": [
+        "--add-dir",
+        "--all",
+        "--approval-policy",
+        "--ask-for-approval",
+        "--base",
+        "--bundled",
+        "--cd",
+        "--clear",
+        "--code-mode-host",
+        "--commit",
+        "--dangerously-bypass-approvals-and-sandbox",
+        "--ephemeral",
+        "--experimental",
+        "--force",
+        "--ignore-user-config",
+        "--image",
+        "--json",
+        "--last",
+        "--listen",
+        "--no-alt-screen",
+        "--no-daemon",
+        "--oss",
+        "--output-last-message",
+        "--output-schema",
+        "--pretty",
+        "--profile",
+        "--reasoning",
+        "--ref",
+        "--remote",
+        "--remote-auth-token-env",
+        "--resume",
+        "--reviewer",
+        "--rules",
+        "--sandbox",
+        "--search",
+        "--sparse",
+        "--stdio",
+        "--thread",
+        "--title",
+        "--uncommitted",
+        "--worktree",
+        "-C",
+        "-c"
+      ],
+      "spellings": [
+        "-",
+        "--add-dir",
+        "--all",
+        "--base",
+        "--bundled",
+        "--cd",
+        "--code-mode-host",
+        "--commit",
+        "--dangerously-bypass-approvals-and-sandbox",
+        "--ephemeral",
+        "--experimental",
+        "--force",
+        "--ignore-user-config",
+        "--image",
+        "--json",
+        "--last",
+        "--listen",
+        "--no-alt-screen",
+        "--no-daemon",
+        "--oss",
+        "--output-last-message",
+        "--output-schema",
+        "--pretty",
+        "--profile",
+        "--ref",
+        "--remote",
+        "--remote-auth-token-env",
+        "--resume",
+        "--rules",
+        "--sandbox",
+        "--search",
+        "--sparse",
+        "--thread",
+        "--title",
+        "--uncommitted",
+        "--worktree",
+        "-C",
+        "-c",
+        "/",
+        "/agents",
+        "/app",
+        "/approve",
+        "/apps",
+        "/archive",
+        "/btw",
+        "/cd",
+        "/clean",
+        "/clear",
+        "/clear release prep",
+        "/compact",
+        "/config",
+        "/copy",
+        "/cwd",
+        "/daemon",
+        "/daybreak",
+        "/debug-config",
+        "/delete",
+        "/diff",
+        "/exit",
+        "/experimental",
+        "/export",
+        "/fast",
+        "/feedback",
+        "/fork",
+        "/goal",
+        "/goal clear",
+        "/goal edit",
+        "/goal pause",
+        "/goal resume",
+        "/hooks",
+        "/ide",
+        "/import",
+        "/init",
+        "/keymap",
+        "/logout",
+        "/mcp",
+        "/mcp lo",
+        "/mcp login",
+        "/mcp verbose",
+        "/memories",
+        "/mention",
+        "/model",
+        "/new",
+        "/new bug bash",
+        "/permissions",
+        "/pet",
+        "/pets",
+        "/pets off",
+        "/plan",
+        "/plugins",
+        "/presets",
+        "/ps",
+        "/pwd",
+        "/quit",
+        "/raw",
+        "/raw off",
+        "/raw on",
+        "/recap",
+        "/rename",
+        "/resume",
+        "/review",
+        "/setup-default-sandbox",
+        "/side",
+        "/skills",
+        "/status",
+        "/statusline",
+        "/statusline model project-name",
+        "/stop",
+        "/subagents",
+        "/theme",
+        "/title",
+        "/title project-name model",
+        "/tui",
+        "/usage",
+        "/usage cumulative",
+        "/usage daily",
+        "/usage weekly",
+        "/vim",
+        "/voice",
+        "/voice mute",
+        "/voice settings",
+        "/voice stop",
+        "/warnings",
+        "/worktree",
+        "codex",
+        "codex agents",
+        "codex app",
+        "codex app-server",
+        "codex archive",
+        "codex completion",
+        "codex completion zsh",
+        "codex debug app-server send-message-v2",
+        "codex debug models",
+        "codex debug prompt-input",
+        "codex delete",
+        "codex doctor",
+        "codex e",
+        "codex exec",
+        "codex exec fork",
+        "codex execpolicy",
+        "codex execpolicy check",
+        "codex features",
+        "codex fork",
+        "codex login",
+        "codex login status",
+        "codex logout",
+        "codex mcp",
+        "codex mcp-server",
+        "codex plugin",
+        "codex plugin add",
+        "codex plugin list",
+        "codex plugin marketplace",
+        "codex plugin marketplace add",
+        "codex plugin marketplace list",
+        "codex plugin remove",
+        "codex queue",
+        "codex remote-control",
+        "codex remote-control pair",
+        "codex remote-control start",
+        "codex remote-control stop",
+        "codex resume",
+        "codex review",
+        "codex sandbox",
+        "codex sandbox uninstall",
+        "codex unarchive",
+        "codex update"
+      ]
+    }
+  }
+}

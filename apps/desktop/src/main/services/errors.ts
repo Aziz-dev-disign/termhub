@@ -348,3 +348,17 @@ export class OutsideSkillRootError extends Error {
     super('This file is not inside its skill location.');
   }
 }
+
+// ---------------------------------------------------------------------------
+// Agent Intelligence phase 3 — Agent Command Center (READ-ONLY).
+// ---------------------------------------------------------------------------
+
+export const COMMANDS_LIST_FAILED_MESSAGE = "TermHub could not check this agent's commands. Try again.";
+
+/** The agent detection failed unexpectedly (fixed message: never a path nor CLI output). */
+export class CommandsListFailedError extends Error {
+  override readonly name = 'CommandsListFailedError';
+  constructor() {
+    super(COMMANDS_LIST_FAILED_MESSAGE);
+  }
+}

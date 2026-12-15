@@ -13,6 +13,7 @@ import { updates } from './updates';
 import { git } from './git';
 import { changes } from './changes';
 import { skills } from './skills';
+import { commands } from './commands';
 import { agents } from './agents';
 import { settings } from './settings';
 import { shortcuts } from './shortcuts';
@@ -33,6 +34,7 @@ export const en = {
   git,
   changes,
   skills,
+  commands,
   agents,
   settings,
   shortcuts,

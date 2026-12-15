@@ -32,3 +32,17 @@ export {
 export { createAgentRegistry, type CreateAgentRegistryOptions } from './registry';
 export { createSkillsEngine, defaultSkillRoots } from './skills';
 export type * from './skills/contract';
+export {
+  AgentCatalogSchema,
+  CLAUDE_CODE_CATALOG,
+  CODEX_CATALOG,
+  CatalogEntrySchema,
+  compareVersions,
+  getCommandCatalog,
+  isAllowedDocUrl,
+  parseHelp,
+  resolveCatalog,
+  sanitizeHelpText,
+  validateCatalog,
+} from './commands';
+export type * from './commands/contract';

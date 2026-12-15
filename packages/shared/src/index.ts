@@ -6,4 +6,5 @@ export * from './language';
 export * from './ipc';
 export * from './changes';
 export * from './skills';
+export * from './commands';
 export * from './result';

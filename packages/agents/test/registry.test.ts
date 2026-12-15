@@ -10,7 +10,7 @@ import {
 } from '../src';
 import { CLAUDE_HELP, fakeEnvironment, makeTmpDir, printText, writeScript } from './helpers';
 
-function countingClaude(dir: string): string {
+function countingClaude(dir: string, help: string = CLAUDE_HELP): string {
   const counter = `${dir}/count`;
   return writeScript(
     dir,
@@ -19,12 +19,18 @@ function countingClaude(dir: string): string {
 case "$1" in
   --version) echo '2.1.0 (Claude Code)'
     ;;
-  --help) ${printText(CLAUDE_HELP)}
+  --help) ${printText(help)}
     ;;
   *) exit 99
     ;;
 esac`,
   );
+}
+
+/** The adapter as a pre-Phase-3 one (no detectDetailed): overriding `detect` then takes effect. */
+function legacy(adapter: AgentAdapter): AgentAdapter {
+  const { detectDetailed: _ignored, ...rest } = adapter;
+  return rest;
 }
 
 describe('createAgentRegistry', () => {
@@ -59,7 +65,7 @@ describe('createAgentRegistry', () => {
       await new Promise((r) => setTimeout(r, 50));
       return createCodexAdapter().detect(fakeEnvironment(makeTmpDir()));
     });
-    const adapter: AgentAdapter = { ...createCodexAdapter(), detect };
+    const adapter: AgentAdapter = { ...legacy(createCodexAdapter()), detect };
     const registry = createAgentRegistry({ adapters: [adapter], resolveEnvironment: async () => fakeEnvironment() });
     const [a, b] = await Promise.all([registry.list(), registry.list()]);
     expect(a).toEqual(b);
@@ -79,7 +85,7 @@ describe('createAgentRegistry', () => {
 
   it('an adapter that throws, or a failing environment, becomes status error (never rejects)', async () => {
     const broken: AgentAdapter = {
-      ...createClaudeCodeAdapter(),
+      ...legacy(createClaudeCodeAdapter()),
       detect: async () => {
         throw new Error('kaboom');
       },
@@ -108,6 +114,62 @@ describe('createAgentRegistry', () => {
     await registry.shell();
     expect(resolveEnvironment).toHaveBeenCalledTimes(1);
     expect(detectShell).toHaveBeenCalledTimes(1);
+  });
+
+  it('helpText serves the cached top-level help without any extra probe', async () => {
+    const dir = makeTmpDir();
+    const fixture = readFileSync(new URL('./fixtures/commands/claude-help-2.1.345.txt', import.meta.url), 'utf8');
+    countingClaude(dir, fixture);
+    const resolveEnvironment = vi.fn(async (): Promise<AgentEnvironment> => fakeEnvironment(dir));
+    const registry = createAgentRegistry({
+      adapters: [createClaudeCodeAdapter(), createCodexAdapter({ fallbackDirs: [] })],
+      resolveEnvironment,
+    });
+    const probes = (): number => readFileSync(`${dir}/count`, 'utf8').split('\n').filter(Boolean).length;
+
+    // Nothing cached yet: helpText runs the (single) detection.
+    expect(await registry.helpText('claude-code')).toBe(`${fixture}\n`);
+    expect(probes()).toBe(2);
+    expect(await registry.helpText('codex')).toBeNull(); // missing
+    const infos = await registry.list();
+    expect(infos.map((i) => i.status)).toEqual(['available', 'missing']);
+    expect(await registry.helpText('claude-code')).toBe(`${fixture}\n`);
+    expect(probes()).toBe(2);
+    expect(resolveEnvironment).toHaveBeenCalledTimes(1);
+
+    // Only list({ refresh }) re-probes; helpText then serves the new detection.
+    await registry.list({ refresh: true });
+    expect(probes()).toBe(4);
+    expect(await registry.helpText('claude-code')).toBe(`${fixture}\n`);
+    expect(probes()).toBe(4);
+    await expect(registry.helpText('shell' as 'codex')).rejects.toThrow(TypeError);
+  });
+
+  it('helpText shares an in-flight detection and is null for adapters without detectDetailed', async () => {
+    const detect = vi.fn(async (): Promise<AgentInfo> => {
+      await new Promise((r) => setTimeout(r, 30));
+      return createCodexAdapter({ fallbackDirs: [] }).detect(fakeEnvironment(makeTmpDir()));
+    });
+    const registry = createAgentRegistry({
+      adapters: [{ ...legacy(createCodexAdapter()), detect }],
+      resolveEnvironment: async () => fakeEnvironment(),
+    });
+    const [infos, help] = await Promise.all([registry.list(), registry.helpText('codex')]);
+    expect(infos).toHaveLength(1);
+    expect(help).toBeNull();
+    expect(detect).toHaveBeenCalledTimes(1);
+  });
+
+  it('a throwing detectDetailed becomes status error with no help', async () => {
+    const broken: AgentAdapter = {
+      ...createClaudeCodeAdapter(),
+      detectDetailed: async () => {
+        throw new Error('kaboom');
+      },
+    };
+    const registry = createAgentRegistry({ adapters: [broken], resolveEnvironment: async () => fakeEnvironment() });
+    expect(await registry.list()).toEqual([expect.objectContaining({ status: 'error', reason: 'Detection failed: kaboom' })]);
+    expect(await registry.helpText('claude-code')).toBeNull();
   });
 
   it('REAL default registry: detects with the login-shell environment', async () => {

@@ -2,7 +2,15 @@ import { makeInfo } from './adapter-common';
 import { createClaudeCodeAdapter } from './claude-code';
 import { createCodexAdapter } from './codex';
 import { detectShell, resolveAgentEnvironment } from './environment';
-import type { AgentAdapter, AgentEnvironment, AgentInfo, AgentRegistry, AgentType, ShellInfo } from './types';
+import type {
+  AgentAdapter,
+  AgentDetection,
+  AgentEnvironment,
+  AgentInfo,
+  AgentRegistry,
+  AgentType,
+  ShellInfo,
+} from './types';
 
 type AgentKind = Exclude<AgentType, 'shell'>;
 
@@ -25,6 +33,8 @@ function cloneInfo(info: AgentInfo): AgentInfo {
  * the login-shell environment (the user may have installed an agent).
  * Concurrent calls share the in-flight detection. Never rejects: an adapter
  * that throws despite its contract is reported as status 'error'.
+ * Phase 3: the cache also keeps each adapter's top-level `--help` (from
+ * `detectDetailed`; null for adapters without it), served by `helpText`.
  */
 export function createAgentRegistry(options: CreateAgentRegistryOptions = {}): AgentRegistry {
   const adapters = options.adapters ?? [createClaudeCodeAdapter(), createCodexAdapter()];
@@ -38,7 +48,7 @@ export function createAgentRegistry(options: CreateAgentRegistryOptions = {}): A
 
   let environmentPromise: Promise<AgentEnvironment> | null = null;
   let shellPromise: Promise<ShellInfo> | null = null;
-  let detection: Promise<AgentInfo[]> | null = null;
+  let detection: Promise<AgentDetection[]> | null = null;
 
   const environment = (): Promise<AgentEnvironment> => {
     if (!environmentPromise) {
@@ -50,23 +60,29 @@ export function createAgentRegistry(options: CreateAgentRegistryOptions = {}): A
     return environmentPromise;
   };
 
-  const detectAll = async (): Promise<AgentInfo[]> => {
+  const detectOne = async (adapter: AgentAdapter, env: AgentEnvironment): Promise<AgentDetection> => {
+    if (adapter.detectDetailed) return adapter.detectDetailed(env);
+    return { info: await adapter.detect(env), help: null };
+  };
+
+  const detectAll = async (): Promise<AgentDetection[]> => {
     let env: AgentEnvironment;
     try {
       env = await environment();
     } catch (error) {
       const reason = `Environment resolution failed: ${error instanceof Error ? error.message : String(error)}`;
-      return adapters.map((adapter) => makeInfo(adapter, { status: 'error', reason }));
+      return adapters.map((adapter) => ({ info: makeInfo(adapter, { status: 'error', reason }), help: null }));
     }
     return Promise.all(
       adapters.map(async (adapter) => {
         try {
-          return await adapter.detect(env);
+          return await detectOne(adapter, env);
         } catch (error) {
-          return makeInfo(adapter, {
+          const info = makeInfo(adapter, {
             status: 'error',
             reason: `Detection failed: ${error instanceof Error ? error.message : String(error)}`,
           });
+          return { info, help: null };
         }
       }),
     );
@@ -80,7 +96,14 @@ export function createAgentRegistry(options: CreateAgentRegistryOptions = {}): A
       }
       // detectAll never rejects (environment and adapter failures become 'error').
       detection ??= detectAll();
-      return (await detection).map(cloneInfo);
+      return (await detection).map((entry) => cloneInfo(entry.info));
+    },
+    async helpText(agentType) {
+      const index = adapters.findIndex((adapter) => adapter.agentType === agentType);
+      if (index < 0) throw new TypeError(`No adapter registered for "${String(agentType)}"`);
+      // Never forces a refresh: reuses the cached detection (or the in-flight one).
+      detection ??= detectAll();
+      return (await detection)[index]?.help ?? null;
     },
     get(agentType) {
       const adapter = byType.get(agentType);

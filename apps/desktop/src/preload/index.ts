@@ -55,6 +55,7 @@ const InvokeChannel = {
   SkillsRead: 'skills:read',
   SkillsReveal: 'skills:reveal',
   SkillsWatch: 'skills:watch',
+  CommandsList: 'commands:list',
   SystemRecoverDatabase: 'system:recover-database',
   SystemRecheckTmux: 'system:recheck-tmux',
   SystemGetImportCandidate: 'system:get-import-candidate',
@@ -210,6 +211,9 @@ const api: TermHubApi = {
     reveal: (req) => ipcRenderer.invoke(InvokeChannel.SkillsReveal, req),
     watch: (req) => ipcRenderer.invoke(InvokeChannel.SkillsWatch, req),
     onInvalidated: (listener) => subscribe(EventChannel.SkillsInvalidated, listener),
+  },
+  commands: {
+    list: (req) => ipcRenderer.invoke(InvokeChannel.CommandsList, req),
   },
   terminalArt: {
     getPreferences: () => ipcRenderer.invoke(InvokeChannel.TerminalArtGetPreferences),

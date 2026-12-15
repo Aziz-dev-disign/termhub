@@ -1,0 +1,6 @@
+{
+  "claude-code": {
+    "cat file | claude -p \"query\"": "Usage pattern (piping a file into print mode), not a command: covered by the claude entry and the --print flag notes."
+  },
+  "codex": {}
+}
