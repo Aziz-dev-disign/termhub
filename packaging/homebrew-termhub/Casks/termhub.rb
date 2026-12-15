@@ -3,9 +3,9 @@
 cask "termhub" do
   arch arm: "arm64", intel: "x64"
 
-  version "0.1.2"
-  sha256 arm:   "2f6d0d501babd2268fd9f1caceae9b977248d7979fd197f373ca476be9789570",
-         intel: "140916d8d41b6317267dc91d6c3af3071fec9b3f35946d8e58094852888ba3db"
+  version "0.1.3"
+  sha256 arm:   "50b9c4b60386efc6b85161afdfdbf9bee0d17090d088205bb3104c7d1c8a7ff3",
+         intel: "d5b4491d4e91efc22a3e87b23489553ad8cf5532cbe345245ee8c953c84f47c8"
 
   url "https://github.com/Aziz-dev-disign/termhub/releases/download/v#{version}/TermHub-#{version}-#{arch}.dmg"
   name "TermHub"
