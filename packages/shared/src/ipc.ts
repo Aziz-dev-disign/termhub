@@ -26,6 +26,7 @@ import type {
   SkillsWatchRequest,
 } from './skills';
 import type { CommandsListing, CommandsListRequest } from './commands';
+import type { InspectorSnapshot, InspectorSnapshotRequest } from './inspector';
 
 import {
   MAX_PANES_PER_TAB,
@@ -139,6 +140,7 @@ export const InvokeChannel = {
   SkillsWatch: 'skills:watch',
   // Agent Intelligence phase 3 — Agent Command Center (READ-ONLY: no execution channel)
   CommandsList: 'commands:list',
+  InspectorSnapshot: 'inspector:snapshot',
   // Phase 11 — best-effort Claude Code context usage (accepted-risk feature)
   AgentsClaudeUsage: 'agents:claude-usage',
   // Phase 12 — Terminal Art (background ASCII art, v1 reduced scope)
@@ -1317,6 +1319,14 @@ export interface TermHubApi {
    */
   commands: {
     list(req: CommandsListRequest): Promise<IpcResult<CommandsListing>>;
+  };
+  /**
+   * Agent Intelligence phase 4: READ-ONLY Agent Inspector. One snapshot of a
+   * session aggregated from existing sources, by session id only. It never
+   * writes, sends keys, kills or runs anything.
+   */
+  inspector: {
+    snapshot(req: InspectorSnapshotRequest): Promise<IpcResult<InspectorSnapshot>>;
   };
   /**
    * Phase 12: background ASCII art (v1 reduced scope). Never writes to the

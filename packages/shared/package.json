@@ -15,7 +15,8 @@
     "./language": "./src/language.ts",
     "./changes": "./src/changes.ts",
     "./skills": "./src/skills.ts",
-    "./commands": "./src/commands.ts"
+    "./commands": "./src/commands.ts",
+    "./inspector": "./src/inspector.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

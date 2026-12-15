@@ -56,6 +56,7 @@ const InvokeChannel = {
   SkillsReveal: 'skills:reveal',
   SkillsWatch: 'skills:watch',
   CommandsList: 'commands:list',
+  InspectorSnapshot: 'inspector:snapshot',
   SystemRecoverDatabase: 'system:recover-database',
   SystemRecheckTmux: 'system:recheck-tmux',
   SystemGetImportCandidate: 'system:get-import-candidate',
@@ -214,6 +215,9 @@ const api: TermHubApi = {
   },
   commands: {
     list: (req) => ipcRenderer.invoke(InvokeChannel.CommandsList, req),
+  },
+  inspector: {
+    snapshot: (req) => ipcRenderer.invoke(InvokeChannel.InspectorSnapshot, req),
   },
   terminalArt: {
     getPreferences: () => ipcRenderer.invoke(InvokeChannel.TerminalArtGetPreferences),
