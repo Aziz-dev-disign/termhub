@@ -43,6 +43,7 @@ import { denyAllPermissions, installGlobalWebContentsGuard } from '../security/h
 import { SenderValidator } from '../security/sender';
 import { AgentService } from '../services/agent-service';
 import { CommandsService } from '../services/commands-service';
+import { InspectorService } from '../services/inspector-service';
 import { AppearanceService } from '../services/appearance-service';
 import type { AppContext } from '../services/app-context';
 import { ClaudeUsageService } from '../services/claude-usage-service';
@@ -376,6 +377,20 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
   // registry's cached detection only (no extra probe, never runs a command).
   const commands = new CommandsService({ registry: agentRegistry, logger: createLogger('commands') });
 
+  const git = new GitService({
+    database,
+    client: gitClient,
+    logger: createLogger('git'),
+    // Follow `cd` in a live session (tmux pane_current_path; read-only query).
+    liveWorkingDirectory: (name) =>
+      terminal
+        .getSessionInfo(name)
+        .then((info) => info.paneCurrentPath || null)
+        .catch(() => null),
+  });
+
+  const claudeUsage = new ClaudeUsageService({ database });
+
   const sessions = new SessionService({
     database,
     terminal,
@@ -415,21 +430,19 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
       logger: createLogger('import'),
     }),
     updates,
-    git: new GitService({
-      database,
-      client: gitClient,
-      logger: createLogger('git'),
-      // Follow `cd` in a live session (tmux pane_current_path; read-only query).
-      liveWorkingDirectory: (name) =>
-        terminal
-          .getSessionInfo(name)
-          .then((info) => info.paneCurrentPath || null)
-          .catch(() => null),
-    }),
+    git,
     changes,
     skills,
     commands,
-    claudeUsage: new ClaudeUsageService({ database }),
+    claudeUsage,
+    inspector: new InspectorService({
+      database,
+      terminal,
+      agents,
+      git,
+      claudeUsage,
+      logger: createLogger('inspector'),
+    }),
     terminalArt: new TerminalArtService({ database, artDir: join(app.getPath('userData'), TERMINAL_ART_DIR_NAME) }),
     // Settings lot 2: preferences only (never touches tmux, processes or terminal buffers).
     appearance: new AppearanceService({

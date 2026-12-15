@@ -165,6 +165,11 @@ function run(action: AppAction): void {
       // Navigation only: Agents › Commands never runs or inserts a command.
       ui.openAgents('commands');
       return;
+    case 'inspect-session':
+      // Navigation only: shows the Workspace with the read-only Inspector open.
+      ui.navigate('workspace');
+      ui.openInspector();
+      return;
     case 'close-pane':
       closeActivePane();
       return;

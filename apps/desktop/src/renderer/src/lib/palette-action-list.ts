@@ -7,6 +7,7 @@ import {
   FileDiff,
   FolderPlus,
   Keyboard,
+  ScanSearch,
   Plus,
   Rows2,
   Settings,
@@ -51,6 +52,8 @@ export const PALETTE_ACTIONS = [
   { id: 'open-skills', shortcut: '⇧⌘A', icon: Bot, action: { type: 'open-skills' } },
   // No shortcut on purpose (Agent Intelligence phase 3, C11): the palette and the Agents tab only.
   { id: 'open-commands', shortcut: '', icon: SquareSlash, action: { type: 'open-commands' } },
+  // No shortcut on purpose (Agent Intelligence phase 4): the palette and the Inspect button only.
+  { id: 'inspect-session', shortcut: '', icon: ScanSearch, action: { type: 'inspect-session' } },
   { id: 'settings', shortcut: '⌘,', icon: Settings, action: { type: 'settings' } },
   { id: 'keyboard-shortcuts', shortcut: '', icon: Keyboard, action: { type: 'keyboard-shortcuts' } },
 ] as const satisfies readonly PaletteAction[];

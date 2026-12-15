@@ -1,6 +1,6 @@
 # Agent Intelligence — Phase 4 : Agent Inspector — plan technique
 
-**Statut :** proposition, en attente de validation. Aucun code n'a été modifié.
+**Statut :** validé et implémenté ; voir `docs/AGENT_INTELLIGENCE_PHASE4_REPORT.md`.
 **Branche :** `agent-intel-phase4-inspector`, créée depuis `main` @ `f0de576` (PR #25 fusionnée).
 **Références :** `TERMHUB_AGENT_INTELLIGENCE.md` §7 et « Phase 4 » ; `AGENT_INTELLIGENCE_AUDIT.md` (§2, §3, T9).
 

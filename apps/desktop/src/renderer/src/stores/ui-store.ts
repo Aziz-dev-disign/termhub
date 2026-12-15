@@ -45,6 +45,11 @@ interface UiState {
   /** Shows Agents, on `sub` when given (otherwise the last sub-view shown). */
   openAgents: (sub?: AgentsSubView) => void;
   setAgentsView: (sub: AgentsSubView) => void;
+  /** Agent Intelligence phase 4: the read-only Inspector panel of the Workspace is open. */
+  inspectorOpen: boolean;
+  openInspector: () => void;
+  closeInspector: () => void;
+  toggleInspector: () => void;
   /** Phase 6: global search palette (Cmd+K). */
   paletteOpen: boolean;
   openPalette: () => void;
@@ -63,6 +68,10 @@ export const useUiStore = create<UiState>()((set) => ({
   agentsView: 'skills',
   openAgents: (sub) => set((state) => ({ view: 'agents', agentsView: sub ?? state.agentsView })),
   setAgentsView: (sub) => set({ agentsView: sub }),
+  inspectorOpen: false,
+  openInspector: () => set({ inspectorOpen: true }),
+  closeInspector: () => set({ inspectorOpen: false }),
+  toggleInspector: () => set((state) => ({ inspectorOpen: !state.inspectorOpen })),
   paletteOpen: false,
   openPalette: () => set({ paletteOpen: true }),
   closePalette: () => set({ paletteOpen: false }),
