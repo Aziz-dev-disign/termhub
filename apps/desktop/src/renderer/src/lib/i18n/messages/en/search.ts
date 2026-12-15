@@ -17,6 +17,7 @@ export const search = {
     'clear-terminal': { name: 'Clear terminal', keywords: 'erase, reset, screen' },
     'open-changes': { name: 'Open Changes', keywords: 'git, diff, files, modified, staged, review' },
     'open-skills': { name: 'Open Skills', keywords: 'agents, skills, commands, claude, codex, SKILL.md' },
+    'open-commands': { name: 'Open Commands', keywords: 'agents, commands, slash, flags, options, cli, reference, claude, codex, termhub' },
     settings: { name: 'Settings', keywords: 'preferences, options' },
     'keyboard-shortcuts': { name: 'Keyboard shortcuts', keywords: 'keys, help, settings' },
   } satisfies Record<string, { name: string; keywords: string }>,

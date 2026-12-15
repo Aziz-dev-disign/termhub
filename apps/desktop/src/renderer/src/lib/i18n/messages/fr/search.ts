@@ -33,6 +33,10 @@ export const search: typeof en = {
       name: 'Ouvrir les skills',
       keywords: 'agents, skills, commandes, claude, codex, SKILL.md, commands',
     },
+    'open-commands': {
+      name: 'Ouvrir les commandes',
+      keywords: 'agents, commandes, slash, options, cli, référence, claude, codex, termhub, commands, flags',
+    },
     settings: { name: 'Réglages', keywords: 'préférences, options, settings' },
     'keyboard-shortcuts': {
       name: 'Raccourcis clavier',

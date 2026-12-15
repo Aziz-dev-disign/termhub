@@ -256,3 +256,36 @@ describe('Claude Code adapter: REAL installation (only --version / --help are ru
     expect(info.reason).toBeNull();
   });
 });
+
+describe('Claude Code adapter: detectDetailed (Phase 3)', () => {
+  const adapter = createClaudeCodeAdapter({ timeoutMs: 1000 });
+
+  it('returns the same info as detect plus the captured top-level --help', async () => {
+    const dir = makeTmpDir();
+    const exe = fakeClaude(dir);
+    const detailed = await adapter.detectDetailed!(fakeEnvironment(dir));
+    expect(detailed.info).toEqual(available({ path: exe }));
+    expect(detailed.help).toBe(`${CLAUDE_HELP}\n`);
+    expect(await adapter.detect(fakeEnvironment(dir))).toEqual(detailed.info);
+    expect(fs.existsSync(path.join(dir, 'STARTED'))).toBe(false);
+  });
+
+  it('keeps the help of an unsupported install; null when missing or when a probe fails', async () => {
+    const old = makeTmpDir();
+    const oldHelp = 'Options:\n  -c, --continue  Continue';
+    fakeClaude(old, { help: oldHelp });
+    const unsupported = await adapter.detectDetailed!(fakeEnvironment(old));
+    expect(unsupported.info.status).toBe('unsupported');
+    expect(unsupported.help).toBe(`${oldHelp}\n`);
+
+    expect((await adapter.detectDetailed!(fakeEnvironment(makeTmpDir()))).help).toBeNull();
+    const failing = makeTmpDir();
+    fakeClaude(failing, { helpBody: 'exit 3' });
+    const failed = await adapter.detectDetailed!(fakeEnvironment(failing));
+    expect(failed.info.status).toBe('error');
+    expect(failed.help).toBeNull();
+    const noVersion = makeTmpDir();
+    fakeClaude(noVersion, { versionBody: 'exit 2' });
+    expect(await adapter.detectDetailed!(fakeEnvironment(noVersion))).toMatchObject({ info: { status: 'error' }, help: null });
+  });
+});

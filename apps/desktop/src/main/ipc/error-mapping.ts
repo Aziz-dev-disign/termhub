@@ -9,6 +9,8 @@ import { ProjectPathConflictError, SessionProjectNotFoundError, SessionTmuxNameC
 import {
   AgentDisabledError,
   ClientNotFoundError,
+  CommandsListFailedError,
+  COMMANDS_LIST_FAILED_MESSAGE,
   DatabaseNotRecoverableError,
   DatabaseUnavailableError,
   ImportNotAvailableError,
@@ -113,6 +115,8 @@ const MAPPINGS: ReadonlyArray<readonly [ErrorClass, string, IpcErrorCode, string
   [OutsideRepositoryError, 'OutsideRepositoryError', 'OUTSIDE_REPOSITORY', 'This file is not inside the repository.'],
   // Agent Intelligence phase 2 — Skills Explorer (fixed message: never a path).
   [OutsideSkillRootError, 'OutsideSkillRootError', 'OUTSIDE_SKILL_ROOT', 'This file is not inside its skill location.'],
+  // Agent Intelligence phase 3 — Agent Command Center (no dedicated code: fixed, user-safe message).
+  [CommandsListFailedError, 'CommandsListFailedError', 'INTERNAL_ERROR', COMMANDS_LIST_FAILED_MESSAGE],
 ];
 
 /**

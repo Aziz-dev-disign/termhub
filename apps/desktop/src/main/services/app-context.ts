@@ -2,6 +2,7 @@ import type { AppConfig } from '../config';
 import type { createLogger } from '../logger';
 import type { SenderValidator } from '../security/sender';
 import type { AgentService } from './agent-service';
+import type { CommandsService } from './commands-service';
 import type { AppearanceService } from './appearance-service';
 import type { ChangesService } from './changes-service';
 import type { ClaudeUsageService } from './claude-usage-service';
@@ -56,6 +57,8 @@ export interface AppContext {
   readonly changes: ChangesService;
   /** Agent Intelligence phase 2: READ-ONLY Skills Explorer (scan registry, persisted index, per-window read and watch, reveal). */
   readonly skills: SkillsService;
+  /** Agent Intelligence phase 3: READ-ONLY Agent Command Center (static catalogs resolved against the cached agent detection). */
+  readonly commands: CommandsService;
   /** Post-MVP: "new version available" notice (asks GitHub only; never downloads nor installs). */
   readonly updates: UpdateCheckService;
   /** Phase 11: best-effort Claude Code context usage (accepted-risk feature). */

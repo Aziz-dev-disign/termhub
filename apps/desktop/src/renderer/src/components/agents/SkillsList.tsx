@@ -250,7 +250,8 @@ export function SkillsList({ entries, removed, indexedBefore, selected, onSelect
   );
 }
 
-function FilterLine({ label, children }: { label: string; children: ReactNode }) {
+/** One labelled line of filter chips (also used by Agents › Commands). */
+export function FilterLine({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1">
       <span className="w-16 shrink-0 text-2xs text-subtle-foreground">{label}</span>
@@ -259,7 +260,8 @@ function FilterLine({ label, children }: { label: string; children: ReactNode })
   );
 }
 
-function FilterChip({
+/** A toggle chip with its faceted count (also used by Agents › Commands). */
+export function FilterChip({
   testId,
   active,
   count,

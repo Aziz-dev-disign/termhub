@@ -4,6 +4,7 @@ import { createIpcRegistrar, type IpcRegistrar } from './ipc-helper';
 import { registerAgentHandlers } from './agents';
 import { registerAppearanceHandlers } from './appearance';
 import { registerChangesHandlers } from './changes';
+import { registerCommandsHandlers } from './commands';
 import { registerGeneralHandlers } from './general';
 import { registerGitHandlers } from './git';
 import { registerLanguageHandlers } from './language';
@@ -43,6 +44,7 @@ export function registerIpcHandlers(ctx: AppContext): void {
   registerGitHandlers(ipc, ctx);
   registerChangesHandlers(ipc, ctx);
   registerSkillsHandlers(ipc, ctx);
+  registerCommandsHandlers(ipc, ctx);
   registerRecordHandlers(ipc, ctx);
   registerUpdateHandlers(ipc, ctx);
   registerTerminalArtHandlers(ipc, ctx);

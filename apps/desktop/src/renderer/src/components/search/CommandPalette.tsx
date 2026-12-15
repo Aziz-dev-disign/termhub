@@ -1,22 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Project, TermHubSession, TmuxSessionInfo } from '@termhub/shared';
-import {
-  Bot,
-  ChevronLeft,
-  ChevronRight,
-  Columns2,
-  Eraser,
-  FileDiff,
-  FolderPlus,
-  Keyboard,
-  Plus,
-  Rows2,
-  Search,
-  Settings,
-  SquarePlus,
-  TextSearch,
-  type LucideIcon,
-} from 'lucide-react';
+import { Search } from 'lucide-react';
 
 import { SessionAgent } from '@renderer/components/agents/AgentIcon';
 import { useProjectExpansion } from '@renderer/components/projects/project-expansion';
@@ -25,8 +9,8 @@ import { Dialog, DialogContent, DialogTitle } from '@renderer/components/ui/dial
 import { Kbd } from '@renderer/components/ui/kbd';
 import { StatusIndicator } from '@renderer/components/ui/status-indicator';
 import { runAppAction } from '@renderer/hooks/use-global-shortcuts';
-import type { AppAction } from '@renderer/lib/app-actions';
 import { openInWorkspace } from '@renderer/lib/open-in-workspace';
+import { PALETTE_ACTIONS } from '@renderer/lib/palette-action-list';
 import { moveSelection, rankEntries, type PaletteEntry } from '@renderer/lib/palette-search';
 import { AGENT_LABEL, isLiveSession, SESSION_STATUS_META } from '@renderer/lib/session-status';
 import { shortSessionId } from '@renderer/lib/tmux-names';
@@ -44,30 +28,8 @@ import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 import type { Messages } from '@renderer/lib/i18n/messages';
 import { getMessages, useMessages } from '@renderer/stores/language-store';
 
-interface PaletteAction {
-  id: keyof Messages['search']['actions'];
-  shortcut: string;
-  icon: LucideIcon;
-  /** Run through `runAppAction`: the same code path as the shortcut. */
-  action: AppAction;
-}
-
-/** Palette actions; names and keywords: `m.search.actions[id]`. */
-const ACTIONS = [
-  { id: 'new-session', shortcut: '⌘N', icon: SquarePlus, action: { type: 'new-session' } },
-  { id: 'new-project', shortcut: '⇧⌘N', icon: FolderPlus, action: { type: 'new-project' } },
-  { id: 'new-tab', shortcut: '⌘T', icon: Plus, action: { type: 'new-tab' } },
-  { id: 'split-right', shortcut: '⌘D', icon: Columns2, action: { type: 'split', direction: 'row' } },
-  { id: 'split-down', shortcut: '⇧⌘D', icon: Rows2, action: { type: 'split', direction: 'column' } },
-  { id: 'next-tab', shortcut: '⇧⌘]', icon: ChevronRight, action: { type: 'step-tab', delta: 1 } },
-  { id: 'previous-tab', shortcut: '⇧⌘[', icon: ChevronLeft, action: { type: 'step-tab', delta: -1 } },
-  { id: 'find', shortcut: '⌘F', icon: TextSearch, action: { type: 'find' } },
-  { id: 'clear-terminal', shortcut: '⇧⌘K', icon: Eraser, action: { type: 'clear-terminal' } },
-  { id: 'open-changes', shortcut: '⇧⌘C', icon: FileDiff, action: { type: 'open-changes' } },
-  { id: 'open-skills', shortcut: '⇧⌘A', icon: Bot, action: { type: 'open-skills' } },
-  { id: 'settings', shortcut: '⌘,', icon: Settings, action: { type: 'settings' } },
-  { id: 'keyboard-shortcuts', shortcut: '', icon: Keyboard, action: { type: 'keyboard-shortcuts' } },
-] as const satisfies readonly PaletteAction[];
+/** Palette actions (lib/palette-action-list.ts); names and keywords: `m.search.actions[id]`. */
+const ACTIONS = PALETTE_ACTIONS;
 
 type Item = PaletteEntry &
   (

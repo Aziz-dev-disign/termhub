@@ -226,6 +226,18 @@ export const SKILLS_SCANS_TOTAL = 8;
 /** `preferences` key of the persisted skills index (D9, B10). */
 export const SKILLS_INDEX_PREFERENCE_KEY = 'skills.index.v1';
 
+// Agent Intelligence phase 3 — Agent Command Center (top-level --help parsing limits)
+/** Bytes of a captured `--help` that are parsed (the rest is ignored: state `truncated`). */
+export const HELP_PARSE_MAX_BYTES = 256 * 1024;
+/** Lines of a captured `--help` that are parsed. */
+export const HELP_PARSE_MAX_LINES = 4000;
+/** Longer lines are ignored (not a help table row). */
+export const HELP_PARSE_MAX_LINE_CHARS = 400;
+/** Options / subcommands kept per help. */
+export const HELP_PARSE_MAX_ITEMS = 500;
+/** Description of a help item, after sanitizing. */
+export const HELP_DESCRIPTION_MAX = 300;
+
 // ---------------------------------------------------------------------------
 // Phase 11 — Claude Code context usage (accepted-risk, best effort)
 // ---------------------------------------------------------------------------

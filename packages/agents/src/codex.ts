@@ -14,7 +14,14 @@ import {
   type AdapterProbeOptions,
 } from './adapter-common';
 import { findExecutable } from './process';
-import { AgentResumeUnsupportedError, type AgentAdapter, type AgentCapabilities } from './types';
+import {
+  AgentResumeUnsupportedError,
+  type AgentAdapter,
+  type AgentCapabilities,
+  type AgentDetection,
+  type AgentEnvironment,
+  type AgentInfo,
+} from './types';
 
 export const CODEX_DOCS_URL = 'https://developers.openai.com/codex/cli';
 export const CODEX_EXECUTABLE = 'codex';
@@ -69,55 +76,72 @@ export function codexCapabilitiesFromHelp(help: string, resumeHelp: string | nul
  */
 export function createCodexAdapter(options: CodexAdapterOptions = {}): AgentAdapter {
   const fallbackDirs = options.fallbackDirs ?? defaultCodexFallbackDirs();
+
+  /** Same probes as before Phase 3; also returns the top-level `--help` stdout once it was read. */
+  const detectDetailed = async (environment: AgentEnvironment): Promise<AgentDetection> => {
+    const without = (info: AgentInfo): AgentDetection => ({ info, help: null });
+    try {
+      const executable =
+        (await findExecutable(CODEX_EXECUTABLE, environment.pathDirs)) ??
+        (await findExecutable(CODEX_EXECUTABLE, fallbackDirs));
+      if (!executable) {
+        return without(
+          makeInfo(IDENTITY, {
+            status: 'missing',
+            reason: 'codex was not found in the login-shell PATH nor in the ChatGPT app bundle',
+          }),
+        );
+      }
+      const helpResult = await probe(executable, ['--help'], environment, options);
+      if (!helpResult.ok) {
+        return without(
+          makeInfo(IDENTITY, {
+            status: 'error',
+            path: executable,
+            reason: describeProbeFailure('codex --help', helpResult),
+          }),
+        );
+      }
+      const help = helpResult.stdout;
+      const versionResult = await probe(executable, ['--version'], environment, options);
+      const version = versionResult.ok ? parseVersion(versionResult.stdout) : null;
+      let resumeHelp: string | null = null;
+      if (helpListsSubcommand(help, 'resume')) {
+        const resumeResult = await probe(executable, ['resume', '--help'], environment, options);
+        resumeHelp = resumeResult.ok ? resumeResult.stdout : null;
+      }
+      const capabilities = codexCapabilitiesFromHelp(help, resumeHelp);
+      if (!capabilities.resumeById) {
+        const info = makeInfo(IDENTITY, {
+          status: 'unsupported',
+          path: executable,
+          version,
+          capabilities,
+          reason: 'Version incompatible: this codex has no "resume" command (update Codex CLI)',
+        });
+        return { info, help };
+      }
+      return { info: makeInfo(IDENTITY, { status: 'available', path: executable, version, capabilities }), help };
+    } catch (error) {
+      return without(
+        makeInfo(IDENTITY, {
+          status: 'error',
+          reason: `Detection failed: ${error instanceof Error ? error.message : String(error)}`,
+        }),
+      );
+    }
+  };
+
   return {
     agentType: IDENTITY.agentType,
     name: IDENTITY.name,
     docsUrl: IDENTITY.docsUrl,
 
     async detect(environment) {
-      try {
-        const executable =
-          (await findExecutable(CODEX_EXECUTABLE, environment.pathDirs)) ??
-          (await findExecutable(CODEX_EXECUTABLE, fallbackDirs));
-        if (!executable) {
-          return makeInfo(IDENTITY, {
-            status: 'missing',
-            reason: 'codex was not found in the login-shell PATH nor in the ChatGPT app bundle',
-          });
-        }
-        const helpResult = await probe(executable, ['--help'], environment, options);
-        if (!helpResult.ok) {
-          return makeInfo(IDENTITY, {
-            status: 'error',
-            path: executable,
-            reason: describeProbeFailure('codex --help', helpResult),
-          });
-        }
-        const versionResult = await probe(executable, ['--version'], environment, options);
-        const version = versionResult.ok ? parseVersion(versionResult.stdout) : null;
-        let resumeHelp: string | null = null;
-        if (helpListsSubcommand(helpResult.stdout, 'resume')) {
-          const resumeResult = await probe(executable, ['resume', '--help'], environment, options);
-          resumeHelp = resumeResult.ok ? resumeResult.stdout : null;
-        }
-        const capabilities = codexCapabilitiesFromHelp(helpResult.stdout, resumeHelp);
-        if (!capabilities.resumeById) {
-          return makeInfo(IDENTITY, {
-            status: 'unsupported',
-            path: executable,
-            version,
-            capabilities,
-            reason: 'Version incompatible: this codex has no "resume" command (update Codex CLI)',
-          });
-        }
-        return makeInfo(IDENTITY, { status: 'available', path: executable, version, capabilities });
-      } catch (error) {
-        return makeInfo(IDENTITY, {
-          status: 'error',
-          reason: `Detection failed: ${error instanceof Error ? error.message : String(error)}`,
-        });
-      }
+      return (await detectDetailed(environment)).info;
     },
+
+    detectDetailed,
 
     buildStartCommand(context) {
       // assignedSessionId is ignored: Codex cannot assign a conversation id.

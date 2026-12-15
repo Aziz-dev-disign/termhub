@@ -80,6 +80,9 @@ export interface FakeRegistry extends AgentRegistry {
   current: AgentInfo[];
   refreshed: AgentInfo[] | null;
   listCalls: Array<{ refresh?: boolean } | undefined>;
+  /** Phase 3: help text returned by helpText() per agent (default null). */
+  help: Partial<Record<Launchable, string | null>>;
+  helpCalls: Launchable[];
 }
 
 export function fakeRegistry(initial: AgentInfo[] = [fakeInfo('claude-code'), fakeInfo('codex')]): FakeRegistry {
@@ -88,6 +91,8 @@ export function fakeRegistry(initial: AgentInfo[] = [fakeInfo('claude-code'), fa
     current: initial,
     refreshed: null,
     listCalls: [],
+    help: {},
+    helpCalls: [],
     list: async (options) => {
       registry.listCalls.push(options);
       if (options?.refresh && registry.refreshed) {
@@ -95,6 +100,10 @@ export function fakeRegistry(initial: AgentInfo[] = [fakeInfo('claude-code'), fa
         registry.refreshed = null;
       }
       return registry.current;
+    },
+    helpText: async (agentType) => {
+      registry.helpCalls.push(agentType);
+      return registry.help[agentType] ?? null;
     },
     get: (agentType) => adapters[agentType],
     environment: async () => ({ pathDirs: ['/usr/bin', '/bin'], env: { PATH: '/usr/bin:/bin' } }),
