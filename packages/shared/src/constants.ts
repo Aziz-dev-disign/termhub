@@ -281,3 +281,12 @@ export const MAX_TERMINAL_CLIENTS_PER_RENDERER = 32;
  */
 export const MAX_IPC_PAYLOAD_DEPTH = 64;
 export const MAX_IPC_PAYLOAD_NODES = 20_000;
+
+// ---------------------------------------------------------------------------
+// Agent Intelligence phase 4 — Agent Inspector
+// ---------------------------------------------------------------------------
+
+/** Refresh cadence while the Inspector panel is visible (same as Git status). */
+export const INSPECTOR_REFRESH_INTERVAL_MS = 10_000;
+/** Max time one source may take before its fields become `error: timeout`. */
+export const INSPECTOR_SOURCE_TIMEOUT_MS = 5_000;
