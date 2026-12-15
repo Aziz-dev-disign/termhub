@@ -18,6 +18,7 @@ export const search = {
     'open-changes': { name: 'Open Changes', keywords: 'git, diff, files, modified, staged, review' },
     'open-skills': { name: 'Open Skills', keywords: 'agents, skills, commands, claude, codex, SKILL.md' },
     'open-commands': { name: 'Open Commands', keywords: 'agents, commands, slash, flags, options, cli, reference, claude, codex, termhub' },
+    'inspect-session': { name: 'Inspect active session', keywords: 'inspector, session, tmux, agent, details, read-only, status' },
     settings: { name: 'Settings', keywords: 'preferences, options' },
     'keyboard-shortcuts': { name: 'Keyboard shortcuts', keywords: 'keys, help, settings' },
   } satisfies Record<string, { name: string; keywords: string }>,

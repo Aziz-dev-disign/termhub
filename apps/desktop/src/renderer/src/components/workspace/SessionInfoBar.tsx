@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { copyText } from '@renderer/lib/clipboard';
 import type { TmuxSessionDetails } from '@termhub/shared';
-import { Activity, Check, Copy, Folder, Hash, Maximize2, RotateCcw, Square, SquareTerminal, Unplug } from 'lucide-react';
+import { Activity, Check, Copy, Folder, Hash, Maximize2, RotateCcw, ScanSearch, Square, SquareTerminal, Unplug } from 'lucide-react';
 
 import { SessionAgent } from '@renderer/components/agents/AgentIcon';
 import { Badge } from '@renderer/components/ui/badge';
@@ -17,6 +17,7 @@ import type { PaneViewState } from '@renderer/lib/pane-state';
 import type { Language } from '@termhub/shared/language';
 import { useLanguage, useMessages } from '@renderer/stores/language-store';
 import { useProjectsStore } from '@renderer/stores/projects-store';
+import { useUiStore } from '@renderer/stores/ui-store';
 import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 
 import { StopSessionDialog, type StopTarget } from './StopSessionDialog';
@@ -170,6 +171,8 @@ export function SessionInfoBar({ pane }: { pane: PaneSession | null }) {
 
   const { details } = useSessionDetails(currentClient?.sessionName ?? null, currentClient?.clientId ?? null);
   const [stopOpen, setStopOpen] = useState(false);
+  const inspectorOpen = useUiStore((s) => s.inspectorOpen);
+  const toggleInspector = useUiStore((s) => s.toggleInspector);
   const m = useMessages();
   const t = m.workspace.infoBar;
 
@@ -246,6 +249,19 @@ export function SessionInfoBar({ pane }: { pane: PaneSession | null }) {
           )}
         </div>
 
+        {record ? (
+          <Button
+            variant={inspectorOpen ? 'secondary' : 'outline'}
+            size="sm"
+            data-testid="session-inspect"
+            aria-pressed={inspectorOpen}
+            onClick={toggleInspector}
+            title={m.inspector.toggleTitle}
+          >
+            <ScanSearch />
+            {m.inspector.toggle}
+          </Button>
+        ) : null}
         {currentClient ? (
           <Button
             variant="outline"

@@ -352,6 +352,7 @@ export const commands: typeof en = {
       'open-changes': 'Affiche l’explorateur de changements, en lecture seule, du projet sélectionné.',
       'open-skills': 'Affiche Agents › Skills, l’explorateur de skills en lecture seule.',
       'open-commands': 'Affiche Agents › Commandes, cette référence de commandes en lecture seule.',
+      'inspect-session': 'Affiche l’Inspecteur en lecture seule de la session active, à côté de son terminal.',
       settings: 'Ouvre les réglages.',
       'keyboard-shortcuts': 'Ouvre Réglages › Raccourcis.',
     },

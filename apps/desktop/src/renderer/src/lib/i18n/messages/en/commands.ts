@@ -354,6 +354,7 @@ export const commands = {
       'open-changes': 'Shows the read-only File Changes Explorer of the selected project.',
       'open-skills': 'Shows Agents › Skills, the read-only Skills Explorer.',
       'open-commands': 'Shows Agents › Commands, this read-only command reference.',
+      'inspect-session': 'Shows the read-only Inspector of the active session next to its terminal.',
       settings: 'Opens Settings.',
       'keyboard-shortcuts': 'Opens Settings › Shortcuts.',
     } satisfies Record<keyof (typeof search)['actions'], string>,

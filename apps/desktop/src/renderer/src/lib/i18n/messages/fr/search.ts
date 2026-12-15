@@ -37,6 +37,10 @@ export const search: typeof en = {
       name: 'Ouvrir les commandes',
       keywords: 'agents, commandes, slash, options, cli, référence, claude, codex, termhub, commands, flags',
     },
+    'inspect-session': {
+      name: 'Inspecter la session active',
+      keywords: 'inspecteur, session, tmux, agent, détails, lecture seule, statut, inspector',
+    },
     settings: { name: 'Réglages', keywords: 'préférences, options, settings' },
     'keyboard-shortcuts': {
       name: 'Raccourcis clavier',

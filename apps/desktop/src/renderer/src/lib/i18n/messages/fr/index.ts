@@ -15,6 +15,7 @@ import { git } from './git';
 import { changes } from './changes';
 import { skills } from './skills';
 import { commands } from './commands';
+import { inspector } from './inspector';
 import { agents } from './agents';
 import { settings } from './settings';
 import { shortcuts } from './shortcuts';
@@ -36,6 +37,7 @@ export const fr: typeof en = {
   changes,
   skills,
   commands,
+  inspector,
   agents,
   settings,
   shortcuts,

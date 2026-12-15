@@ -307,7 +307,7 @@ test('TermHub catalog: palette actions with their shortcuts, nothing executed fr
   const { page } = await launch(fakes);
   await openCommands(page, 'termhub');
 
-  await expect(page.getByTestId('commands-totals')).toHaveAttribute('data-count', '14');
+  await expect(page.getByTestId('commands-totals')).toHaveAttribute('data-count', '15');
   const detail = await select(page, 'Changes', 'th.open-changes');
   await expect(detail).toHaveAttribute('data-kind', 'termhub-action');
   await expect(detail).toContainText('⇧⌘C');

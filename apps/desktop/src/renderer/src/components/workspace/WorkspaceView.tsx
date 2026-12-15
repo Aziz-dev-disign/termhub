@@ -4,9 +4,11 @@ import { useShallow } from 'zustand/react/shallow';
 import { useActivePaneSession } from '@renderer/hooks/use-shown-session';
 import { liveTabIds } from '@renderer/lib/workspace-layout';
 import { cn } from '@renderer/lib/utils';
+import { useUiStore } from '@renderer/stores/ui-store';
 import { useWorkspacePreferencesStore } from '@renderer/stores/workspace-preferences-store';
 import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 
+import { InspectorPanel } from './InspectorPanel';
 import { PaneTree } from './PaneTree';
 import { SessionInfoBar } from './SessionInfoBar';
 import { TabBar } from './TabBar';
@@ -39,6 +41,7 @@ export function WorkspaceView({ visible }: WorkspaceViewProps) {
   const hasTabs = useWorkspaceStore((s) => s.tabs.length > 0);
   const requestFocus = useWorkspaceStore((s) => s.requestFocus);
   const pane = useActivePaneSession();
+  const inspectorOpen = useUiStore((s) => s.inspectorOpen);
   const m = useMessages();
 
   // Give keyboard focus back to the active terminal when returning to the Workspace.
@@ -55,24 +58,28 @@ export function WorkspaceView({ visible }: WorkspaceViewProps) {
     >
       <SessionInfoBar pane={pane} />
       {hasTabs ? <TabBar /> : null}
-      <div className="relative flex min-h-0 flex-1 flex-col bg-background">
-        {liveTabs.map((tab) => {
-          const shown = tab.id === activeTabId;
-          return (
-            <div
-              key={tab.id}
-              data-testid="tab-panel"
-              data-tab-id={tab.id}
-              data-shown={shown ? 'true' : 'false'}
-              aria-hidden={shown ? undefined : true}
-              inert={!shown}
-              className={cn('absolute inset-0 flex flex-col', !shown && 'invisible')}
-            >
-              <PaneTree tabId={tab.id} root={tab.root} activePaneId={tab.activePaneId} visible={visible && shown} />
-            </div>
-          );
-        })}
-        {liveTabs.length === 0 ? <WorkspaceEmptyState /> : null}
+      <div className="flex min-h-0 flex-1">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+          {liveTabs.map((tab) => {
+            const shown = tab.id === activeTabId;
+            return (
+              <div
+                key={tab.id}
+                data-testid="tab-panel"
+                data-tab-id={tab.id}
+                data-shown={shown ? 'true' : 'false'}
+                aria-hidden={shown ? undefined : true}
+                inert={!shown}
+                className={cn('absolute inset-0 flex flex-col', !shown && 'invisible')}
+              >
+                <PaneTree tabId={tab.id} root={tab.root} activePaneId={tab.activePaneId} visible={visible && shown} />
+              </div>
+            );
+          })}
+          {liveTabs.length === 0 ? <WorkspaceEmptyState /> : null}
+        </div>
+        {/* Side panel next to the terminals (fixed width): mounted only while shown, so its timers stop when hidden. */}
+        {visible && inspectorOpen ? <InspectorPanel pane={pane} /> : null}
       </div>
     </section>
   );

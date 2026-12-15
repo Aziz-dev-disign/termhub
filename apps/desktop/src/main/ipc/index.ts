@@ -7,6 +7,7 @@ import { registerChangesHandlers } from './changes';
 import { registerCommandsHandlers } from './commands';
 import { registerGeneralHandlers } from './general';
 import { registerGitHandlers } from './git';
+import { registerInspectorHandlers } from './inspector';
 import { registerLanguageHandlers } from './language';
 import { registerProjectHandlers } from './projects';
 import { registerRecordHandlers } from './records';
@@ -45,6 +46,7 @@ export function registerIpcHandlers(ctx: AppContext): void {
   registerChangesHandlers(ipc, ctx);
   registerSkillsHandlers(ipc, ctx);
   registerCommandsHandlers(ipc, ctx);
+  registerInspectorHandlers(ipc, ctx);
   registerRecordHandlers(ipc, ctx);
   registerUpdateHandlers(ipc, ctx);
   registerTerminalArtHandlers(ipc, ctx);
