@@ -127,6 +127,13 @@ test('Claude: documentation and local detection are separate; a documented flag 
   await expect(page.getByTestId('commands-verified')).toHaveAttribute('data-verified-on', '2026-12-15');
   await expect(page.getByTestId('commands-drift')).toContainText('2.1.345');
 
+  // Empty states are centred in their pane (not pushed to the left).
+  const pane = page.getByTestId('commands-detail-empty');
+  const inner = pane.locator('[data-slot="empty-state"] > div').last();
+  const [outerBox, innerBox] = [await pane.boundingBox(), await inner.boundingBox()];
+  expect(outerBox && innerBox).toBeTruthy();
+  expect(Math.abs(outerBox!.x + outerBox!.width / 2 - (innerBox!.x + innerBox!.width / 2))).toBeLessThan(4);
+
   // Documented AND present in the fake help.
   let detail = await select(page, '--session-id', 'cc.opt.session-id');
   await expect(detail).toHaveAttribute('data-availability', 'documented-detected');

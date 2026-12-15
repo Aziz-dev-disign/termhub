@@ -90,7 +90,7 @@ export function CommandsView() {
 function StateView({ kind, icon, title, description, tone, actions }: { kind: string; icon: ReactNode; title: string; description?: ReactNode; tone?: 'default' | 'warning' | 'destructive'; actions?: ReactNode }) {
   return (
     <div data-testid="commands-state" data-kind={kind} className="flex min-h-0 flex-1">
-      <EmptyState icon={icon} title={title} description={description} tone={tone} actions={actions} />
+      <EmptyState className="w-full" icon={icon} title={title} description={description} tone={tone} actions={actions} />
     </div>
   );
 }
@@ -298,7 +298,7 @@ function CommandsExplorer({ agent, views, notCurrent }: { agent: CatalogAgent; v
             />
           ) : (
             <div data-testid="commands-detail-empty" className="flex min-h-0 flex-1">
-              <EmptyState icon={<MousePointerClick />} title={m.detail.noSelection.title} description={m.detail.noSelection.description} />
+              <EmptyState className="w-full" icon={<MousePointerClick />} title={m.detail.noSelection.title} description={m.detail.noSelection.description} />
             </div>
           )}
         </div>
