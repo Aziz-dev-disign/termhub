@@ -1,15 +1,18 @@
+import { shell } from 'electron';
 import {
   AckRequestSchema,
   AttachRequestSchema,
   DetachRequestSchema,
   InvokeChannel,
   KillSessionRequestSchema,
+  OpenTerminalPathRequestSchema,
   ResizeRequestSchema,
   SendChannel,
   SessionInfoRequestSchema,
   WriteRequestSchema,
 } from '@termhub/shared';
 import type { AppContext } from '../services/app-context';
+import { openTerminalPath, type TerminalPathOpenerDeps } from '../services/terminal-path-opener';
 import { toUserMessage } from './error-mapping';
 import type { MainIpcRegistrar } from './index';
 
@@ -17,8 +20,23 @@ import type { MainIpcRegistrar } from './index';
  * Phase 4: `terminal:create-session` / `terminal:list-sessions` are removed
  * (sessions are created and listed through `sessions:*`).
  */
-export function registerTerminalHandlers(ipc: MainIpcRegistrar, ctx: Pick<AppContext, 'terminal' | 'sessions'>): void {
+const defaultPathDeps: TerminalPathOpenerDeps = {
+  openPath: (path) => shell.openPath(path),
+  reveal: (path) => shell.showItemInFolder(path),
+};
+
+export function registerTerminalHandlers(
+  ipc: MainIpcRegistrar,
+  ctx: Pick<AppContext, 'terminal' | 'sessions'>,
+  pathDeps: TerminalPathOpenerDeps = defaultPathDeps,
+): void {
   const { terminal, sessions } = ctx;
+
+  // Cmd+click on a path in the output. Validated and made safe in Main: only
+  // existing absolute paths; anything that could run is revealed, not opened.
+  ipc.handleInvoke(InvokeChannel.TerminalOpenPath, OpenTerminalPathRequestSchema, (req) =>
+    openTerminalPath(req.path, pathDeps),
+  );
 
   ipc.handleInvoke(InvokeChannel.TerminalAttach, AttachRequestSchema, (req, event) =>
     terminal.attach(event.sender, req),

@@ -26,6 +26,7 @@ import type {
   SkillsWatchRequest,
 } from './skills';
 import type { CommandsListing, CommandsListRequest } from './commands';
+import type { OpenTerminalPathRequest, OpenTerminalPathResult } from './terminal-paths';
 import type { InspectorSnapshot, InspectorSnapshotRequest } from './inspector';
 
 import {
@@ -97,6 +98,8 @@ export const InvokeChannel = {
   // Phase 3 — terminal engine
   TerminalGetSessionInfo: 'terminal:get-session-info',
   TerminalKillSession: 'terminal:kill-session',
+  /** Cmd+click on a file path printed in the terminal: open it (never runs executables). */
+  TerminalOpenPath: 'terminal:open-path',
   // Phase 2 — projects & workspace
   ProjectsList: 'projects:list',
   ProjectsPickDirectory: 'projects:pick-directory',
@@ -1385,6 +1388,8 @@ export interface TermHubApi {
      * process_exited if this is used).
      */
     killSession(req: KillSessionRequest): Promise<IpcResult<void>>;
+    /** Opens a file path found in the output with the default app, or reveals it in Finder when it could run. */
+    openPath(req: OpenTerminalPathRequest): Promise<IpcResult<OpenTerminalPathResult>>;
     /**
      * Absolute path of a file the user dropped on a terminal (Electron
      * `webUtils.getPathForFile`, preload only, no IPC, no file access).

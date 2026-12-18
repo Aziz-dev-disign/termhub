@@ -12,6 +12,7 @@ import { modalSurfaceOpen } from '@renderer/lib/focus-guard';
 import { isAppShortcut } from '@renderer/lib/shortcuts';
 import { getTermHubApi } from '@renderer/lib/termhub-api';
 import { dropText } from '@renderer/lib/shell-quote';
+import { findPathMatches } from '@renderer/lib/terminal-path-links';
 import { subscribeTerminalData } from '@renderer/lib/terminal-data-bus';
 import {
   fontLoadDescriptors,
@@ -165,6 +166,8 @@ export function TerminalView({
   className,
 }: TerminalViewProps) {
   const m = useMessages();
+  const messagesRef = useRef(m);
+  messagesRef.current = m;
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const searchAddonRef = useRef<SearchAddon | null>(null);
@@ -187,6 +190,16 @@ export function TerminalView({
     copiedTimerRef.current = setTimeout(() => setCopiedLength(null), 1800);
   };
   useEffect(() => () => clearTimeout(copiedTimerRef.current), []);
+  // Transient notice after Cmd+click on a file path (revealed, not found…).
+  const [pathNotice, setPathNotice] = useState<string | null>(null);
+  const pathNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const notifyPathRef = useRef<(text: string) => void>(() => undefined);
+  notifyPathRef.current = (text: string): void => {
+    clearTimeout(pathNoticeTimerRef.current);
+    setPathNotice(text);
+    pathNoticeTimerRef.current = setTimeout(() => setPathNotice(null), 2500);
+  };
+  useEffect(() => () => clearTimeout(pathNoticeTimerRef.current), []);
 
   const terminalArtActive = useTerminalArtStore((s) => Boolean(s.preferences?.enabled && s.rendered?.available));
 
@@ -314,6 +327,51 @@ export function TerminalView({
     term.loadAddon(searchAddon);
     term.loadAddon(new Unicode11Addon());
     term.loadAddon(webLinksAddon);
+    // File paths in the output: Cmd+click opens them (validated in Main).
+    const pathLinks = term.registerLinkProvider({
+      provideLinks: (lineNumber, callback) => {
+        if (disposed) return callback(undefined);
+        const buffer = term.buffer.active;
+        let first = lineNumber - 1;
+        while (first > 0 && buffer.getLine(first)?.isWrapped) first -= 1;
+        let last = lineNumber - 1;
+        while (buffer.getLine(last + 1)?.isWrapped) last += 1;
+        let text = '';
+        for (let row = first; row <= last; row += 1) text += buffer.getLine(row)?.translateToString(row === last) ?? '';
+        const cols = term.cols;
+        const at = (offset: number): { x: number; y: number } => ({
+          x: (offset % cols) + 1,
+          y: first + Math.floor(offset / cols) + 1,
+        });
+        const links = findPathMatches(text)
+          .map((m) => ({ m, start: at(m.start), end: at(m.end - 1) }))
+          .filter(({ start, end }) => start.y <= lineNumber && end.y >= lineNumber)
+          .map(({ m, start, end }) => ({
+            range: { start, end },
+            text: m.path,
+            activate: (event: MouseEvent, path: string): void => {
+              // Cmd+click only: a plain click must never open anything.
+              if (!event.metaKey) return;
+              void getTermHubApi()
+                ?.terminal.openPath({ path })
+                .then((result) => {
+                  if (disposed || !result.ok) return;
+                  const outcome = result.data.outcome;
+                  if (outcome === 'opened') return;
+                  notifyPathRef.current(
+                    outcome === 'revealed'
+                      ? messagesRef.current.terminal.pathRevealed
+                      : outcome === 'not-found'
+                        ? messagesRef.current.terminal.pathNotFound
+                        : messagesRef.current.terminal.pathFailed,
+                  );
+                });
+            },
+          }));
+        callback(links.length > 0 ? links : undefined);
+      },
+    });
+    cleanups.push(() => pathLinks.dispose());
     term.unicode.activeVersion = '11';
 
     const resultsDisposable = searchAddon.onDidChangeResults((event) => {
@@ -702,6 +760,15 @@ export function TerminalView({
           className="pointer-events-none absolute top-3 right-5 z-10 inline-flex h-7 items-center rounded-full border border-border-strong bg-surface/95 px-2.5 text-xs font-medium text-muted-foreground shadow-(--th-shadow-chip) backdrop-blur-sm"
         >
           {m.terminal.copied(copiedLength)}
+        </div>
+      ) : null}
+      {pathNotice !== null ? (
+        <div
+          role="status"
+          data-testid="terminal-path-notice"
+          className="pointer-events-none absolute top-3 right-5 z-10 inline-flex h-7 items-center rounded-full border border-border-strong bg-surface/95 px-2.5 text-xs font-medium text-muted-foreground shadow-(--th-shadow-chip) backdrop-blur-sm"
+        >
+          {pathNotice}
         </div>
       ) : null}
       {!atBottom ? (
