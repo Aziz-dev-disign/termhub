@@ -16,6 +16,7 @@ import { changes } from './changes';
 import { skills } from './skills';
 import { commands } from './commands';
 import { inspector } from './inspector';
+import { shellHistory } from './shellHistory';
 import { agents } from './agents';
 import { settings } from './settings';
 import { shortcuts } from './shortcuts';
@@ -38,6 +39,7 @@ export const fr: typeof en = {
   skills,
   commands,
   inspector,
+  shellHistory,
   agents,
   settings,
   shortcuts,

@@ -9,6 +9,7 @@ import { useWorkspacePreferencesStore } from '@renderer/stores/workspace-prefere
 import { useWorkspaceStore } from '@renderer/stores/workspace-store';
 
 import { InspectorPanel } from './InspectorPanel';
+import { ShellHistoryPanel } from './ShellHistoryPanel';
 import { PaneTree } from './PaneTree';
 import { SessionInfoBar } from './SessionInfoBar';
 import { TabBar } from './TabBar';
@@ -42,6 +43,7 @@ export function WorkspaceView({ visible }: WorkspaceViewProps) {
   const requestFocus = useWorkspaceStore((s) => s.requestFocus);
   const pane = useActivePaneSession();
   const inspectorOpen = useUiStore((s) => s.inspectorOpen);
+  const historyOpen = useUiStore((s) => s.historyOpen);
   const m = useMessages();
 
   // Give keyboard focus back to the active terminal when returning to the Workspace.
@@ -80,6 +82,7 @@ export function WorkspaceView({ visible }: WorkspaceViewProps) {
         </div>
         {/* Side panel next to the terminals (fixed width): mounted only while shown, so its timers stop when hidden. */}
         {visible && inspectorOpen ? <InspectorPanel pane={pane} /> : null}
+        {visible && historyOpen ? <ShellHistoryPanel pane={pane} /> : null}
       </div>
     </section>
   );

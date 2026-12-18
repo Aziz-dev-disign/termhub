@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { copyText } from '@renderer/lib/clipboard';
 import type { TmuxSessionDetails } from '@termhub/shared';
-import { Activity, Check, Copy, Folder, Hash, Maximize2, RotateCcw, ScanSearch, Square, SquareTerminal, Unplug } from 'lucide-react';
+import { Activity, Check, Copy, Folder, Hash, History, Maximize2, RotateCcw, ScanSearch, Square, SquareTerminal, Unplug } from 'lucide-react';
 
 import { SessionAgent } from '@renderer/components/agents/AgentIcon';
 import { Badge } from '@renderer/components/ui/badge';
@@ -173,6 +173,8 @@ export function SessionInfoBar({ pane }: { pane: PaneSession | null }) {
   const [stopOpen, setStopOpen] = useState(false);
   const inspectorOpen = useUiStore((s) => s.inspectorOpen);
   const toggleInspector = useUiStore((s) => s.toggleInspector);
+  const historyOpen = useUiStore((s) => s.historyOpen);
+  const toggleHistory = useUiStore((s) => s.toggleHistory);
   const m = useMessages();
   const t = m.workspace.infoBar;
 
@@ -249,6 +251,19 @@ export function SessionInfoBar({ pane }: { pane: PaneSession | null }) {
           )}
         </div>
 
+        {record?.agentType === 'shell' ? (
+          <Button
+            variant={historyOpen ? 'secondary' : 'outline'}
+            size="sm"
+            data-testid="session-history"
+            aria-pressed={historyOpen}
+            onClick={toggleHistory}
+            title={m.shellHistory.toggleTitle}
+          >
+            <History />
+            {m.shellHistory.toggle}
+          </Button>
+        ) : null}
         {record ? (
           <Button
             variant={inspectorOpen ? 'secondary' : 'outline'}

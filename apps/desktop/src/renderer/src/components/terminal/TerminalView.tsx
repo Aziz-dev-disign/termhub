@@ -646,6 +646,10 @@ export function TerminalView({
         focus: () => term.focus(),
         clear,
         find: () => actionsRef.current.openSearch(),
+        insert: (text) => {
+          term.paste(text);
+          term.focus();
+        },
         hasFocus: () => container.contains(document.activeElement),
       }),
     );

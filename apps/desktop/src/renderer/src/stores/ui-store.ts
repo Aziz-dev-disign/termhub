@@ -50,6 +50,10 @@ interface UiState {
   openInspector: () => void;
   closeInspector: () => void;
   toggleInspector: () => void;
+  /** The shell command history panel of the Workspace is open (one side panel at a time). */
+  historyOpen: boolean;
+  closeHistory: () => void;
+  toggleHistory: () => void;
   /** Phase 6: global search palette (Cmd+K). */
   paletteOpen: boolean;
   openPalette: () => void;
@@ -69,9 +73,12 @@ export const useUiStore = create<UiState>()((set) => ({
   openAgents: (sub) => set((state) => ({ view: 'agents', agentsView: sub ?? state.agentsView })),
   setAgentsView: (sub) => set({ agentsView: sub }),
   inspectorOpen: false,
-  openInspector: () => set({ inspectorOpen: true }),
+  openInspector: () => set({ inspectorOpen: true, historyOpen: false }),
   closeInspector: () => set({ inspectorOpen: false }),
-  toggleInspector: () => set((state) => ({ inspectorOpen: !state.inspectorOpen })),
+  toggleInspector: () => set((state) => ({ inspectorOpen: !state.inspectorOpen, historyOpen: false })),
+  historyOpen: false,
+  closeHistory: () => set({ historyOpen: false }),
+  toggleHistory: () => set((state) => ({ historyOpen: !state.historyOpen, inspectorOpen: false })),
   paletteOpen: false,
   openPalette: () => set({ paletteOpen: true }),
   closePalette: () => set({ paletteOpen: false }),

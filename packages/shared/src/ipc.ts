@@ -26,6 +26,11 @@ import type {
   SkillsWatchRequest,
 } from './skills';
 import type { CommandsListing, CommandsListRequest } from './commands';
+import type {
+  ShellHistoryClearRequest,
+  ShellHistoryListing,
+  ShellHistoryListRequest,
+} from './shell-history';
 import type { OpenTerminalPathRequest, OpenTerminalPathResult } from './terminal-paths';
 import type { InspectorSnapshot, InspectorSnapshotRequest } from './inspector';
 
@@ -144,6 +149,9 @@ export const InvokeChannel = {
   // Agent Intelligence phase 3 — Agent Command Center (READ-ONLY: no execution channel)
   CommandsList: 'commands:list',
   InspectorSnapshot: 'inspector:snapshot',
+  // Shell command history (per shell session, recorded by a zsh hook; read-only listing + clear)
+  ShellHistoryList: 'shell-history:list',
+  ShellHistoryClear: 'shell-history:clear',
   // Phase 11 — best-effort Claude Code context usage (accepted-risk feature)
   AgentsClaudeUsage: 'agents:claude-usage',
   // Phase 12 — Terminal Art (background ASCII art, v1 reduced scope)
@@ -1322,6 +1330,15 @@ export interface TermHubApi {
    */
   commands: {
     list(req: CommandsListRequest): Promise<IpcResult<CommandsListing>>;
+  };
+  /**
+   * Commands run in a shell session, as recorded by the shell itself. Listing
+   * and forgetting only: re-running is done by inserting text into the
+   * terminal (never executed by this API).
+   */
+  shellHistory: {
+    list(req: ShellHistoryListRequest): Promise<IpcResult<ShellHistoryListing>>;
+    clear(req: ShellHistoryClearRequest): Promise<IpcResult<void>>;
   };
   /**
    * Agent Intelligence phase 4: READ-ONLY Agent Inspector. One snapshot of a

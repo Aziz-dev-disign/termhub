@@ -40,6 +40,7 @@ import {
 } from './errors';
 import { canonicalizeWorkingDirectory } from './project-paths';
 import { requireDatabase, type DatabaseProvider } from './project-service';
+import type { ShellHistoryService } from './shell-history-service';
 import type { CreateTmuxSessionInput, TerminalSessionEvent, TerminalSessionListener } from './terminal-service';
 
 /** The part of TerminalService the session manager needs (testable). */
@@ -74,6 +75,8 @@ export interface SessionServiceDeps {
   canonicalizeDirectory?: (path: string) => Promise<string>;
   now?: () => number;
   generateId?: () => string;
+  /** Shell command history: environment for new shell sessions, log cleanup on delete. */
+  shellHistory?: Pick<ShellHistoryService, 'envForNewSession' | 'forget'>;
 }
 
 /** Version of the `agent_sessions.metadata` JSON written by Phase 5. */
@@ -263,11 +266,14 @@ export class SessionService {
       if (!db0.projects.get(project.id)) throw new ProjectNotFoundError();
       const name = req.name ?? defaultSessionName(db0.sessions.listByProject(project.id), req.agentType);
       const startup = req.startup;
+      const tmuxId = this.generateId();
+      const env = await this.deps.shellHistory?.envForNewSession(tmuxId, req.agentType);
       const tmuxName = await this.deps.terminal.createTmuxSession({
-        id: this.generateId(),
+        id: tmuxId,
         cwd,
         cols: req.cols,
         rows: req.rows,
+        ...(env && Object.keys(env).length > 0 ? { env } : {}),
       });
 
       let record: SessionRecord;
@@ -388,11 +394,14 @@ export class SessionService {
 
       let tmuxName: string;
       try {
+        const tmuxId = this.generateId();
+        const env = await this.deps.shellHistory?.envForNewSession(tmuxId, record.agentType);
         tmuxName = await this.deps.terminal.createTmuxSession({
-          id: this.generateId(),
+          id: tmuxId,
           cwd,
           cols: req.cols,
           rows: req.rows,
+          ...(env && Object.keys(env).length > 0 ? { env } : {}),
         });
       } catch (err) {
         this.log.warn('session restart failed', { sessionId: record.id, error: describeError(err) });
@@ -426,6 +435,9 @@ export class SessionService {
         await this.killCreatedSession(tmuxName);
         throw err;
       }
+
+      // The previous tmux session is gone: its recorded commands go with it.
+      await this.deps.shellHistory?.forget(record.tmuxSessionName);
 
       if (agentAction !== null) {
         if (plan) await this.typeCommandLine(updated, plan.commandLine, 'restart:agent-command');
@@ -463,6 +475,7 @@ export class SessionService {
       if (!record) throw new SessionRecordNotFoundError();
       if (isLiveStatus(record.status)) throw new SessionIsLiveError('delete');
       if (!db.sessions.delete(id)) throw new SessionRecordNotFoundError();
+      await this.deps.shellHistory?.forget(record.tmuxSessionName);
       this.loggedBadStartup.delete(id);
       this.loggedBadExternalId.delete(id);
       this.log.info('session metadata deleted (explicit user request)', { sessionId: id });
