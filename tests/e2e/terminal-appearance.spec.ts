@@ -100,7 +100,7 @@ async function behaviorSettings(page: Page): Promise<void> {
   await expect(page.getByTestId('behavior-option-as-meta')).toHaveAttribute('aria-checked', 'false');
   await expect
     .poll(async () => (await appearanceState(page)).behavior)
-    .toEqual({ scrollback: 25_000, scrollSensitivity: 3, smoothScrolling: true, copyOnSelection: true, optionAsMeta: false });
+    .toEqual({ scrollback: 25_000, scrollSensitivity: 3, smoothScrolling: true, copyOnSelection: false, optionAsMeta: false });
   // Nothing is shown both as fixed and configurable.
   await expect(page.getByTestId('settings-terminal-defaults')).not.toContainText('Scrollback');
   await expect(page.getByTestId('settings-terminal-defaults')).not.toContainText('Option key');
@@ -275,7 +275,7 @@ test('theme and font changes apply live to the SAME terminal, client and process
   await typeInPane(page, pane, "printf 'TH_MARK_%s\\n' B");
   await expect.poll(async () => (await paneRowLines(pane)).some((l) => l.includes('TH_MARK_B'))).toBe(true);
 
-  // Copy on selection is off by default: a mouse selection copies nothing.
+  // Copy on selection is on by default: a mouse selection is copied and announced.
   const { app } = launched;
   const savedClipboard = await app.evaluate(({ clipboard }) => clipboard.readText());
   const markRow = pane.getByTestId('terminal-container').locator('.xterm-rows > div', { hasText: /^\s*TH_MARK_B\s*$/ });
@@ -283,16 +283,21 @@ test('theme and font changes apply live to the SAME terminal, client and process
   try {
     await app.evaluate(({ clipboard }, t) => clipboard.writeText(t), sentinel);
     await dblclickRow(page, markRow);
-    await page.waitForTimeout(300);
-    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(sentinel);
+    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('TH_MARK_B');
+    await expect(pane.getByTestId('terminal-copied')).toHaveAttribute('data-length', '9');
+    await expect(pane.getByTestId('terminal-copied')).toContainText('Copied 9 characters');
+    await expect(pane.getByTestId('terminal-copied')).toHaveCount(0, { timeout: 5000 });
 
-    // Behavior settings (global) — persisted.
+    // Behavior settings (global) — persisted; copy on selection is switched off.
+    await app.evaluate(({ clipboard }, t) => clipboard.writeText(t), sentinel);
     await behaviorSettings(page);
     await closeSettings(page);
 
-    // Copy on selection now on: the same mouse selection is copied.
+    // Off: the same mouse selection copies nothing and shows no notice.
     await dblclickRow(page, markRow);
-    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('TH_MARK_B');
+    await page.waitForTimeout(300);
+    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(sentinel);
+    await expect(pane.getByTestId('terminal-copied')).toHaveCount(0);
   } finally {
     await app.evaluate(({ clipboard }, t) => clipboard.writeText(t), savedClipboard);
   }
@@ -320,7 +325,7 @@ test('theme and font changes apply live to the SAME terminal, client and process
   await expect(page2.getByTestId('appearance-font-size')).toHaveValue('18');
   await openTerminalSection(page2);
   await expect(page2.getByTestId('behavior-scrollback')).toHaveValue('25000');
-  await expect(page2.getByTestId('behavior-copy-on-selection')).toHaveAttribute('aria-checked', 'true');
+  await expect(page2.getByTestId('behavior-copy-on-selection')).toHaveAttribute('aria-checked', 'false');
   await expect(page2.getByTestId('behavior-smooth-scrolling')).toHaveAttribute('aria-checked', 'true');
   await expect(page2.getByTestId('behavior-option-as-meta')).toHaveAttribute('aria-checked', 'false');
 });

@@ -96,11 +96,18 @@ async function waitForTerminalFont(appearance: TerminalAppearance): Promise<void
  * (Main denies all permission checks, which can block the async Clipboard
  * API). The async API is only a fallback.
  */
-function copySelection(term: Terminal): void {
-  if (document.execCommand('copy')) return;
-  void navigator.clipboard.writeText(term.getSelection()).catch(() => {
-    // Nothing else to try; the selection stays visible for a manual retry.
-  });
+function copySelection(term: Terminal, onCopied?: (length: number) => void): void {
+  const length = term.getSelection().length;
+  if (document.execCommand('copy')) {
+    onCopied?.(length);
+    return;
+  }
+  void navigator.clipboard.writeText(term.getSelection()).then(
+    () => onCopied?.(length),
+    () => {
+      // Nothing else to try; the selection stays visible for a manual retry.
+    },
+  );
 }
 
 /**
@@ -170,6 +177,16 @@ export function TerminalView({
   const [atBottom, setAtBottom] = useState(true);
   const [focused, setFocused] = useState(false);
   const [dropActive, setDropActive] = useState(false);
+  // Transient "Copied N characters" chip after a copy (selection, Cmd+C, menu).
+  const [copiedLength, setCopiedLength] = useState<number | null>(null);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const notifyCopiedRef = useRef<(length: number) => void>(() => undefined);
+  notifyCopiedRef.current = (length: number): void => {
+    clearTimeout(copiedTimerRef.current);
+    setCopiedLength(length);
+    copiedTimerRef.current = setTimeout(() => setCopiedLength(null), 1800);
+  };
+  useEffect(() => () => clearTimeout(copiedTimerRef.current), []);
 
   const terminalArtActive = useTerminalArtStore((s) => Boolean(s.preferences?.enabled && s.rendered?.available));
 
@@ -377,7 +394,7 @@ export function TerminalView({
           return true;
         case 'KeyC':
           if (!shiftKey && term.hasSelection()) {
-            copySelection(term);
+            copySelection(term, (n) => notifyCopiedRef.current(n));
             return consume(event);
           }
           return true;
@@ -509,7 +526,7 @@ export function TerminalView({
       // xterm finalizes the selection in its own mouseup handler.
       copyTimer = setTimeout(() => {
         if (disposed || !behaviorRef.current.copyOnSelection) return;
-        if (term.hasSelection() && container.contains(document.activeElement)) copySelection(term);
+        if (term.hasSelection() && container.contains(document.activeElement)) copySelection(term, (n) => notifyCopiedRef.current(n));
       }, 0);
     };
     container.addEventListener('mouseup', onMouseUp);
@@ -639,7 +656,7 @@ export function TerminalView({
         hasSelection={() => termRef.current?.hasSelection() ?? false}
         onCopy={() => {
           const term = termRef.current;
-          if (term?.hasSelection()) copySelection(term);
+          if (term?.hasSelection()) copySelection(term, (n) => notifyCopiedRef.current(n));
         }}
         onPaste={() => {
           if (termRef.current) pasteClipboard(termRef.current);
@@ -676,6 +693,16 @@ export function TerminalView({
           onPrevious={() => runSearch('previous')}
           onClose={closeSearch}
         />
+      ) : null}
+      {copiedLength !== null ? (
+        <div
+          role="status"
+          data-testid="terminal-copied"
+          data-length={copiedLength}
+          className="pointer-events-none absolute top-3 right-5 z-10 inline-flex h-7 items-center rounded-full border border-border-strong bg-surface/95 px-2.5 text-xs font-medium text-muted-foreground shadow-(--th-shadow-chip) backdrop-blur-sm"
+        >
+          {m.terminal.copied(copiedLength)}
+        </div>
       ) : null}
       {!atBottom ? (
         <button

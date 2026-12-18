@@ -271,7 +271,7 @@ export const DEFAULT_TERMINAL_BEHAVIOR: TerminalBehavior = Object.freeze({
   scrollback: 10_000,
   scrollSensitivity: 1,
   smoothScrolling: false,
-  copyOnSelection: false,
+  copyOnSelection: true,
   optionAsMeta: true,
 });
 
