@@ -32,6 +32,7 @@ export const terminal: typeof en = {
     closePane: 'Fermer le volet',
   },
 
+  copied: (n: number) => `${n} ${n === 1 ? 'caractère copié' : 'caractères copiés'}`,
   scrollToBottom: "Défiler jusqu'en bas",
   scrollToBottomTitle: "Défiler jusqu'en bas (⌘↓)",
   bottom: 'Bas',

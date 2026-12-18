@@ -34,6 +34,7 @@ export const terminal = {
   },
 
   /** components/terminal/TerminalView.tsx */
+  copied: (n: number) => `Copied ${n} ${n === 1 ? 'character' : 'characters'}`,
   scrollToBottom: 'Scroll to bottom',
   scrollToBottomTitle: 'Scroll to bottom (⌘↓)',
   bottom: 'Bottom',
