@@ -157,6 +157,14 @@ class TmuxTerminalEngine implements TerminalEngine {
     // never interpreted by a shell.
     const argv = command.length === 1 ? ['/usr/bin/env', '--', ...command] : [...command];
 
+    const envArgs: string[] = [];
+    for (const [key, value] of Object.entries(options.env ?? {})) {
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || /[\0\r\n]/.test(value)) {
+        throw new TypeError(`Invalid environment variable ${JSON.stringify(key)}`);
+      }
+      envArgs.push('-e', `${key}=${value}`);
+    }
+
     const name = this.sessionPrefix + options.id;
     const runner = await this.runner();
     if (await this.hasSession(name)) {
@@ -167,6 +175,7 @@ class TmuxTerminalEngine implements TerminalEngine {
       '-d',
       '-s',
       name,
+      ...envArgs,
       '-c',
       options.cwd,
       '-x',

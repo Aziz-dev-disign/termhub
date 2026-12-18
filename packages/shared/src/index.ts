@@ -10,3 +10,4 @@ export * from './commands';
 export * from './inspector';
 export * from './result';
 export * from './terminal-paths';
+export * from './shell-history';

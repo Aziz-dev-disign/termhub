@@ -78,6 +78,8 @@ export interface CreateTmuxSessionInput {
   cwd: string;
   cols: number;
   rows: number;
+  /** Extra environment for the initial process (shell integration). */
+  env?: Readonly<Record<string, string>>;
 }
 
 export interface TerminalServiceOptions {
@@ -192,6 +194,7 @@ export class TerminalService {
       cwd: input.cwd,
       cols: input.cols,
       rows: input.rows,
+      ...(input.env ? { env: input.env } : {}),
       ...(this.options.sessionCommand ? { command: this.options.sessionCommand } : {}),
     });
     log.info('tmux session created', { sessionName });

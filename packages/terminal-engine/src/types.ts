@@ -80,6 +80,12 @@ export interface CreateTmuxSessionOptions {
    * interpolation). Default: the user's login shell ($SHELL or /bin/zsh) with `-l`.
    */
   command?: readonly string[];
+  /**
+   * Extra environment variables for the session's initial process (tmux
+   * `new-session -e`, tmux >= 3.2). Names must match [A-Za-z_][A-Za-z0-9_]*;
+   * values must not contain NUL or newlines.
+   */
+  env?: Readonly<Record<string, string>>;
 }
 
 export interface TerminalSize {

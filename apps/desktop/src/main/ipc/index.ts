@@ -5,6 +5,7 @@ import { registerAgentHandlers } from './agents';
 import { registerAppearanceHandlers } from './appearance';
 import { registerChangesHandlers } from './changes';
 import { registerCommandsHandlers } from './commands';
+import { registerShellHistoryHandlers } from './shell-history';
 import { registerGeneralHandlers } from './general';
 import { registerGitHandlers } from './git';
 import { registerInspectorHandlers } from './inspector';
@@ -46,6 +47,7 @@ export function registerIpcHandlers(ctx: AppContext): void {
   registerChangesHandlers(ipc, ctx);
   registerSkillsHandlers(ipc, ctx);
   registerCommandsHandlers(ipc, ctx);
+  registerShellHistoryHandlers(ipc, ctx);
   registerInspectorHandlers(ipc, ctx);
   registerRecordHandlers(ipc, ctx);
   registerUpdateHandlers(ipc, ctx);

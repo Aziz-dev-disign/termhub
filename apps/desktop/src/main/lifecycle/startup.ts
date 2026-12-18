@@ -43,6 +43,7 @@ import { denyAllPermissions, installGlobalWebContentsGuard } from '../security/h
 import { SenderValidator } from '../security/sender';
 import { AgentService } from '../services/agent-service';
 import { CommandsService } from '../services/commands-service';
+import { ShellHistoryService } from '../services/shell-history-service';
 import { InspectorService } from '../services/inspector-service';
 import { AppearanceService } from '../services/appearance-service';
 import type { AppContext } from '../services/app-context';
@@ -391,9 +392,15 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
 
   const claudeUsage = new ClaudeUsageService({ database });
 
+  const shellHistory = new ShellHistoryService({
+    rootDir: app.getPath('userData'),
+    sessionPrefix: config.sessionPrefix,
+    logger: createLogger('shell-history'),
+  });
   const sessions = new SessionService({
     database,
     terminal,
+    shellHistory,
     agents,
     isAgentEnabled: (agentType) => workspacePreferences.isAgentEnabled(agentType),
     broadcast: broadcastSessionsChanged,
@@ -434,6 +441,7 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     changes,
     skills,
     commands,
+    shellHistory,
     claudeUsage,
     inspector: new InspectorService({
       database,

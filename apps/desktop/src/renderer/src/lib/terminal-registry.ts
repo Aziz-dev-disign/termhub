@@ -12,6 +12,11 @@ export interface TerminalActions {
   clear: () => void;
   /** Opens the find bar (as ⌘F in the terminal). */
   find: () => void;
+  /**
+   * Types text on the prompt as a PASTE (bracketed when the shell asks for it):
+   * never runs it, no Enter is sent. Focuses the terminal.
+   */
+  insert: (text: string) => void;
   /** True when keyboard focus is inside this terminal. */
   hasFocus: () => boolean;
 }

@@ -3,6 +3,7 @@ import type { createLogger } from '../logger';
 import type { SenderValidator } from '../security/sender';
 import type { AgentService } from './agent-service';
 import type { CommandsService } from './commands-service';
+import type { ShellHistoryService } from './shell-history-service';
 import type { InspectorService } from './inspector-service';
 import type { AppearanceService } from './appearance-service';
 import type { ChangesService } from './changes-service';
@@ -60,6 +61,7 @@ export interface AppContext {
   readonly skills: SkillsService;
   /** Agent Intelligence phase 3: READ-ONLY Agent Command Center (static catalogs resolved against the cached agent detection). */
   readonly commands: CommandsService;
+  readonly shellHistory: ShellHistoryService;
   /** Agent Intelligence phase 4: READ-ONLY Agent Inspector (one fresh snapshot per session from existing services). */
   readonly inspector: InspectorService;
   /** Post-MVP: "new version available" notice (asks GitHub only; never downloads nor installs). */

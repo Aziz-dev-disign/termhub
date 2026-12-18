@@ -57,6 +57,8 @@ const InvokeChannel = {
   SkillsReveal: 'skills:reveal',
   SkillsWatch: 'skills:watch',
   CommandsList: 'commands:list',
+  ShellHistoryList: 'shell-history:list',
+  ShellHistoryClear: 'shell-history:clear',
   InspectorSnapshot: 'inspector:snapshot',
   SystemRecoverDatabase: 'system:recover-database',
   SystemRecheckTmux: 'system:recheck-tmux',
@@ -216,6 +218,10 @@ const api: TermHubApi = {
   },
   commands: {
     list: (req) => ipcRenderer.invoke(InvokeChannel.CommandsList, req),
+  },
+  shellHistory: {
+    list: (req) => ipcRenderer.invoke(InvokeChannel.ShellHistoryList, req),
+    clear: (req) => ipcRenderer.invoke(InvokeChannel.ShellHistoryClear, req),
   },
   inspector: {
     snapshot: (req) => ipcRenderer.invoke(InvokeChannel.InspectorSnapshot, req),
