@@ -20,6 +20,7 @@ const InvokeChannel = {
   TerminalDetach: 'terminal:detach',
   TerminalGetSessionInfo: 'terminal:get-session-info',
   TerminalKillSession: 'terminal:kill-session',
+  TerminalOpenPath: 'terminal:open-path',
   ProjectsList: 'projects:list',
   ProjectsPickDirectory: 'projects:pick-directory',
   ProjectsCreate: 'projects:create',
@@ -245,6 +246,7 @@ const api: TermHubApi = {
     ack: (req) => ipcRenderer.send(SendChannel.TerminalAck, req),
     getSessionInfo: (req) => ipcRenderer.invoke(InvokeChannel.TerminalGetSessionInfo, req),
     killSession: (req) => ipcRenderer.invoke(InvokeChannel.TerminalKillSession, req),
+    openPath: (req) => ipcRenderer.invoke(InvokeChannel.TerminalOpenPath, req),
     pathForDroppedFile: (file) => {
       if (!(file instanceof File)) return '';
       try {

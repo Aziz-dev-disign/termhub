@@ -35,6 +35,9 @@ export const terminal = {
 
   /** components/terminal/TerminalView.tsx */
   copied: (n: number) => `Copied ${n} ${n === 1 ? 'character' : 'characters'}`,
+  pathRevealed: 'Shown in Finder: not opened, it could run code',
+  pathNotFound: 'File not found',
+  pathFailed: "Couldn't open the file",
   scrollToBottom: 'Scroll to bottom',
   scrollToBottomTitle: 'Scroll to bottom (⌘↓)',
   bottom: 'Bottom',

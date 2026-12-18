@@ -9,3 +9,4 @@ export * from './skills';
 export * from './commands';
 export * from './inspector';
 export * from './result';
+export * from './terminal-paths';

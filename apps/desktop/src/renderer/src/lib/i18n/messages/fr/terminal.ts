@@ -33,6 +33,9 @@ export const terminal: typeof en = {
   },
 
   copied: (n: number) => `${n} ${n === 1 ? 'caractère copié' : 'caractères copiés'}`,
+  pathRevealed: "Affiché dans le Finder : non ouvert, il pourrait exécuter du code",
+  pathNotFound: 'Fichier introuvable',
+  pathFailed: "Impossible d'ouvrir le fichier",
   scrollToBottom: "Défiler jusqu'en bas",
   scrollToBottomTitle: "Défiler jusqu'en bas (⌘↓)",
   bottom: 'Bas',
