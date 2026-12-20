@@ -201,7 +201,16 @@ async function main() {
     const startBytes = client.outLen;
     client.type('th_proto_a', `seq 1 ${LARGE_LINES}\r`);
     const t0 = performance.now();
-    await client.waitFor(() => client.tail(64).toString('utf8').includes(`\n${LARGE_LINES}\r\n`), 120000, `last line ${LARGE_LINES}`);
+    const progress = [];
+    const sampler = setInterval(() => progress.push(client.outLen - startBytes), 5000);
+    try {
+      await client.waitFor(() => client.tail(64).toString('utf8').includes(`\n${LARGE_LINES}\r\n`), 120000, `last line ${LARGE_LINES}`);
+    } catch (error) {
+      const received = client.outLen - startBytes;
+      throw new Error(`${error.message}; received ${received} bytes (~${(received / 1048576).toFixed(2)} MiB, every 5 s: ${progress.join(',')}), tail=${JSON.stringify(client.tail(80).toString('utf8'))}, controlLines=${client.lines.length}`);
+    } finally {
+      clearInterval(sampler);
+    }
     const secs = (performance.now() - t0) / 1000;
     const whole = client.output().subarray(startBytes).toString('utf8');
     const marker = `seq 1 ${LARGE_LINES}\r\n`;
