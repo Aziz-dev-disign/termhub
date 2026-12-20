@@ -20,6 +20,8 @@ import { bootstrapUiAppearance } from './stores/ui-appearance-store';
 // render (no flash of the dark theme when light is chosen). Main's state
 // replaces it as soon as App loads it.
 bootstrapUiAppearance();
+// Window chrome: the 78px inset for the macOS traffic lights only applies on macOS.
+document.documentElement.dataset.platform = /Mac|iPhone|iPad/.test(navigator.userAgent) ? 'darwin' : 'other';
 // Settings lot 6: the last interface language, before the first render.
 bootstrapLanguage();
 

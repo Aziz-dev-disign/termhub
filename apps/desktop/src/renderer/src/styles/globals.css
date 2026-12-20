@@ -249,6 +249,12 @@
 /* -------------------------------------------------------------------------
  * macOS window chrome (titleBarStyle: hiddenInset)
  * ---------------------------------------------------------------------- */
+/* Other platforms keep the native title bar: no inset for traffic lights. */
+html[data-platform='other'] {
+  --spacing-traffic-lights: 12px;
+  --spacing-titlebar: 36px;
+}
+
 @utility app-drag {
   -webkit-app-region: drag;
 }

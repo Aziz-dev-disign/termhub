@@ -23,6 +23,7 @@
     "dist:arm64": "npm run build && node scripts/packaging/dist.mjs --arch arm64",
     "dist:x64": "npm run build && node scripts/packaging/dist.mjs --arch x64",
     "dist:package": "node scripts/packaging/dist.mjs --arch all --no-verify",
+    "dist:win": "npm run build && node scripts/packaging/dist-win.mjs",
     "dist:verify": "node scripts/packaging/verify-app.mjs",
     "release": "node scripts/release/release.mjs"
   },

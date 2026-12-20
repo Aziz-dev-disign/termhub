@@ -10,7 +10,8 @@
 // their production dependency closure from the installed node_modules
 // (lockfile versions, no network), and writes a minimal package.json.
 //
-// Usage: node scripts/packaging/stage-app.mjs [--arch arm64|x64] (default arm64).
+// Usage: node scripts/packaging/stage-app.mjs [--arch arm64|x64] [--platform darwin|win32]
+// (default arm64, darwin).
 // Only the better-sqlite3 prebuild of that architecture is kept: it must be
 // the ONLY native binary of the packaged app.
 //
@@ -18,7 +19,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findRuntimePackages, foreignPrebuilds, parseBuildArch, runtimeDependenciesOf } from './stage-lib.mjs';
+import { findRuntimePackages, foreignPrebuilds, parseBuildArch, parseBuildPlatform, runtimeDependenciesOf } from './stage-lib.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DESKTOP = join(ROOT, 'apps', 'desktop');
@@ -50,6 +51,8 @@ function locatePackage(name, fromDir) {
   }
 }
 
+const platformFlag = process.argv.indexOf('--platform');
+const PLATFORM = parseBuildPlatform(platformFlag === -1 ? 'darwin' : (process.argv[platformFlag + 1] ?? ''));
 const archFlag = process.argv.indexOf('--arch');
 let ARCH;
 try {
@@ -114,8 +117,8 @@ for (const [name, { dir }] of [...closure].sort(([a], [b]) => a.localeCompare(b)
 // Native prebuilds: keep the target architecture only.
 const prebuildsDir = join(STAGE, 'node_modules', 'better-sqlite3', 'prebuilds');
 if (existsSync(prebuildsDir)) {
-  if (!existsSync(join(prebuildsDir, `darwin-${ARCH}.node`))) fail(`better-sqlite3 has no darwin-${ARCH} prebuild`);
-  for (const name of foreignPrebuilds(readdirSync(prebuildsDir), ARCH)) rmSync(join(prebuildsDir, name), { force: true });
+  if (!existsSync(join(prebuildsDir, `${PLATFORM}-${ARCH}.node`))) fail(`better-sqlite3 has no ${PLATFORM}-${ARCH} prebuild`);
+  for (const name of foreignPrebuilds(readdirSync(prebuildsDir), ARCH, PLATFORM)) rmSync(join(prebuildsDir, name), { force: true });
 }
 
 const dependencies = Object.fromEntries([...externals].sort().map((name) => [name, declared[name]]));

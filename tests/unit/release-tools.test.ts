@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseFindIdentity, pickIdentity, resolveSigningMode } from '../../scripts/packaging/signing.mjs';
-import { foreignPrebuilds, parseBuildArch } from '../../scripts/packaging/stage-lib.mjs';
+import { foreignPrebuilds, parseBuildArch, parseBuildPlatform } from '../../scripts/packaging/stage-lib.mjs';
 import {
   assertReleaseVersion,
   assetName,
@@ -12,6 +12,17 @@ import {
 
 const SHA_ARM = 'a'.repeat(64);
 const SHA_INTEL = 'b'.repeat(64);
+
+describe('build platform', () => {
+  it('knows darwin and win32 only, and filters prebuilds per platform', () => {
+    expect(parseBuildPlatform('darwin')).toBe('darwin');
+    expect(parseBuildPlatform('win32')).toBe('win32');
+    expect(() => parseBuildPlatform('linux')).toThrow(/unsupported build platform/);
+    const files = ['darwin-x64.node', 'win32-x64.node', 'win32-arm64.node', 'linux-x64.node'];
+    expect(foreignPrebuilds(files, 'x64', 'win32')).toEqual(['darwin-x64.node', 'linux-x64.node', 'win32-arm64.node']);
+    expect(foreignPrebuilds(files, 'x64')).toEqual(['linux-x64.node', 'win32-arm64.node', 'win32-x64.node']);
+  });
+});
 
 describe('build architecture', () => {
   it('accepts arm64 and x64 only', () => {
