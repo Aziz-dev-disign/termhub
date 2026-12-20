@@ -1,0 +1,47 @@
+# W1 — Prototype : mode contrôle tmux à travers `wsl.exe`
+
+**Résultat : concluant sur un vrai `wsl.exe` (11/11), avec une réserve : WSL1 seulement.**
+Les runners Windows hébergés par GitHub ne permettent pas WSL2 (pas de virtualisation imbriquée). Le relais stdio de `wsl.exe`, la conversion des arguments et le cycle de vie du processus sont les mêmes ; les comportements propres à WSL2 (arrêt d'une distribution inactive, performances de `/mnt/c`, réseau) ne sont **pas** couverts.
+
+## Environnement mesuré
+
+GitHub Actions `windows-latest`, WSL1, Ubuntu 24.04, tmux 3.4, Node 22. Script : `scripts/windows/wsl-control-prototype.mjs` (autonome, socket tmux dédiée `termhub_proto_<pid>`, ne touche jamais une autre socket). Workflow : `.github/workflows/windows-wsl-prototype.yml`. Le script est aussi validé en local avec un double de `wsl.exe` (`scripts/windows/fake-wsl.sh`) : cela ne prouve que la logique du script.
+
+## Résultats sur `wsl.exe` réel
+
+| # | Vérification | Résultat |
+|---|---|---|
+| 01 | `wsl --status`, `tmux -V` | OK (tmux 3.4) |
+| 02 | arguments transmis tels quels (espaces, guillemets, accents, emoji, `\`, `%`, `$`, `;`, **argument vide**) | OK |
+| 03 | erreurs « no server » / session inconnue : code de sortie et stderr exploitables | OK |
+| 04 | client de contrôle : poignée de main, UTF-8 (2, 3 et 4 octets) en stdin et stdout, événements `%output` asynchrones, **aucun CR brut** sur le flux | OK |
+| 05 | latence frappe → `%output` | p50 0,7 ms, p95 1,2 ms |
+| 06 | 300 000 lignes (2,2 Mio) complètes et dans l'ordre | OK, 1,5 Mio/s |
+| 07 | erreur de commande reportée dans le flux (`%error`), le client survit | OK |
+| 08 | `wsl.exe` tué brutalement : 0 client tmux restant, session et contenu conservés | OK |
+| 09 | ré-attachement : écran conservé | OK |
+| 10 | fermeture de stdin : le client se termine proprement (code 0) | OK |
+| 11 | 3 sessions simultanées, pas de mélange | OK |
+
+## Défauts trouvés dans mon propre script (pas dans le protocole)
+
+Taper avec `send-keys -l` casse les caractères hors BMP (il faut `send-keys -H`, comme le fait déjà le moteur) ; une manipulation de chaîne UTF-16 coupait les emoji ; `Ctrl+U` ne vide pas la ligne de `dash`. Aucun n'est lié à `wsl.exe`.
+
+## Ce que le prototype ne prouve pas
+
+- WSL2 réel (arrêt d'une distribution inactive, `/mnt/c`, intégration réseau).
+- Le moteur TermHub lui-même à travers `wsl.exe` : seul le protocole est validé, le moteur n'est pas encore adapté.
+- Un poste Windows avec des politiques d'entreprise, d'autres distributions que Ubuntu, ou un tmux plus ancien (la mission fixe Ubuntu).
+
+## Tester sur votre machine Windows (WSL2)
+
+Prérequis : WSL2 + Ubuntu + `tmux` (`sudo apt install tmux` dans Ubuntu), Node 22 sous Windows.
+
+```powershell
+git clone https://github.com/Aziz-dev-disign/termhub.git
+cd termhub
+git checkout windows-w1-wsl-engine
+node scripts/windows/wsl-control-prototype.mjs --wsl wsl.exe --distro Ubuntu --report proto.json
+```
+
+Le script n'utilise que sa propre socket tmux et la supprime à la fin ; il ne modifie rien d'autre. Envoyez-moi la sortie (ou `proto.json`).
