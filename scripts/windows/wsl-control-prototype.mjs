@@ -188,7 +188,7 @@ async function main() {
       client.type('th_proto_a', token);
       await client.waitFor(() => client.output().toString('utf8').includes(token), 5000, `echo of ${token}`);
       samples.push(performance.now() - t0);
-      client.type('th_proto_a', '\x15');
+      client.type('th_proto_a', '\r'); // run it: the line is empty again (no dependency on the shell's line editing)
     }
     samples.sort((a, b) => a - b);
     const p50 = samples[Math.floor(samples.length * 0.5)], p95 = samples[Math.floor(samples.length * 0.95)];
@@ -197,7 +197,7 @@ async function main() {
   });
 
   await check(`06 large output (${LARGE_LINES} lines) arrives complete and in order`, async () => {
-    client.type('th_proto_a', '\x15');
+    await sleep(300);
     const startBytes = client.outLen;
     client.type('th_proto_a', `seq 1 ${LARGE_LINES}\r`);
     const t0 = performance.now();
