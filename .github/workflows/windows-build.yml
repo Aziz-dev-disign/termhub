@@ -1,0 +1,26 @@
+# Windows packaging check (PREPARATION): builds the app and the NSIS installer
+# on a real Windows runner. Manual only: the Windows terminal engine (tmux in
+# WSL2) is not implemented yet, see docs/WINDOWS_SUPPORT_EVALUATION.md.
+name: Windows build (preparation)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: termhub-windows-x64
+          path: release/*.exe
+          if-no-files-found: error

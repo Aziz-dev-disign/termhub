@@ -55,7 +55,8 @@ export function createMainWindow(
     show: false,
     // Settings lot 4: the stored application theme (dark when unavailable), no flash before paint.
     backgroundColor: ctx.uiAppearance.windowBackground(),
-    titleBarStyle: 'hiddenInset',
+    // macOS: content under the traffic lights. Other platforms keep the native frame.
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const } : { autoHideMenuBar: true }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       nodeIntegration: false,

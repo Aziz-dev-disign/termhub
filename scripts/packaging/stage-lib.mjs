@@ -72,12 +72,24 @@ export function parseBuildArch(value) {
 
 /**
  * better-sqlite3 prebuild files to delete from a staged copy so that only the
- * one of the target architecture remains.
+ * one of the target platform and architecture remains.
  *
  * @param {string[]} prebuildFiles file names in better-sqlite3/prebuilds
  * @param {'arm64' | 'x64'} arch
  * @returns {string[]}
  */
-export function foreignPrebuilds(prebuildFiles, arch) {
-  return prebuildFiles.filter((name) => name !== `darwin-${arch}.node`).sort();
+export function foreignPrebuilds(prebuildFiles, arch, platform = 'darwin') {
+  return prebuildFiles.filter((name) => name !== `${platform}-${arch}.node`).sort();
+}
+
+/** Platforms the packaging scripts know (macOS is the supported target; win32 is in preparation). */
+export const BUILD_PLATFORMS = /** @type {const} */ (['darwin', 'win32']);
+
+/**
+ * @param {string} value
+ * @returns {'darwin' | 'win32'}
+ */
+export function parseBuildPlatform(value) {
+  if (value === 'darwin' || value === 'win32') return value;
+  throw new Error(`unsupported build platform "${value}" (expected: ${BUILD_PLATFORMS.join(', ')})`);
 }
