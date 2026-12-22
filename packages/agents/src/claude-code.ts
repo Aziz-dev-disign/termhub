@@ -55,7 +55,7 @@ export function createClaudeCodeAdapter(options: AdapterProbeOptions = {}): Agen
   const detectDetailed = async (environment: AgentEnvironment): Promise<AgentDetection> => {
     const without = (info: AgentInfo): AgentDetection => ({ info, help: null });
     try {
-      const executable = await findExecutable(CLAUDE_CODE_EXECUTABLE, environment.pathDirs);
+      const executable = await findExecutable(CLAUDE_CODE_EXECUTABLE, environment.pathDirs, environment.launcher);
       if (!executable) {
         return without(makeInfo(IDENTITY, { status: 'missing', reason: 'claude was not found in the login-shell PATH' }));
       }

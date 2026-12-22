@@ -10,6 +10,7 @@ import { useSystemStore } from '@renderer/stores/system-store';
 import { useUiStore } from '@renderer/stores/ui-store';
 
 import { CopyableCommand } from './CopyableCommand';
+import { WslInstallPanel } from './WslInstallPanel';
 import { useLanguage, useMessages } from '@renderer/stores/language-store';
 
 function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
@@ -67,6 +68,7 @@ export function TmuxMissingScreen() {
         <ol className="grid gap-4">
           {setup ? (
             <Step n={1} title={`${t.wsl.problems[setup.problem]}${setup.distro ? ` (${setup.distro})` : ''}`}>
+              <WslInstallPanel installable={setup.installable} />
               <p className="text-xs text-muted-foreground">{t.wsl.commandsStep}</p>
               {setup.commands.map((command, i) => (
                 <CopyableCommand key={command} command={command} copyTestId={`wsl-setup-copy-btn-${i}`} />

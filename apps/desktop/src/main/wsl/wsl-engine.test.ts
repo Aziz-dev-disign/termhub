@@ -28,6 +28,7 @@ describe('prepareWslEngine', () => {
       problem: 'tmux-missing',
       distro: 'Ubuntu',
       commands: ['wsl -d Ubuntu -u root -- apt-get update', 'wsl -d Ubuntu -u root -- apt-get install -y tmux'],
+      installable: true,
     });
   });
 

@@ -64,6 +64,9 @@ const MAX_RECORDED_REVEALS = 100;
  * codexHome: null }`. Anything else (relative, missing, not a directory) is ignored.
  */
 export const SKILLS_ROOTS_FAKE_ENV = 'TERMHUB_SKILLS_ROOTS_FAKE';
+/** Simulates a missing WSL prerequisite (problem name) so the guide / installer UI can be tested on any OS. */
+export const WSL_SETUP_FAKE_ENV = 'TERMHUB_WSL_SETUP_FAKE';
+export const WSL_SETUP_FAKE_PROBLEMS = ['wsl-missing', 'no-distro', 'distro-not-found', 'distro-unavailable', 'tmux-missing'] as const;
 
 /**
  * Every `TERMHUB_*` variable read by TermHub, apart from TERMHUB_TMUX_SOCKET
@@ -82,6 +85,7 @@ export const TEST_HOOK_ENV_NAMES = [
   SYSTEM_LANGUAGES_FAKE_ENV,
   REVEAL_FAKE_ENV,
   SKILLS_ROOTS_FAKE_ENV,
+  WSL_SETUP_FAKE_ENV,
 ] as const;
 
 /**
@@ -112,6 +116,8 @@ export interface TestHooks {
   revealFake: boolean;
   /** TERMHUB_SKILLS_ROOTS_FAKE, only an absolute existing directory (roots derived from it). */
   skillsRootsFake?: SkillRoots;
+  /** TERMHUB_WSL_SETUP_FAKE: one of WSL_SETUP_FAKE_PROBLEMS. */
+  wslSetupFake?: (typeof WSL_SETUP_FAKE_PROBLEMS)[number];
 }
 
 const MAX_UPDATE_INITIAL_DELAY_MS = 600_000;
@@ -193,10 +199,13 @@ export function readTestHooks(
   const loginItemFake = parseLoginItemFake(nonEmpty(env, LOGIN_ITEM_FAKE_ENV));
   const systemAppearanceFake = parseSystemAppearanceFake(nonEmpty(env, SYSTEM_APPEARANCE_FAKE_ENV));
   const systemLanguagesFake = parseSystemLanguagesFake(nonEmpty(env, SYSTEM_LANGUAGES_FAKE_ENV));
+  const wslFakeRaw = nonEmpty(env, WSL_SETUP_FAKE_ENV);
+  const wslSetupFake = WSL_SETUP_FAKE_PROBLEMS.find((p) => p === wslFakeRaw);
   const skillsRootsFake = parseSkillsRootsFake(nonEmpty(env, SKILLS_ROOTS_FAKE_ENV), isDirectory);
   return {
     ...(tmuxPath !== undefined ? { tmuxPath } : {}),
     ...(gitPath !== undefined ? { gitPath } : {}),
+    ...(wslSetupFake !== undefined ? { wslSetupFake } : {}),
     agentDisableFallback: env[DISABLE_FALLBACK_ENV] === '1',
     revealFake: env[REVEAL_FAKE_ENV] === '1',
     ...(importSource !== undefined && isAbsolute(importSource) ? { importSource } : {}),
