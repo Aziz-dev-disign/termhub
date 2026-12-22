@@ -1,13 +1,14 @@
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { ControlModeClient } from './control-client';
-import { createTmuxRunner, isNoServerError, isTmuxExitError, type TmuxRunner } from './tmux-cli';
+import { createTmuxRunner, isNoServerError, isTmuxExitError, type TmuxLauncher, type TmuxRunner } from './tmux-cli';
 import { resolveTmuxPath } from './tmux-path';
 import {
   SessionNotFoundError,
   SessionNotManagedError,
   type AttachOptions,
   type CreateTmuxSessionOptions,
+  type EnginePathMapper,
   type ManagedTmuxSession,
   type ManagedTmuxSessionDetails,
   type TerminalClient,
@@ -32,6 +33,9 @@ class TmuxTerminalEngine implements TerminalEngine {
   readonly sessionPrefix: string;
   private readonly explicitTmuxPath: string | undefined;
   private readonly configFile: string | undefined;
+  private readonly launcher: TmuxLauncher | undefined;
+  private readonly trustPaths: boolean;
+  private readonly pathMapper: EnginePathMapper | undefined;
   private runnerPromise: Promise<TmuxRunner> | null = null;
   private readonly clients = new Map<string, ControlModeClient>();
 
@@ -40,16 +44,19 @@ class TmuxTerminalEngine implements TerminalEngine {
     this.sessionPrefix = options.sessionPrefix ?? DEFAULT_SESSION_PREFIX;
     this.explicitTmuxPath = options.tmuxPath;
     this.configFile = options.configFile;
+    this.launcher = options.launcher;
+    this.trustPaths = options.trustPaths === true;
+    this.pathMapper = options.pathMapper;
     if (!SAFE_TOKEN_PATTERN.test(this.socketName)) {
       throw new TypeError(`Invalid tmux socket name: ${JSON.stringify(this.socketName)}`);
     }
     if (!SAFE_TOKEN_PATTERN.test(this.sessionPrefix)) {
       throw new TypeError(`Invalid session prefix: ${JSON.stringify(this.sessionPrefix)}`);
     }
-    if (this.explicitTmuxPath !== undefined && !path.isAbsolute(this.explicitTmuxPath)) {
+    if (this.explicitTmuxPath !== undefined && !this.launcher && !path.isAbsolute(this.explicitTmuxPath)) {
       throw new TypeError(`tmuxPath must be absolute: ${JSON.stringify(this.explicitTmuxPath)}`);
     }
-    if (this.configFile !== undefined && !path.isAbsolute(this.configFile)) {
+    if (this.configFile !== undefined && !this.trustPaths && !path.isAbsolute(this.configFile)) {
       throw new TypeError(`configFile must be absolute: ${JSON.stringify(this.configFile)}`);
     }
   }
@@ -129,7 +136,7 @@ class TmuxTerminalEngine implements TerminalEngine {
       width: num(6),
       height: num(7),
       paneCurrentCommand: fields.slice(8).join(FIELD_SEP),
-      paneCurrentPath,
+      paneCurrentPath: this.pathMapper ? this.pathMapper.fromEngine(paneCurrentPath) : paneCurrentPath,
     };
   }
 
@@ -146,8 +153,11 @@ class TmuxTerminalEngine implements TerminalEngine {
       throw new TypeError(`Invalid session id ${JSON.stringify(options.id)}: must match ${SESSION_ID_PATTERN}`);
     }
     assertValidSize({ cols: options.cols, rows: options.rows });
-    await assertExistingDirectory(options.cwd);
-    const command = options.command ?? [process.env.SHELL || '/bin/zsh', '-l'];
+    if (this.trustPaths) {
+      if (typeof options.cwd !== 'string' || options.cwd.length === 0 || options.cwd.includes('\0')) throw new TypeError('cwd must be a non-empty path');
+    } else await assertExistingDirectory(options.cwd);
+    // Through a launcher the host's $SHELL is meaningless (a Windows process has none).
+    const command = options.command ?? (this.launcher ? ['bash', '-l'] : [process.env.SHELL || '/bin/zsh', '-l']);
     if (command.length === 0 || command.some((arg) => typeof arg !== 'string' || arg.includes('\0'))) {
       throw new TypeError('command must be a non-empty argv array of strings');
     }
@@ -177,7 +187,7 @@ class TmuxTerminalEngine implements TerminalEngine {
       name,
       ...envArgs,
       '-c',
-      options.cwd,
+      this.pathMapper ? this.pathMapper.toEngine(options.cwd) : options.cwd,
       '-x',
       String(options.cols),
       '-y',
@@ -312,8 +322,9 @@ class TmuxTerminalEngine implements TerminalEngine {
   private runner(): Promise<TmuxRunner> {
     if (!this.runnerPromise) {
       const pending = (async () => {
-        const tmuxPath = this.explicitTmuxPath ?? (await resolveTmuxPath());
-        return createTmuxRunner(tmuxPath, this.socketName, this.configFile);
+        // Through a launcher, tmux is resolved by the other side (PATH there).
+        const tmuxPath = this.explicitTmuxPath ?? (this.launcher ? 'tmux' : await resolveTmuxPath());
+        return createTmuxRunner(tmuxPath, this.socketName, this.configFile, this.launcher);
       })();
       // Do not cache failures: tmux may be installed while the app is running.
       pending.catch(() => {

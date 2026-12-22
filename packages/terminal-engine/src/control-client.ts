@@ -9,7 +9,7 @@ import {
   dropDuplicateTerminalReplies,
   type ControlBlock,
 } from './control-protocol';
-import { buildTmuxEnv, type TmuxRunner } from './tmux-cli';
+import type { TmuxRunner } from './tmux-cli';
 import type { ClientExit, Disposable, TerminalClient, TerminalSize } from './types';
 import { assertValidSize } from './validation';
 
@@ -84,11 +84,13 @@ export class ControlModeClient implements TerminalClient {
       },
     });
 
-    this.child = spawn(
-      options.runner.tmuxPath,
-      [...options.runner.baseArgs, '-C', 'attach-session', '-t', `=${options.sessionName}`],
-      { cwd: homedir(), env: buildTmuxEnv(), stdio: ['pipe', 'pipe', 'pipe'] },
-    );
+    const spec = options.runner.spawnSpec(['-C', 'attach-session', '-t', `=${options.sessionName}`]);
+    this.child = spawn(spec.file, spec.args, {
+      cwd: homedir(),
+      env: spec.env,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
     this.pid = this.child.pid ?? -1;
     // The attach-session command itself produces the first block.
     this.expectations.push({ remaining: 1, blocks: [] });

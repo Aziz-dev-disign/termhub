@@ -11,6 +11,7 @@ import {
   type TerminalDetachedEvent,
   type TerminalErrorEvent,
   type TerminalExitedEvent,
+  type SetupGuide,
   type TmuxSessionDetails,
   type TmuxSessionInfo,
   type WriteRequest,
@@ -125,7 +126,8 @@ export class TerminalService {
       return { available: true, path: info.path, version: info.version };
     } catch (err) {
       if (isTmuxNotFound(err)) {
-        return { available: false, reason: err.message || 'tmux was not found' };
+        const setup = (err as { setup?: SetupGuide }).setup;
+        return { available: false, reason: err.message || 'tmux was not found', ...(setup ? { setup } : {}) };
       }
       log.warn('tmux info failed', { error: describeError(err) });
       return { available: false, reason: 'tmux could not be queried' };

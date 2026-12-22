@@ -33,7 +33,7 @@ demande une décision.
 ## 3. Décisions produit validées
 
 -   Nom : **TermHub**.
--   Cible initiale : macOS.
+-   Cible initiale : macOS. Windows en préparation (branche `windows-w1-wsl-engine`) : moteur tmux dans WSL2, voir §16.
 -   Application desktop : Electron.
 -   UI : React + TypeScript.
 -   Affichage terminal : xterm.js.
@@ -304,3 +304,26 @@ moteur robuste, et non masquer ses limites.
 Travaille vite grâce à une bonne décomposition et au parallélisme, mais
 ne sacrifie jamais la sécurité, la cohérence des données ou la
 vérification du comportement réel.
+
+## 16. Windows (en préparation)
+
+Référence : `docs/WINDOWS_SUPPORT_EVALUATION.md` (plan par lots W0 à W4) et
+`docs/WINDOWS_W1_PROTOTYPE.md` (résultats du prototype).
+
+-   Décision validée : **tmux dans WSL2**, pas de second moteur natif
+    (ConPTY). Le client de contrôle est lancé par
+    `wsl.exe -d <distro> --exec tmux -L <socket> -C attach-session ...`.
+-   `tmux-cli.ts` est le seul point à adapter (argv préfixé) ; le reste du
+    moteur ne doit pas connaître WSL.
+-   Les chemins Windows ne sont convertis (`wslpath -u`) que dans le Main,
+    via une couche `PathMapper` ; le Renderer ne voit que des chemins
+    Windows.
+-   Les agents (Claude Code, Codex) sont détectés et lancés dans WSL ;
+    les installations Windows natives ne sont pas utilisées.
+-   État : W0 (packaging, CI, chrome de fenêtre) livré. W1 : le protocole
+    est validé à 11/11 sur un vrai `wsl.exe`, mais **WSL1 seulement**
+    (runners GitHub) ; WSL2, et le moteur TermHub lui-même à travers
+    `wsl.exe`, ne sont pas encore vérifiés. Ne pas annoncer Windows
+    comme supporté avant.
+-   Limite connue : WSL arrête une distribution inactive ; les règles §5
+    (persistance) doivent être vérifiées sous Windows avant toute promesse.

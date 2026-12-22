@@ -11,6 +11,8 @@ on:
     branches: [windows-w1-wsl-engine]
     paths:
       - scripts/windows/**
+      - packages/terminal-engine/**
+      - apps/desktop/src/main/wsl/**
       - .github/workflows/windows-wsl-prototype.yml
 permissions:
   contents: read
@@ -38,6 +40,14 @@ jobs:
       - name: Prototype
         shell: pwsh
         run: node scripts/windows/wsl-control-prototype.mjs --wsl wsl.exe --distro Ubuntu-24.04 --report prototype-report.json
+      - name: Install dependencies (no native build)
+        shell: pwsh
+        run: npm ci --ignore-scripts
+      - name: Engine through the real wsl.exe (founding scenario)
+        shell: pwsh
+        env:
+          TERMHUB_TEST_WSL: Ubuntu-24.04
+        run: npx vitest run packages/terminal-engine/test/launcher.test.ts
       - uses: actions/upload-artifact@v4
         if: always()
         with:

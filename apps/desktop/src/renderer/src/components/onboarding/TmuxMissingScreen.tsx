@@ -34,6 +34,7 @@ export function TmuxMissingScreen() {
   const t = useMessages().onboarding.tmuxMissing;
   const language = useLanguage();
   const reason = useSystemStore((s) => (s.info && !s.info.tmux.available ? s.info.tmux.reason : null));
+  const setup = useSystemStore((s) => (s.info && !s.info.tmux.available ? (s.info.tmux.setup ?? null) : null));
   const settingsOpen = useUiStore((s) => s.view === 'settings');
   const recheck = useOnboardingStore((s) => s.tmuxRecheck);
   const runRecheck = useOnboardingStore((s) => s.recheckTmux);
@@ -55,15 +56,28 @@ export function TmuxMissingScreen() {
             <SquareTerminal />
           </div>
           <h1 id="tmux-missing-title" className="text-lg font-semibold tracking-tight">
-            {t.title}
+            {setup ? t.wsl.title : t.title}
           </h1>
           <p className="text-sm text-muted-foreground">
-            {t.description}
+            {setup ? t.wsl.description : t.description}
           </p>
           <p className="font-mono text-2xs break-words text-subtle-foreground select-text">{reason}</p>
         </header>
 
         <ol className="grid gap-4">
+          {setup ? (
+            <Step n={1} title={`${t.wsl.problems[setup.problem]}${setup.distro ? ` (${setup.distro})` : ''}`}>
+              <p className="text-xs text-muted-foreground">{t.wsl.commandsStep}</p>
+              {setup.commands.map((command, i) => (
+                <CopyableCommand key={command} command={command} copyTestId={`wsl-setup-copy-btn-${i}`} />
+              ))}
+              {setup.problem === 'wsl-missing' || setup.problem === 'no-distro' ? (
+                <p className="text-xs text-muted-foreground">{t.wsl.restartHint}</p>
+              ) : null}
+            </Step>
+          ) : null}
+          {setup ? null : (
+          <>
           <Step n={1} title={t.homebrewStep}>
             <p className="text-xs text-muted-foreground">
               {t.homebrewHint}
@@ -75,7 +89,9 @@ export function TmuxMissingScreen() {
           <Step n={2} title={t.tmuxStep}>
             <CopyableCommand command={TMUX_INSTALL_COMMAND} copyTestId="tmux-install-copy-btn" />
           </Step>
-          <Step n={3} title={t.recheckStep}>
+          </>
+          )}
+          <Step n={setup ? 2 : 3} title={t.recheckStep}>
             <p className="text-xs text-muted-foreground">No restart needed: TermHub looks for tmux again.</p>
             <Button
               className="w-fit"

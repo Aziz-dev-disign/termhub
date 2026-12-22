@@ -16,10 +16,16 @@ describe('loadAppConfig: TERMHUB_TMUX_SOCKET', () => {
     expect(() => loadAppConfig(false, { TERMHUB_TMUX_SOCKET: '../x' })).toThrow(InvalidConfigError);
   });
 
+  it('TERMHUB_WSL_DISTRO selects a distribution and is validated', () => {
+    expect(loadAppConfig(true, { TERMHUB_WSL_DISTRO: 'Ubuntu-24.04' }).wslDistro).toBe('Ubuntu-24.04');
+    expect(() => loadAppConfig(true, { TERMHUB_WSL_DISTRO: 'a b; rm' })).toThrow(InvalidConfigError);
+  });
+
   it('the packaged app defaults to the dedicated termhub socket', () => {
     expect(loadAppConfig(true, {})).toEqual({
       socketName: TMUX_SOCKET_NAME,
       sessionPrefix: TMUX_SESSION_PREFIX,
+      wslDistro: null,
       devServerUrl: null,
     });
     expect(loadAppConfig(true, { TERMHUB_TMUX_SOCKET: '' }).socketName).toBe(TMUX_SOCKET_NAME);
