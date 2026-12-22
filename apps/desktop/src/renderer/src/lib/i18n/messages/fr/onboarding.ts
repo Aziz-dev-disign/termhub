@@ -26,6 +26,20 @@ export const onboarding: typeof en = {
     checking: 'Vérification…',
     checkAgain: 'Vérifier à nouveau',
     dismiss: 'Ignorer',
+    wsl: {
+      title: 'TermHub a besoin de WSL et de tmux',
+      description:
+        "Sous Windows, chaque session TermHub tourne dans tmux à l'intérieur de WSL (Windows Subsystem for Linux), qui la garde en vie quand vous fermez un onglet ou quittez TermHub. TermHub n'installe rien tout seul : exécutez les commandes ci-dessous dans un terminal Windows (PowerShell), puis vérifiez à nouveau.",
+      problems: {
+        'wsl-missing': "WSL n'est pas installé",
+        'no-distro': "WSL n'a aucune distribution Linux",
+        'distro-not-found': "Ubuntu est introuvable dans WSL",
+        'distro-unavailable': 'La distribution WSL ne démarre pas',
+        'tmux-missing': 'tmux est absent de la distribution WSL',
+      },
+      commandsStep: 'Exécutez ces commandes, dans l\'ordre',
+      restartHint: "L'installation de WSL peut demander de redémarrer Windows.",
+    },
   },
 
   copy: {

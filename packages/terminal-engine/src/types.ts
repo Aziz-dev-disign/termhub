@@ -10,6 +10,8 @@ export interface Disposable {
   dispose(): void;
 }
 
+import type { TmuxLauncher } from './tmux-cli';
+
 export interface TerminalEngineOptions {
   /** Absolute path to tmux. If omitted, resolved via resolveTmuxPath(). */
   tmuxPath?: string;
@@ -24,6 +26,28 @@ export interface TerminalEngineOptions {
    * `source-file` by ensureServer(). Content comes from buildTmuxConfig().
    */
   configFile?: string;
+  /**
+   * Runs tmux through another program (see TmuxLauncher). With a launcher,
+   * `tmuxPath` is the tmux name/path as seen by that program (default `tmux`).
+   */
+  launcher?: TmuxLauncher;
+  /**
+   * The caller validates `cwd` and `configFile` itself: they may be paths of
+   * another filesystem namespace than this process's (no local stat/isAbsolute
+   * check of the working directory). Default: false.
+   */
+  trustPaths?: boolean;
+  /**
+   * Translates paths between the caller's namespace and the one tmux sees
+   * (Windows <-> WSL). `toEngine` is applied to session working directories,
+   * `fromEngine` to paths read back from tmux. Default: identity.
+   */
+  pathMapper?: EnginePathMapper;
+}
+
+export interface EnginePathMapper {
+  toEngine(callerPath: string): string;
+  fromEngine(enginePath: string): string;
 }
 
 /** Detailed live state of one managed session (`display-message -p` / list-panes). */

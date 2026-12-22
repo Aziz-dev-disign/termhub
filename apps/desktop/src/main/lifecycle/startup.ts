@@ -79,6 +79,7 @@ import {
   type TestHooks,
 } from '../test-hooks';
 import { createMainWindow } from '../window';
+import { prepareWslEngine } from '../wsl/wsl-engine';
 import { applyDevDockIcon } from './dock-icon';
 import { installProcessErrorHandlers } from './process-errors';
 import { removeStaleImportFiles } from './stale-import-files';
@@ -638,18 +639,36 @@ const engineLog = createLogger('terminal-engine');
  */
 async function createConfiguredEngine(config: AppConfig, hooks: TestHooks): Promise<TerminalEngine> {
   const configFile = join(app.getPath('userData'), TMUX_CONFIG_FILE_NAME);
-  const { changed } = await writeTmuxConfigFile(configFile, buildTmuxConfig());
+  // Windows: tmux runs in WSL, which reads its own terminfo (not the host's).
+  const onWindows = process.platform === 'win32';
+  const { changed } = await writeTmuxConfigFile(
+    configFile,
+    buildTmuxConfig(onWindows ? { defaultTerminal: 'screen-256color' } : {}),
+  );
   engineLog.info(changed ? 'tmux config written' : 'tmux config up to date', { configFile: basename(configFile) });
 
-  // TERMHUB_TMUX_PATH (tests only, never set when packaged): not absolute / not
-  // an executable file -> TmuxNotFoundError (TMUX_NOT_FOUND).
-  const tmuxPath = hooks.tmuxPath === undefined ? undefined : await resolveExplicitTmuxPath(hooks.tmuxPath);
-  const engine = createTerminalEngine({
-    socketName: config.socketName,
-    sessionPrefix: config.sessionPrefix,
-    configFile,
-    ...(tmuxPath ? { tmuxPath } : {}),
-  });
+  let engine: TerminalEngine;
+  if (onWindows) {
+    // Throws WslSetupError (TMUX_NOT_FOUND + setup guide) when WSL/Ubuntu/tmux is missing.
+    const wsl = await prepareWslEngine({ configuredDistro: config.wslDistro });
+    engineLog.info('WSL engine', { distro: wsl.distro, wslVersion: wsl.wslVersion });
+    engine = createTerminalEngine({
+      socketName: config.socketName,
+      sessionPrefix: config.sessionPrefix,
+      configFile: wsl.mapper.toWsl(configFile),
+      ...wsl.engineOptions,
+    });
+  } else {
+    // TERMHUB_TMUX_PATH (tests only, never set when packaged): not absolute / not
+    // an executable file -> TmuxNotFoundError (TMUX_NOT_FOUND).
+    const tmuxPath = hooks.tmuxPath === undefined ? undefined : await resolveExplicitTmuxPath(hooks.tmuxPath);
+    engine = createTerminalEngine({
+      socketName: config.socketName,
+      sessionPrefix: config.sessionPrefix,
+      configFile,
+      ...(tmuxPath ? { tmuxPath } : {}),
+    });
+  }
   try {
     await engine.ensureServer();
     engineLog.info('tmux server ready', { socketName: config.socketName });

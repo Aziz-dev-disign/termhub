@@ -58,8 +58,35 @@ export interface TmuxResult {
   stderr: string;
 }
 
+/**
+ * How the tmux executable is reached. Default: the file itself, on this
+ * machine. A launcher puts another program in front (Windows: `wsl.exe -d
+ * <distro> --exec`), so tmux runs somewhere else with the same argv, pipes and
+ * exit codes (docs/WINDOWS_W1_PROTOTYPE.md). This is the ONLY place that knows
+ * how a tmux command line is wrapped.
+ */
+export interface TmuxLauncher {
+  /** Program to spawn (e.g. `wsl.exe`). */
+  file: string;
+  /** Arguments placed before the command (e.g. `['-d', 'Ubuntu', '--exec']`). */
+  prefixArgs: readonly string[];
+  /**
+   * Variables set for tmux through env(1) on the other side: the spawning
+   * program does not forward this process's environment.
+   */
+  innerEnv?: Readonly<Record<string, string>>;
+}
+
+export interface TmuxSpawnSpec {
+  file: string;
+  args: string[];
+  env: Record<string, string>;
+}
+
 export interface TmuxRunner {
   readonly tmuxPath: string;
+  /** The command line for a long-lived tmux process (control client), launcher included. */
+  spawnSpec(args: readonly string[]): TmuxSpawnSpec;
   readonly socketName: string;
   /** TermHub config file passed as `-f` (undefined: tmux default lookup). */
   readonly configFile: string | undefined;
@@ -73,20 +100,36 @@ const TMUX_COMMAND_TIMEOUT_MS = 10_000;
 /**
  * Runs `tmux -L <socket> [-f <config>] -u <args...>` with an argv array (never a shell).
  */
-export function createTmuxRunner(tmuxPath: string, socketName: string, configFile?: string): TmuxRunner {
+export function createTmuxRunner(
+  tmuxPath: string,
+  socketName: string,
+  configFile?: string,
+  launcher?: TmuxLauncher,
+): TmuxRunner {
   const baseArgs = ['-L', socketName, ...(configFile ? ['-f', configFile] : []), '-u'];
+  const spawnSpec = (args: readonly string[]): TmuxSpawnSpec => {
+    if (!launcher) return { file: tmuxPath, args: [...baseArgs, ...args], env: buildTmuxEnv() };
+    const inner = Object.entries(launcher.innerEnv ?? {}).map(([key, value]) => `${key}=${value}`);
+    return {
+      file: launcher.file,
+      args: [...launcher.prefixArgs, ...(inner.length > 0 ? ['env', ...inner] : []), tmuxPath, ...baseArgs, ...args],
+      env: buildTmuxEnv(),
+    };
+  };
   return {
     tmuxPath,
     socketName,
     configFile,
     baseArgs,
+    spawnSpec,
     run(args) {
+      const spec = spawnSpec(args);
       const argv = [...baseArgs, ...args];
       return new Promise<TmuxResult>((resolve, reject) => {
         execFile(
-          tmuxPath,
-          argv,
-          { env: buildTmuxEnv(), timeout: TMUX_COMMAND_TIMEOUT_MS, encoding: 'utf8', windowsHide: true },
+          spec.file,
+          spec.args,
+          { env: spec.env, timeout: TMUX_COMMAND_TIMEOUT_MS, encoding: 'utf8', windowsHide: true },
           (error, stdout, stderr) => {
             if (error) {
               const exitCode = typeof error.code === 'number' ? error.code : null;

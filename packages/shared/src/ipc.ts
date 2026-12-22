@@ -982,12 +982,25 @@ export type DatabaseStatus =
       recoverable: boolean;
     };
 
+/**
+ * Windows: what is missing for the WSL engine and the commands the user can
+ * run themselves (TermHub never installs anything). Built by Main, so the
+ * Renderer holds no Windows/WSL logic.
+ */
+export interface SetupGuide {
+  problem: 'wsl-missing' | 'no-distro' | 'distro-not-found' | 'distro-unavailable' | 'tmux-missing';
+  /** Distribution concerned, null when none was identified. */
+  distro: string | null;
+  /** Commands to copy into a Windows terminal, in order. */
+  commands: string[];
+}
+
 export interface SystemInfo {
   appVersion: string;
   platform: string;
   arch: string;
   versions: { electron: string; node: string; chrome: string };
-  tmux: { available: true; path: string; version: string } | { available: false; reason: string };
+  tmux: { available: true; path: string; version: string } | { available: false; reason: string; setup?: SetupGuide };
   socketName: string;
   database: DatabaseStatus;
 }
