@@ -95,3 +95,97 @@ describe('ShellHistoryService', () => {
     expect((await svc.list('s1', 'termhub_sess1', 'shell')).status).toBe('not-recorded');
   });
 });
+
+describe('ShellHistoryService: WSL mode (bash / zsh behind a launcher)', () => {
+  let root: string;
+  beforeAll(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'termhub-shellhist-wsl-')));
+  });
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  const logger = { debug() {}, info() {}, warn() {}, error() {} } as never;
+  // Identity mapper (the test double of wsl.exe shares the filesystem).
+  const mapper = { toWsl: (p: string) => p, toWindows: (p: string) => `W:${p}` };
+  const make = (kind: 'bash' | 'zsh' | 'other', ready = true) =>
+    new ShellHistoryService({
+      rootDir: root,
+      sessionPrefix: 'termhub_',
+      logger,
+      wsl: { mapper: () => (ready ? mapper : null), shell: async () => ({ path: `/bin/${kind}`, kind }) },
+    });
+
+  it('bash: env + `bash --rcfile <integration> -i`; zsh: private ZDOTDIR + login zsh; other / not ready: nothing', async () => {
+    const bash = await make('bash').launchForNewSession('s1', 'shell');
+    expect(bash.env.TERMHUB_HISTORY_FILE).toBe(join(root, 'shell-history', 's1.log'));
+    expect(bash.command).toEqual(['/bin/bash', '--rcfile', join(root, 'shell-integration', 'bash', 'termhub.bashrc'), '-i']);
+    const zsh = await make('zsh').launchForNewSession('s2', 'shell');
+    expect(zsh.env.ZDOTDIR).toBe(join(root, 'shell-integration', 'zsh'));
+    expect(zsh.command).toEqual(['/bin/zsh', '-l']);
+    expect(await make('other').launchForNewSession('s3', 'shell')).toEqual({ env: {} });
+    expect(await make('bash', false).launchForNewSession('s4', 'shell')).toEqual({ env: {} });
+    expect(await make('bash').launchForNewSession('s5', 'claude-code')).toEqual({ env: {} });
+    expect(await make('bash').launchForNewSession('../evil', 'shell')).toEqual({ env: {} });
+  });
+
+  it('never gives a Linux path to the Renderer: the recorded folders are mapped', async () => {
+    const svc = make('bash');
+    await svc.launchForNewSession('s6', 'shell');
+    writeFileSync(join(root, 'shell-history', 's6.log'), S(10, '/home/me/proj', 'ls') + E(11, 0));
+    const listing = await svc.list('sid', 'termhub_s6', 'shell');
+    expect(listing.status).toBe('supported');
+    expect(listing.entries[0]).toMatchObject({ command: 'ls', cwd: 'W:/home/me/proj' });
+  });
+});
+
+const hasTmux = (() => {
+  try {
+    execFileSync('tmux', ['-V']);
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+describe.skipIf(!hasTmux)('bash integration script, run by a real interactive bash', () => {
+  it('records commands with their exit code, skips space-prefixed ones, and leaves the user rc loaded', async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'termhub-bash-')));
+    const sock = `termhub_bashtest_${process.pid}`;
+    try {
+      writeFileSync(join(home, '.profile'), 'export TH_PROFILE_LOADED=yes\nHISTCONTROL=ignorespace\n');
+      const svc = new ShellHistoryService({
+        rootDir: home,
+        sessionPrefix: 'termhub_',
+        logger: { debug() {}, info() {}, warn() {}, error() {} } as never,
+        wsl: { mapper: () => ({ toWsl: (p) => p, toWindows: (p) => p }), shell: async () => ({ path: '/bin/bash', kind: 'bash' }) },
+      });
+      const launch = await svc.launchForNewSession('b1', 'shell');
+      const env = Object.entries({ ...launch.env, HOME: home }).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
+      execFileSync('tmux', ['-L', sock, 'new-session', '-d', '-s', 'x', '-x', '120', '-y', '30', ...env, '--', ...(launch.command ?? [])]);
+      const type = (text: string) => execFileSync('tmux', ['-L', sock, 'send-keys', '-t', 'x:', '-l', text + '\r']);
+      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      await sleep(800);
+      type('echo profile=$TH_PROFILE_LOADED');
+      await sleep(400);
+      type('echo hello && false');
+      await sleep(400);
+      type(' echo secret-with-leading-space');
+      await sleep(400);
+      type('true');
+      await sleep(600);
+      const screen = execFileSync('tmux', ['-L', sock, 'capture-pane', '-p', '-t', 'x:'], { encoding: 'utf8' });
+      expect(screen).toContain('profile=yes');
+      const log = readFileSync(join(home, 'shell-history', 'b1.log'), 'utf8');
+      const { entries } = parseShellHistory(log);
+      expect(entries.map((e) => e.command).reverse()).toEqual(['echo profile=$TH_PROFILE_LOADED', 'echo hello && false', 'true']);
+      expect(entries.find((e) => e.command === 'echo hello && false')?.exitCode).toBe(1);
+      expect(entries.find((e) => e.command === 'true')?.exitCode).toBe(0);
+      expect(log).not.toContain('secret-with-leading-space');
+    } finally {
+      try {
+        execFileSync('tmux', ['-L', sock, 'kill-server']);
+      } catch {
+        // none started
+      }
+      rmSync(home, { recursive: true, force: true });
+    }
+  }, 30_000);
+});

@@ -3,7 +3,7 @@ import { access, readFile, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { PROBE_TIMEOUT_MS, runProbe } from './process';
-import type { AgentEnvironment, ShellInfo } from './types';
+import type { AgentEnvironment, ExecLauncher, ShellInfo } from './types';
 
 export const DEFAULT_SHELL = '/bin/zsh';
 export const SHELLS_FILE = '/etc/shells';
@@ -87,6 +87,8 @@ export function parseLoginShellPath(stdout: string): string | null {
 }
 
 export interface DetectShellOptions {
+  /** Ask the distribution behind this launcher (WSL) instead of this machine. */
+  launcher?: ExecLauncher;
   env?: EnvLike;
   /** Defaults to /etc/shells. */
   shellsFile?: string;
@@ -96,7 +98,20 @@ export interface DetectShellOptions {
  * The user's login shell: `$SHELL` if it is an absolute path listed in
  * /etc/shells and an executable file; otherwise /bin/zsh (macOS default).
  */
+/** FIXED script: the account's login shell if /etc/shells lists it (nothing interpolated). */
+const REMOTE_SHELL_SCRIPT =
+  's=$(getent passwd "$(id -un)" | cut -d: -f7); if [ -n "$s" ] && grep -qx "$s" /etc/shells; then printf %s "$s"; fi';
+
+async function detectRemoteShell(launcher: ExecLauncher): Promise<ShellInfo> {
+  const result = await runProbe('sh', ['-c', REMOTE_SHELL_SCRIPT], { launcher, env: {}, timeoutMs: PROBE_TIMEOUT_MS });
+  const found = result.ok ? result.stdout.trim() : '';
+  const shellPath = found.startsWith('/') && !/[\u0000-\u001f\u007f\s]/.test(found) ? found : '/bin/bash';
+  const base = path.posix.basename(shellPath);
+  return { path: shellPath, kind: base === 'zsh' ? 'zsh' : base === 'bash' ? 'bash' : 'other' };
+}
+
 export async function detectShell(options: DetectShellOptions = {}): Promise<ShellInfo> {
+  if (options.launcher) return detectRemoteShell(options.launcher);
   const env = options.env ?? process.env;
   const candidate = env.SHELL;
   let shellPath = DEFAULT_SHELL;
@@ -117,6 +132,8 @@ export async function detectShell(options: DetectShellOptions = {}): Promise<She
 }
 
 export interface ResolveAgentEnvironmentOptions {
+  /** Resolve the login-shell PATH of the distribution behind this launcher (WSL). */
+  launcher?: ExecLauncher;
   /** Defaults to process.env. */
   baseEnv?: EnvLike;
   /** Defaults to detectShell({ env: baseEnv }). */
@@ -136,6 +153,7 @@ export interface ResolveAgentEnvironmentOptions {
  * are kept, de-duplicated (first wins). Never throws.
  */
 export async function resolveAgentEnvironment(options: ResolveAgentEnvironmentOptions = {}): Promise<AgentEnvironment> {
+  if (options.launcher) return resolveRemoteEnvironment(options.launcher, options.timeoutMs);
   const baseEnv = stringEnv(options.baseEnv ?? process.env);
   const shell = options.shell ?? (await detectShell({ env: baseEnv }));
 
@@ -156,4 +174,28 @@ export async function resolveAgentEnvironment(options: ResolveAgentEnvironmentOp
       : [...splitPath(baseEnv.PATH), ...standardPathDirs(options.homeDir)];
   const pathDirs = await existingUniqueDirs([...splitPath(baseEnv[EXTRA_PATH_ENV]), ...resolved]);
   return { pathDirs, env: { ...baseEnv, PATH: pathDirs.join(':') } };
+}
+
+const REMOTE_STANDARD_DIRS = ['/usr/local/bin', '/usr/bin', '/bin'];
+
+/**
+ * Behind a launcher (WSL): the login shell of the distribution is asked for
+ * its PATH (`<shell> -ilc "<fixed printf>"`), entries are kept as POSIX
+ * absolute paths (they cannot be stat-ed from here: the far side filters).
+ */
+async function resolveRemoteEnvironment(launcher: ExecLauncher, timeoutMs?: number): Promise<AgentEnvironment> {
+  const shell = await detectRemoteShell(launcher);
+  const probe = await runProbe(shell.path, ['-ilc', LOGIN_SHELL_PATH_COMMAND], {
+    launcher,
+    env: {},
+    timeoutMs: timeoutMs ?? PROBE_TIMEOUT_MS,
+  });
+  const loginPath = probe.ok ? parseLoginShellPath(probe.stdout) : null;
+  const entries = (loginPath ?? REMOTE_STANDARD_DIRS.join(':'))
+    .split(':')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.startsWith('/') && !/[\u0000-\u001f\u007f]/.test(entry))
+    .map((entry) => path.posix.normalize(entry));
+  const pathDirs = [...new Set(entries)];
+  return { launcher, pathDirs, env: { PATH: pathDirs.join(':') } };
 }

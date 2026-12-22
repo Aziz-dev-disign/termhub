@@ -76,7 +76,7 @@ export interface SessionServiceDeps {
   now?: () => number;
   generateId?: () => string;
   /** Shell command history: environment for new shell sessions, log cleanup on delete. */
-  shellHistory?: Pick<ShellHistoryService, 'envForNewSession' | 'forget'>;
+  shellHistory?: Pick<ShellHistoryService, 'launchForNewSession' | 'forget'>;
 }
 
 /** Version of the `agent_sessions.metadata` JSON written by Phase 5. */
@@ -267,13 +267,15 @@ export class SessionService {
       const name = req.name ?? defaultSessionName(db0.sessions.listByProject(project.id), req.agentType);
       const startup = req.startup;
       const tmuxId = this.generateId();
-      const env = await this.deps.shellHistory?.envForNewSession(tmuxId, req.agentType);
+      const launch = await this.deps.shellHistory?.launchForNewSession(tmuxId, req.agentType);
+      const env = launch?.env;
       const tmuxName = await this.deps.terminal.createTmuxSession({
         id: tmuxId,
         cwd,
         cols: req.cols,
         rows: req.rows,
         ...(env && Object.keys(env).length > 0 ? { env } : {}),
+        ...(launch?.command ? { command: launch.command } : {}),
       });
 
       let record: SessionRecord;
@@ -395,13 +397,15 @@ export class SessionService {
       let tmuxName: string;
       try {
         const tmuxId = this.generateId();
-        const env = await this.deps.shellHistory?.envForNewSession(tmuxId, record.agentType);
+        const launch = await this.deps.shellHistory?.launchForNewSession(tmuxId, record.agentType);
+        const env = launch?.env;
         tmuxName = await this.deps.terminal.createTmuxSession({
           id: tmuxId,
           cwd,
           cols: req.cols,
           rows: req.rows,
           ...(env && Object.keys(env).length > 0 ? { env } : {}),
+          ...(launch?.command ? { command: launch.command } : {}),
         });
       } catch (err) {
         this.log.warn('session restart failed', { sessionId: record.id, error: describeError(err) });

@@ -13,6 +13,7 @@ on:
       - scripts/windows/**
       - packages/terminal-engine/**
       - apps/desktop/src/main/wsl/**
+      - packages/agents/**
       - .github/workflows/windows-wsl-prototype.yml
 permissions:
   contents: read
@@ -48,6 +49,11 @@ jobs:
         env:
           TERMHUB_TEST_WSL: Ubuntu-24.04
         run: npx vitest run packages/terminal-engine/test/launcher.test.ts
+      - name: Agents inside the distribution (real wsl.exe)
+        shell: pwsh
+        env:
+          TERMHUB_TEST_WSL: Ubuntu-24.04
+        run: npx vitest run packages/agents/test/launcher.test.ts
       - name: Guided installation, tmux step (real wsl.exe, tmux removed first)
         shell: pwsh
         env:

@@ -1,6 +1,6 @@
 import { TmuxNotFoundError, type EnginePathMapper, type TerminalEngineOptions } from '@termhub/terminal-engine';
 import type { SetupGuide } from '@termhub/shared';
-import { detectWslEnvironment, WSL_EXE, type WslEnvironment, type WslExec } from './wsl-environment';
+import { decodeWslText, defaultWslExec, detectWslEnvironment, WSL_EXE, type WslEnvironment, type WslExec } from './wsl-environment';
 import { PathMapper } from './path-mapper';
 
 /** TmuxNotFoundError (code TMUX_NOT_FOUND) that carries the help the UI shows. */
@@ -42,6 +42,10 @@ export interface WslEngineSetup {
   distro: string;
   wslVersion: 1 | 2 | null;
   mapper: PathMapper;
+  /** Home directory inside the distribution (Linux path; Main only, never sent to the Renderer). */
+  home: string;
+  /** `wsl.exe -d <distro> --exec`: how to run a program inside the distribution. */
+  launcher: { file: string; prefixArgs: readonly string[] };
 }
 
 /**
@@ -56,6 +60,9 @@ export async function prepareWslEngine(options: { configuredDistro: string | nul
   });
   if (!env.ok) throw toSetupError(env);
   const mapper = new PathMapper({ distro: env.distro });
+  const exec = options.exec ?? defaultWslExec;
+  const homeResult = await exec(['-d', env.distro, '--exec', 'sh', '-c', 'printf %s "$HOME"']);
+  const home = homeResult.code === 0 ? decodeWslText(homeResult.stdout).trim() : '';
   const pathMapper: EnginePathMapper = {
     toEngine: (p) => mapper.toWsl(p),
     fromEngine: (p) => mapper.toWindows(p),
@@ -64,6 +71,8 @@ export async function prepareWslEngine(options: { configuredDistro: string | nul
     distro: env.distro,
     wslVersion: env.wslVersion,
     mapper,
+    home: home.startsWith('/') ? home : '/',
+    launcher: { file: WSL_EXE, prefixArgs: ['-d', env.distro, '--exec'] },
     engineOptions: {
       launcher: {
         file: WSL_EXE,

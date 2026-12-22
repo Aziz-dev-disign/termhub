@@ -82,13 +82,16 @@ export function createCodexAdapter(options: CodexAdapterOptions = {}): AgentAdap
     const without = (info: AgentInfo): AgentDetection => ({ info, help: null });
     try {
       const executable =
-        (await findExecutable(CODEX_EXECUTABLE, environment.pathDirs)) ??
-        (await findExecutable(CODEX_EXECUTABLE, fallbackDirs));
+        (await findExecutable(CODEX_EXECUTABLE, environment.pathDirs, environment.launcher)) ??
+        // The ChatGPT.app bundle is a macOS location: never searched behind a launcher.
+        (environment.launcher ? null : await findExecutable(CODEX_EXECUTABLE, fallbackDirs));
       if (!executable) {
         return without(
           makeInfo(IDENTITY, {
             status: 'missing',
-            reason: 'codex was not found in the login-shell PATH nor in the ChatGPT app bundle',
+            reason: environment.launcher
+              ? 'codex was not found in the login-shell PATH of the WSL distribution'
+              : 'codex was not found in the login-shell PATH nor in the ChatGPT app bundle',
           }),
         );
       }

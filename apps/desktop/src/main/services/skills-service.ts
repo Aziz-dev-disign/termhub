@@ -56,7 +56,8 @@ export type SkillsInvalidatedSender = (event: SkillsInvalidatedEvent) => void;
 export interface SkillsServiceDeps {
   database: DatabaseProvider;
   engine: SkillsEngine;
-  roots: SkillRoots;
+  /** Read at each scan (Windows: the WSL home is only known once WSL is ready). */
+  roots: SkillRoots | (() => SkillRoots);
   /** Shared Git client: repository root of a project (walk-up bound of project skills). */
   git: Pick<GitClient, 'status'>;
   /** Agent detection (AgentRegistry.list: cached). Information only. */
@@ -391,7 +392,7 @@ export class SkillsService {
       const project = projectId === null ? null : await this.projectScope(projectId);
       const previous = this.loadSnapshot();
       result = await this.deps.engine.scan({
-        roots: this.deps.roots,
+        roots: typeof this.deps.roots === 'function' ? this.deps.roots() : this.deps.roots,
         project,
         previous,
         signal: controller.signal,

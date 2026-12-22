@@ -66,3 +66,16 @@ Puis détection, démarrage du moteur et réconciliation. Hook de test : `TERMHU
 Vérifié : logique (tests unitaires avec faux exécuteur), UI (Playwright macOS, hook), et **l'étape tmux contre un vrai `wsl.exe`** en CI. **Non vérifié** : l'installation depuis zéro de WSL/Ubuntu, l'UAC, le redémarrage (impossible sur un runner hébergé).
 
 Limites W1 : agents (Claude/Codex), historique shell zsh, ouverture de chemins et notifications restent à faire (W2+) ; le shell par défaut est `bash -l` de la distribution.
+
+## W2 — agents, historique shell, chemins (branche `windows-w2-agents-wsl`)
+
+Décision utilisateur : W2 commencé avant la validation de W1 sur un Windows réel.
+
+- **Agents Claude Code / Codex dans WSL** : `AgentEnvironment.launcher` (`packages/agents`). La détection (`findExecutable`, `--version`, `--help`) s'exécute derrière `wsl.exe -d <distro> --exec` ; le PATH est celui du shell de connexion de la distribution ; les installations Windows natives ne sont jamais utilisées ; le dossier ChatGPT.app n'est pas cherché. Le lancement/la reprise passent par tmux (donc dans WSL) avec le PATH de connexion (`baseSessionEnv`).
+- **Shell par défaut** : le shell de la distribution (`getent passwd`, listé dans `/etc/shells`), bash sinon.
+- **Historique** : zsh (ZDOTDIR privé, comme sur macOS) et **bash** (`bash --rcfile` qui reproduit un shell de connexion puis enregistre) ; les dossiers affichés sont convertis en chemins Windows. Limite bash : une commande que l'historique bash lui-même n'a pas gardée (`HISTCONTROL=ignorespace`/`ignoredups`) n'est pas enregistrée.
+- **Chemins** : Cmd/Ctrl+clic sur `/mnt/c/…` → `C:\…`, `/home/…` et `~/…` → `\\wsl$\<distro>\…` (`wsl-terminal-path.ts`) ; plus d'extensions exécutables Windows en « révéler seulement ».
+- **Skills / usage Claude** : lus dans le home WSL via `\\wsl$\…` ; l'usage Claude retrouve la transcription par le chemin Linux du dossier.
+- **Git** : Git for Windows (`git.exe`) sur les dossiers Windows ; non installé = « Git indisponible » (lecture seule).
+
+Vérifié : unités + tests réels bash (macOS) + doubles de `wsl.exe` ; en CI un vrai `wsl.exe` (WSL1) pour la détection des agents. **Non vérifié** : un vrai agent Claude/Codex dans WSL (nécessite un compte/une installation), bash 5 (celui d'Ubuntu) pour le hook d'historique, WSL2, l'interface sous Windows.

@@ -1,4 +1,5 @@
 import type { WslInstaller } from '../wsl/wsl-installer';
+import type { WslRuntime } from '../wsl/wsl-runtime';
 import type { AppConfig } from '../config';
 import type { createLogger } from '../logger';
 import type { SenderValidator } from '../security/sender';
@@ -54,6 +55,8 @@ export interface AppContext {
   readonly tmuxRecheck: TmuxRecheck;
   /** Windows: guided WSL + Ubuntu + tmux installation (explicit confirmation, never automatic). */
   readonly wslInstaller: WslInstaller;
+  /** Windows: the lazily detected WSL setup (null on macOS). */
+  readonly wslRuntime: WslRuntime | null;
   /** Phase 10: one-time import of the development build's data into an empty database. */
   readonly devImport: DevDataImportService;
   /** Phase 7: READ-ONLY Git status (dedup + short cache). */
