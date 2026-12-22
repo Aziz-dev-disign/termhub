@@ -61,3 +61,17 @@ describe('OpenTerminalPathRequestSchema', () => {
     }
   });
 });
+
+describe('openTerminalPath: translate (WSL)', () => {
+  const base = { openPath: vi.fn(async () => ''), reveal: vi.fn() };
+  const inspect = async () => ({ isFile: true, isDirectory: false, executable: false });
+  it('uses the translated path, refuses when it cannot be translated, never opens Windows-runnable files', async () => {
+    const seen: string[] = [];
+    const deps = { ...base, inspect: async (p: string) => (seen.push(p), await inspect()), translate: (raw: string) => (raw.startsWith('/') ? `/translated${raw}` : null) };
+    expect(await openTerminalPath('/home/me/a.txt', deps)).toEqual({ outcome: 'opened' });
+    expect(seen[0]).toContain('translated');
+    expect(await openTerminalPath('relative.txt', deps)).toEqual({ outcome: 'refused' });
+    expect(await openTerminalPath('/home/me/setup.reg', deps)).toEqual({ outcome: 'revealed' });
+    expect(await openTerminalPath('/home/me/run.cpl', deps)).toEqual({ outcome: 'revealed' });
+  });
+});

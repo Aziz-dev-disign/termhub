@@ -56,7 +56,62 @@ fi
 `,
 };
 
+/**
+ * bash (WSL): loaded with `bash --rcfile <this> -i`, so it first does what a
+ * login shell does (/etc/profile, then the first of ~/.bash_profile,
+ * ~/.bash_login, ~/.profile: none is modified), then records the commands.
+ * Limits: a command hidden from bash's own history (HISTCONTROL=ignorespace /
+ * ignoredups) is not recorded, which also covers the leading-space rule.
+ */
+const BASH_RC = `# TermHub shell integration (bash): behaves like a login shell, then records the commands you run.
+[ -f /etc/profile ] && . /etc/profile
+for __th_f in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
+  if [ -r "$__th_f" ]; then . "$__th_f"; break; fi
+done
+unset __th_f
+if [ -n "$TERMHUB_HISTORY_FILE" ] && [ -z "$(trap -p DEBUG)" ]; then
+  __termhub_ran=
+  __termhub_last=
+  __termhub_now() { if [ -n "$EPOCHREALTIME" ]; then printf %s "$EPOCHREALTIME"; else date +%s; fi; }
+  __termhub_preexec() {
+    [ -n "$COMP_LINE" ] && return
+    [ -n "$__termhub_ran" ] && return
+    local line re='^[[:space:]]*([0-9]+)\\*?[[:space:]]+(.*)$' n c
+    line=$(HISTTIMEFORMAT= builtin history 1 2>/dev/null)
+    [[ $line =~ $re ]] || return
+    n=\${BASH_REMATCH[1]}
+    c=\${BASH_REMATCH[2]}
+    # Same history number as before: bash did not keep this line (ignorespace / ignoredups).
+    [ "$n" = "$__termhub_last" ] && return
+    __termhub_last=$n
+    __termhub_ran=1
+    c=\${c//$'\x1e'/ }; c=\${c//$'\x1f'/ }
+    builtin printf 'S\x1f%s\x1f%s\x1f%s\x1e' "$(__termhub_now)" "\${PWD//$'\x1e'/ }" "\${c:0:4000}" >> "$TERMHUB_HISTORY_FILE" 2>/dev/null
+  }
+  __termhub_precmd() {
+    local rc=$?
+    if [ -n "$__termhub_ran" ]; then
+      __termhub_ran=
+      builtin printf 'E\x1f%s\x1f%s\x1e' "$(__termhub_now)" "$rc" >> "$TERMHUB_HISTORY_FILE" 2>/dev/null
+    fi
+    return $rc
+  }
+  trap '__termhub_preexec' DEBUG
+  # First, so $? is the command's own status.
+  PROMPT_COMMAND="__termhub_precmd\${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
+fi
+`;
+
+/** Windows: the shell runs in WSL, the logs live on the Windows side and are written through /mnt. */
+export interface WslShellHistory {
+  /** null until WSL is ready. */
+  mapper(): { toWsl(windowsPath: string): string; toWindows(wslPath: string): string } | null;
+  shell(): Promise<{ path: string; kind: 'zsh' | 'bash' | 'other' }>;
+}
+
 export interface ShellHistoryServiceDeps {
+  /** Windows (WSL): record the distribution's zsh / bash sessions. */
+  wsl?: WslShellHistory;
   /** Directory owned by TermHub (userData): integration scripts and logs live under it. */
   rootDir: string;
   logger: Logger;
@@ -79,11 +134,13 @@ export interface ShellHistoryServiceDeps {
  */
 export class ShellHistoryService {
   private readonly zshDir: string;
+  private readonly bashDir: string;
   private readonly logDir: string;
   private ready: Promise<void> | null = null;
 
   constructor(private readonly deps: ShellHistoryServiceDeps) {
     this.zshDir = join(deps.rootDir, 'shell-integration', 'zsh');
+    this.bashDir = join(deps.rootDir, 'shell-integration', 'bash');
     this.logDir = join(deps.rootDir, 'shell-history');
   }
 
@@ -111,6 +168,8 @@ export class ShellHistoryService {
     this.ready ??= (async () => {
       await mkdir(this.zshDir, { recursive: true, mode: 0o700 });
       await mkdir(this.logDir, { recursive: true, mode: 0o700 });
+      await mkdir(this.bashDir, { recursive: true, mode: 0o700 });
+      await writeFile(join(this.bashDir, 'termhub.bashrc'), BASH_RC, { mode: 0o600 });
       await chmod(this.logDir, 0o700);
       for (const [name, content] of Object.entries(ZSH_FILES)) {
         await writeFile(join(this.zshDir, name), content, { mode: 0o600 });
@@ -144,11 +203,42 @@ export class ShellHistoryService {
     }
   }
 
+  /**
+   * Windows (WSL): what to start a NEW shell session with so its commands are
+   * recorded: the environment AND the command line (bash needs `--rcfile`).
+   * Elsewhere: only the zsh environment, no command.
+   */
+  async launchForNewSession(tmuxId: string, agentType: AgentType): Promise<{ env: Record<string, string>; command?: string[] }> {
+    const wsl = this.deps.wsl;
+    if (!wsl) return { env: await this.envForNewSession(tmuxId, agentType) };
+    if (agentType !== 'shell' || !TMUX_ID_PATTERN.test(tmuxId)) return { env: {} };
+    try {
+      const mapper = wsl.mapper();
+      if (!mapper) return { env: {} };
+      const shell = await wsl.shell();
+      if (shell.kind !== 'zsh' && shell.kind !== 'bash') return { env: {} };
+      await this.ensureFiles();
+      await writeFile(this.logPath(tmuxId), '', { mode: 0o600 });
+      const history = { TERMHUB_HISTORY_FILE: mapper.toWsl(this.logPath(tmuxId)) };
+      if (shell.kind === 'zsh') {
+        return { env: { ZDOTDIR: mapper.toWsl(this.zshDir), ...history }, command: [shell.path, '-l'] };
+      }
+      return { env: history, command: [shell.path, '--rcfile', mapper.toWsl(join(this.bashDir, 'termhub.bashrc')), '-i'] };
+    } catch (err) {
+      this.deps.logger.warn('shell history unavailable for a new session', { error: err instanceof Error ? err.message : String(err) });
+      return { env: {} };
+    }
+  }
+
   async list(sessionId: string, tmuxSessionName: string | null, agentType: AgentType): Promise<ShellHistoryListing> {
     const empty = (status: ShellHistoryListing['status']): ShellHistoryListing => ({ sessionId, status, entries: [], truncated: false });
     const tmuxId = this.idOf(tmuxSessionName);
     if (agentType !== 'shell' || tmuxId === null) return empty('not-recorded');
-    if (!this.isZsh()) return empty('unsupported-shell');
+    const wsl = this.deps.wsl;
+    if (wsl) {
+      const shell = await wsl.shell().catch(() => null);
+      if (!shell || (shell.kind !== 'zsh' && shell.kind !== 'bash')) return empty('unsupported-shell');
+    } else if (!this.isZsh()) return empty('unsupported-shell');
     const path = this.logPath(tmuxId);
     let size: number;
     try {
@@ -164,7 +254,19 @@ export class ShellHistoryService {
       text = cut >= 0 ? tail.slice(cut + 1) : '';
       await writeFile(path, text, { mode: 0o600 }).catch(() => undefined);
     }
-    return { sessionId, status: 'supported', ...parseShellHistory(text) };
+    const parsed = parseShellHistory(text);
+    const mapper = this.deps.wsl?.mapper() ?? null;
+    if (mapper) {
+      // Never hand a Linux path to the Renderer.
+      for (const entry of parsed.entries) {
+        try {
+          entry.cwd = mapper.toWindows(entry.cwd);
+        } catch {
+          // keep the entry, without a usable folder
+        }
+      }
+    }
+    return { sessionId, status: 'supported', ...parsed };
   }
 
   /** Forgets the recorded commands (empties the log). */

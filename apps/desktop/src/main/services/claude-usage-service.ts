@@ -9,7 +9,9 @@ export interface ClaudeUsageServiceDeps {
   database: DatabaseProvider;
   now?: () => number;
   /** Root of Claude Code's own transcript store (test-injectable). Defaults to `~/.claude/projects`. */
-  claudeProjectsDir?: string;
+  claudeProjectsDir?: string | (() => string);
+  /** Windows: the path Claude Code saw (the WSL path of the working directory). Identity by default. */
+  agentPath?: (workingDirectory: string) => string;
   /** Streams a transcript file; injectable so tests never touch the real filesystem. */
   readUsage?: (transcriptPath: string) => Promise<{ usedTokens: number } | null>;
 }
@@ -29,12 +31,13 @@ export interface ClaudeUsageServiceDeps {
  */
 export class ClaudeUsageService {
   private readonly now: () => number;
-  private readonly claudeProjectsDir: string;
+  private readonly claudeProjectsDirOf: () => string;
   private readonly readUsage: (transcriptPath: string) => Promise<{ usedTokens: number } | null>;
 
   constructor(private readonly deps: ClaudeUsageServiceDeps) {
     this.now = deps.now ?? Date.now;
-    this.claudeProjectsDir = deps.claudeProjectsDir ?? path.join(homedir(), '.claude', 'projects');
+    const dir = deps.claudeProjectsDir ?? path.join(homedir(), '.claude', 'projects');
+    this.claudeProjectsDirOf = typeof dir === 'function' ? dir : () => dir;
     this.readUsage = deps.readUsage ?? readClaudeTranscriptUsage;
   }
 
@@ -79,10 +82,22 @@ export class ClaudeUsageService {
 
   /** Null if the working directory or external id cannot produce a safe path under claudeProjectsDir. */
   private resolveTranscriptPath(workingDirectory: string, externalSessionId: string): string | null {
-    const slug = claudeProjectSlug(workingDirectory);
+    let seen = workingDirectory;
+    try {
+      seen = this.deps.agentPath ? this.deps.agentPath(workingDirectory) : workingDirectory;
+    } catch {
+      return null;
+    }
+    const slug = claudeProjectSlug(seen);
     if (!slug) return null;
-    const resolved = path.resolve(this.claudeProjectsDir, slug, `${externalSessionId}.jsonl`);
-    const root = path.resolve(this.claudeProjectsDir) + path.sep;
+    let projectsDir: string;
+    try {
+      projectsDir = this.claudeProjectsDirOf();
+    } catch {
+      return null;
+    }
+    const resolved = path.resolve(projectsDir, slug, `${externalSessionId}.jsonl`);
+    const root = path.resolve(projectsDir) + path.sep;
     return resolved.startsWith(root) ? resolved : null;
   }
 }

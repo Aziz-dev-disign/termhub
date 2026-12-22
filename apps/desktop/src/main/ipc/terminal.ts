@@ -13,6 +13,7 @@ import {
 } from '@termhub/shared';
 import type { AppContext } from '../services/app-context';
 import { openTerminalPath, type TerminalPathOpenerDeps } from '../services/terminal-path-opener';
+import { translateTerminalPath } from '../wsl/wsl-terminal-path';
 import { toUserMessage } from './error-mapping';
 import type { MainIpcRegistrar } from './index';
 
@@ -27,15 +28,28 @@ const defaultPathDeps: TerminalPathOpenerDeps = {
 
 export function registerTerminalHandlers(
   ipc: MainIpcRegistrar,
-  ctx: Pick<AppContext, 'terminal' | 'sessions'>,
-  pathDeps: TerminalPathOpenerDeps = defaultPathDeps,
+  ctx: Pick<AppContext, 'terminal' | 'sessions'> & { wslRuntime?: AppContext['wslRuntime'] },
+  pathDeps?: TerminalPathOpenerDeps,
 ): void {
   const { terminal, sessions } = ctx;
+  // Windows: paths printed by a shell in WSL are Linux paths; Main maps them to Windows paths.
+  const wslRuntime = ctx.wslRuntime ?? null;
+  const deps: TerminalPathOpenerDeps =
+    pathDeps ??
+    (wslRuntime
+      ? {
+          ...defaultPathDeps,
+          translate: (raw) => {
+            const wsl = wslRuntime.peek();
+            return wsl ? translateTerminalPath(raw, wsl) : null;
+          },
+        }
+      : defaultPathDeps);
 
   // Cmd+click on a path in the output. Validated and made safe in Main: only
   // existing absolute paths; anything that could run is revealed, not opened.
   ipc.handleInvoke(InvokeChannel.TerminalOpenPath, OpenTerminalPathRequestSchema, (req) =>
-    openTerminalPath(req.path, pathDeps),
+    openTerminalPath(req.path, deps),
   );
 
   ipc.handleInvoke(InvokeChannel.TerminalAttach, AttachRequestSchema, (req, event) =>
