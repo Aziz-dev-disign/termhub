@@ -18,11 +18,21 @@ const MESSAGES: Record<SetupGuide['problem'], string> = {
   'tmux-missing': 'tmux is not installed in the WSL distribution.',
 };
 
+/** What TermHub itself may do (after confirmation). A custom distribution or one that cannot start is never touched. */
+export function isInstallable(env: Extract<WslEnvironment, { ok: false }>): boolean {
+  if (env.problem === 'distro-unavailable') return false;
+  // apt-get is the only package manager the guided install knows.
+  if (env.problem === 'tmux-missing') return /^(ubuntu|debian)/i.test(env.distro ?? '');
+  if (env.problem === 'distro-not-found') return env.distro === null || /^ubuntu$/i.test(env.distro);
+  return true;
+}
+
 export function toSetupError(env: Extract<WslEnvironment, { ok: false }>): WslSetupError {
   return new WslSetupError(MESSAGES[env.problem], {
     problem: env.problem,
     distro: env.distro,
     commands: [...env.commands],
+    installable: isInstallable(env),
   });
 }
 
@@ -65,4 +75,16 @@ export async function prepareWslEngine(options: { configuredDistro: string | nul
       pathMapper,
     },
   };
+}
+
+/** Test hook (TERMHUB_WSL_SETUP_FAKE): the environment a given problem would report. */
+export function fakeWslEnvironment(problem: SetupGuide['problem']): Extract<WslEnvironment, { ok: false }> {
+  const distro = problem === 'tmux-missing' || problem === 'distro-unavailable' ? 'Ubuntu' : null;
+  const commands =
+    problem === 'tmux-missing'
+      ? ['wsl -d Ubuntu -u root -- apt-get update', 'wsl -d Ubuntu -u root -- apt-get install -y tmux']
+      : problem === 'distro-unavailable'
+        ? ['wsl -d Ubuntu --exec echo ok']
+        : ['wsl --install -d Ubuntu'];
+  return { ok: false, problem, distro, detail: MESSAGES[problem], commands };
 }

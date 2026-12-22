@@ -1,5 +1,5 @@
 import { chmod, stat } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import { basename, join } from 'node:path';
 import { app, BrowserWindow, dialog, nativeTheme, net, shell } from 'electron';
 import {
@@ -24,6 +24,7 @@ import {
   type UiAppearanceState,
   type WorkspacePreferences,
   type UpdateStatus,
+  type WslInstallStatus,
 } from '@termhub/shared';
 import {
   buildTmuxConfig,
@@ -79,7 +80,10 @@ import {
   type TestHooks,
 } from '../test-hooks';
 import { createMainWindow } from '../window';
-import { prepareWslEngine } from '../wsl/wsl-engine';
+import { fakeWslEnvironment, prepareWslEngine, toSetupError } from '../wsl/wsl-engine';
+import { createFileStateStore, defaultInstallRunner } from '../wsl/wsl-install-runner';
+import { WslInstaller } from '../wsl/wsl-installer';
+import { detectWslEnvironment } from '../wsl/wsl-environment';
 import { applyDevDockIcon } from './dock-icon';
 import { installProcessErrorHandlers } from './process-errors';
 import { removeStaleImportFiles } from './stale-import-files';
@@ -408,6 +412,8 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     logger: createLogger('sessions'),
   });
 
+  const tmuxRecheck = new TmuxRecheck({ terminal, systemInfo, sessions, logger: createLogger('terminal') });
+
   return {
     config,
     createLogger,
@@ -428,7 +434,18 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     records: new UnreadableRecordsService({ database, sessions, logger: createLogger('database') }),
     agents,
     // Phase 10: "Check again" on the tmux onboarding screen (no relaunch).
-    tmuxRecheck: new TmuxRecheck({ terminal, systemInfo, sessions, logger: createLogger('terminal') }),
+    tmuxRecheck,
+    // Windows: guided WSL + Ubuntu + tmux installation, only after an explicit confirmation.
+    wslInstaller: new WslInstaller({
+      runner: defaultInstallRunner,
+      state: createFileStateStore(join(app.getPath('userData'), 'wsl-install-state.json')),
+      detect: () =>
+        hooks.wslSetupFake ? Promise.resolve(fakeWslEnvironment(hooks.wslSetupFake)) : detectWslEnvironment({ configuredDistro: config.wslDistro }),
+      windowsUser: userInfo().username,
+      logger: createLogger('wsl'),
+      broadcast: broadcastWslInstallChanged,
+      onInstalled: () => tmuxRecheck.recheck(),
+    }),
     // Phase 10: one-time import of the development build's data (empty database only).
     devImport: new DevDataImportService({
       sourcePath: resolveImportSource(hooks),
@@ -570,6 +587,15 @@ function broadcastUpdatesChanged(status: UpdateStatus): void {
   }
 }
 
+/** Windows: `system:wsl-install-changed` to every window. */
+function broadcastWslInstallChanged(status: WslInstallStatus): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    const contents = window.webContents;
+    if (contents.isDestroyed()) continue;
+    contents.send(EventChannel.WslInstallChanged, status);
+  }
+}
+
 /** Settings lot 2: `appearance:changed` (full state) to every window (all are created by us and trusted). */
 function broadcastAppearanceChanged(state: AppearanceState): void {
   for (const window of BrowserWindow.getAllWindows()) {
@@ -647,6 +673,7 @@ async function createConfiguredEngine(config: AppConfig, hooks: TestHooks): Prom
   );
   engineLog.info(changed ? 'tmux config written' : 'tmux config up to date', { configFile: basename(configFile) });
 
+  if (hooks.wslSetupFake) throw toSetupError(fakeWslEnvironment(hooks.wslSetupFake));
   let engine: TerminalEngine;
   if (onWindows) {
     // Throws WslSetupError (TMUX_NOT_FOUND + setup guide) when WSL/Ubuntu/tmux is missing.

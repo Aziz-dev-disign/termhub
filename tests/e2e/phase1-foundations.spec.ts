@@ -496,6 +496,6 @@ test('renderer isolation still holds with the Phase 1 UI', async () => {
     // Phase 6 `edit` (paste through Main) and `menu` (native menu commands), Phase 7 `git`.
     expect(probe.apiKeys, view).toEqual(['agents', 'appearance', 'changes', 'commands', 'edit', 'general', 'git', 'inspector', 'language', 'menu', 'projects', 'records', 'sessions', 'shellHistory', 'skills', 'system', 'terminal', 'terminalArt', 'uiAppearance', 'updates', 'workspace', 'workspacePreferences']);
     // Phase 8 added system.recoverDatabase.
-    expect(probe.systemKeys, view).toEqual(['getImportCandidate', 'getInfo', 'importDevData', 'recheckTmux', 'recoverDatabase']);
+    expect(probe.systemKeys, view).toEqual(['getImportCandidate', 'getInfo', 'getWslInstall', 'importDevData', 'installWsl', 'onWslInstallChanged', 'recheckTmux', 'recoverDatabase']);
   }
 });

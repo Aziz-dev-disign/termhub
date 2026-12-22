@@ -53,4 +53,16 @@ Le script n'utilise que sa propre socket tmux et la supprime à la fin ; il ne m
 - Renderer : l'écran « tmux manquant » affiche le guide (commandes à exécuter soi-même ; TermHub n'installe rien). `TERMHUB_WSL_DISTRO` choisit la distribution (pas encore de sélecteur dans les réglages).
 - Test fondateur du moteur via lanceur : `packages/terminal-engine/test/launcher.test.ts` (double de `wsl.exe` en local, vrai `wsl.exe` en CI : 2 sessions, commandes, fermeture complète, processus toujours vivants, ré-attachement par un nouveau moteur).
 
+### Installation guidée (« Installer pour moi »)
+
+`apps/desktop/src/main/wsl/wsl-installer.ts` (+ `wsl-install-runner.ts`, `WslInstallPanel.tsx`). Jamais au démarrage, jamais sans la confirmation de l'utilisateur (`confirm: true`, schéma strict) ; Ubuntu uniquement ; ne touche aucune distribution existante.
+
+1. `wsl --install --no-launch -d Ubuntu` (avec UAC via PowerShell `-Verb RunAs` si WSL est absent). Code 3010/1641, ou échec de l'étape suivante juste après : « redémarrage nécessaire », mémorisé dans `<userData>/wsl-install-state.json` ; l'utilisateur clique sur « Continuer l'installation » après le redémarrage (rien ne reprend seul).
+2. `ubuntu.exe install --root`, puis un utilisateur Linux nommé d'après le compte Windows et défini par défaut (sinon root reste par défaut).
+3. `apt-get update` / `apt-get install -y tmux` en root.
+
+Puis détection, démarrage du moteur et réconciliation. Hook de test : `TERMHUB_WSL_SETUP_FAKE=<problème>`.
+
+Vérifié : logique (tests unitaires avec faux exécuteur), UI (Playwright macOS, hook), et **l'étape tmux contre un vrai `wsl.exe`** en CI. **Non vérifié** : l'installation depuis zéro de WSL/Ubuntu, l'UAC, le redémarrage (impossible sur un runner hébergé).
+
 Limites W1 : agents (Claude/Codex), historique shell zsh, ouverture de chemins et notifications restent à faire (W2+) ; le shell par défaut est `bash -l` de la distribution.
