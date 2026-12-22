@@ -96,7 +96,8 @@ export function probe(
 ): Promise<ProbeResult> {
   return runProbe(executable, args, {
     env: { ...environment.env, NO_COLOR: '1' },
-    cwd: os.homedir(),
+    cwd: environment.launcher ? undefined : os.homedir(),
+    ...(environment.launcher ? { launcher: environment.launcher } : {}),
     timeoutMs: options.timeoutMs,
     maxBuffer: options.maxBuffer,
   });

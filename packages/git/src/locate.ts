@@ -43,7 +43,7 @@ async function isExecutableFile(file: string): Promise<boolean> {
 async function findOnPath(pathDirs: readonly string[]): Promise<string | null> {
   for (const dir of pathDirs) {
     if (!path.isAbsolute(dir)) continue;
-    const candidate = path.join(dir, 'git');
+    const candidate = path.join(dir, process.platform === 'win32' ? 'git.exe' : 'git');
     if (await isExecutableFile(candidate)) return candidate;
   }
   return null;

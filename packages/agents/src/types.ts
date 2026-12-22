@@ -16,8 +16,20 @@ export interface CommandSpec {
   args: readonly string[];
 }
 
+/**
+ * Runs programs somewhere else than this process's machine view (Windows:
+ * `wsl.exe -d <distro> --exec`). Executables found through it are Linux
+ * paths; this process never stats them.
+ */
+export interface ExecLauncher {
+  file: string;
+  prefixArgs: readonly string[];
+}
+
 /** Environment used to find and probe executables (the user's login-shell PATH). */
 export interface AgentEnvironment {
+  /** When set, executables live behind this launcher (WSL): find/probe go through it. */
+  launcher?: ExecLauncher;
   /** PATH entries in order (absolute directories). */
   pathDirs: readonly string[];
   /** Full env for probing `--version` / `--help` (PATH included). */

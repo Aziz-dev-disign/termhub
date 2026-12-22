@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ImportDevDataResult, IpcResult, TermHubApi, Unsubscribe } from '@termhub/shared';
+import type { ImportDevDataResult, IpcResult, TermHubApi, Unsubscribe, WslInstallStatus } from '@termhub/shared';
 
 import { fromThrown, preloadMissing, toAppError, type AppError } from '@renderer/lib/app-error';
 import { offerFromCandidate, type ImportCounts, type TmuxRecheckState } from '@renderer/lib/onboarding';
@@ -33,10 +33,14 @@ interface OnboardingState {
   importOffer: ImportOfferState;
   /** Skipped or completed during this launch: never offered again until relaunch. */
   importHandled: boolean;
+  /** Windows: guided WSL installation (null until Main answered; stays null elsewhere). */
+  wslInstall: WslInstallStatus | null;
 
   /** Asks Main for an import candidate once; hides the offer when a project appears. Returns the cleanup. */
   init: () => Unsubscribe;
   recheckTmux: () => Promise<void>;
+  /** Windows: the user confirmed the guided installation. */
+  installWsl: () => Promise<void>;
   dismissTmuxFoundNotice: () => void;
   skipImport: () => void;
   confirmImport: () => Promise<void>;
@@ -61,9 +65,23 @@ export const useOnboardingStore = create<OnboardingState>()((set, get) => ({
   tmuxFoundNoticeDismissed: false,
   importOffer: { phase: 'hidden' },
   importHandled: false,
+  wslInstall: null,
 
   init: () => {
     let disposed = false;
+    const applyWsl = (status: WslInstallStatus): void => {
+      const was = get().wslInstall?.phase;
+      set({ wslInstall: status });
+      // Main already started the engine; refresh what the screen shows.
+      if (status.phase === 'done' && was !== 'done') void get().recheckTmux();
+    };
+    void invoke((api) => api.system.getWslInstall()).then((r) => {
+      if (!disposed && r.ok) applyWsl(r.data);
+    });
+    const api = getTermHubApi();
+    const unsubscribeWsl = api?.system.onWslInstallChanged((status) => {
+      if (!disposed) applyWsl(status);
+    });
     void (async () => {
       const result = await invoke((api) => api.system.getImportCandidate());
       if (disposed || get().importHandled || get().importOffer.phase !== 'hidden') return;
@@ -87,6 +105,7 @@ export const useOnboardingStore = create<OnboardingState>()((set, get) => ({
     });
     return () => {
       disposed = true;
+      unsubscribeWsl?.();
       unsubscribe();
     };
   },
@@ -110,6 +129,11 @@ export const useOnboardingStore = create<OnboardingState>()((set, get) => ({
       useSessionsStore.getState().load(),
       useUnreadableRecordsStore.getState().load(),
     ]);
+  },
+
+  installWsl: async () => {
+    const result = await invoke((api) => api.system.installWsl({ confirm: true }));
+    if (result.ok) set({ wslInstall: result.data });
   },
 
   dismissTmuxFoundNotice: () => set({ tmuxFoundNoticeDismissed: true }),

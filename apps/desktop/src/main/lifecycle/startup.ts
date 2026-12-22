@@ -1,5 +1,5 @@
 import { chmod, stat } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import { basename, join } from 'node:path';
 import { app, BrowserWindow, dialog, nativeTheme, net, shell } from 'electron';
 import {
@@ -9,6 +9,7 @@ import {
   createSkillsEngine,
   defaultCodexFallbackDirs,
   defaultSkillRoots,
+  detectShell,
   quoteCommandLine,
   resolveAgentEnvironment,
   type SkillsEngine,
@@ -24,6 +25,7 @@ import {
   type UiAppearanceState,
   type WorkspacePreferences,
   type UpdateStatus,
+  type WslInstallStatus,
 } from '@termhub/shared';
 import {
   buildTmuxConfig,
@@ -79,6 +81,12 @@ import {
   type TestHooks,
 } from '../test-hooks';
 import { createMainWindow } from '../window';
+import { fakeWslEnvironment, toSetupError } from '../wsl/wsl-engine';
+import { WslRuntime } from '../wsl/wsl-runtime';
+import { wslClaudeProjectsDir, wslSkillRoots } from '../wsl/wsl-roots';
+import { createFileStateStore, defaultInstallRunner } from '../wsl/wsl-install-runner';
+import { WslInstaller } from '../wsl/wsl-installer';
+import { detectWslEnvironment } from '../wsl/wsl-environment';
 import { applyDevDockIcon } from './dock-icon';
 import { installProcessErrorHandlers } from './process-errors';
 import { removeStaleImportFiles } from './stale-import-files';
@@ -279,8 +287,19 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
   });
   database.open();
 
+  // Windows: everything that must reach into the WSL distribution shares one lazy setup.
+  const wslRuntime = process.platform === 'win32' && !hooks.wslSetupFake ? new WslRuntime({ configuredDistro: config.wslDistro }) : null;
+
   const terminal = new TerminalService({
-    createEngine: () => createConfiguredEngine(config, hooks),
+    createEngine: () => createConfiguredEngine(config, hooks, wslRuntime),
+    ...(wslRuntime
+      ? {
+          baseSessionEnv: async (): Promise<Record<string, string>> => {
+            const { env } = await agentRegistry.environment();
+            return env.PATH && !/[\0\r\n]/.test(env.PATH) ? { PATH: env.PATH } : {};
+          },
+        }
+      : {}),
   });
 
   // Post-MVP update notice. Supported in the packaged app; in a development
@@ -324,7 +343,11 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
       createClaudeCodeAdapter(),
       createCodexAdapter({ fallbackDirs: hooks.agentDisableFallback ? [] : defaultCodexFallbackDirs(homedir(), {}) }),
     ],
-    resolveEnvironment: () => resolveAgentEnvironment({ baseEnv: agentBaseEnv(app.isPackaged) }),
+    // Windows: agents are detected and launched INSIDE the WSL distribution (never the Windows installs).
+    resolveEnvironment: wslRuntime
+      ? async () => resolveAgentEnvironment({ launcher: (await wslRuntime.get()).launcher })
+      : () => resolveAgentEnvironment({ baseEnv: agentBaseEnv(app.isPackaged) }),
+    ...(wslRuntime ? { detectShell: async () => detectShell({ launcher: (await wslRuntime.get()).launcher }) } : {}),
   });
   const agents = new AgentService({
     registry: agentRegistry,
@@ -346,7 +369,8 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
   // by the agent registry; TERMHUB_GIT_PATH is a test-only override. One
   // client (git located once) serves the status and the changes explorer.
   const gitClient = createGitClient({
-    resolveEnvironment: () => agentRegistry.environment(),
+    // Windows: git runs on the Windows side against the Windows project folders (Git for Windows).
+    resolveEnvironment: wslRuntime ? () => Promise.resolve(hostGitEnvironment()) : () => agentRegistry.environment(),
     explicitPath: hooks.gitPath,
   });
 
@@ -367,7 +391,14 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
   skills = new SkillsService({
     database,
     engine: lazySkillsEngine(),
-    roots: hooks.skillsRootsFake ?? defaultSkillRoots(agentBaseEnv(app.isPackaged)),
+    roots:
+      hooks.skillsRootsFake ??
+      (wslRuntime
+        ? () => {
+            const wsl = wslRuntime.peek();
+            return wsl ? wslSkillRoots(wsl) : defaultSkillRoots(agentBaseEnv(app.isPackaged));
+          }
+        : defaultSkillRoots(agentBaseEnv(app.isPackaged))),
     git: gitClient,
     listAgents: () => agentRegistry.list(),
     logger: createLogger('skills'),
@@ -390,12 +421,37 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
         .catch(() => null),
   });
 
-  const claudeUsage = new ClaudeUsageService({ database });
+  const claudeUsage = new ClaudeUsageService({
+    database,
+    // Windows: Claude Code runs in WSL; its transcripts live in the distribution and are keyed by the Linux path.
+    ...(wslRuntime
+      ? {
+          claudeProjectsDir: () => {
+            const wsl = wslRuntime.peek();
+            if (!wsl) throw new Error('WSL is not ready');
+            return wslClaudeProjectsDir(wsl);
+          },
+          agentPath: (cwd: string) => {
+            const wsl = wslRuntime.peek();
+            if (!wsl) throw new Error('WSL is not ready');
+            return wsl.mapper.toWsl(cwd);
+          },
+        }
+      : {}),
+  });
 
   const shellHistory = new ShellHistoryService({
     rootDir: app.getPath('userData'),
     sessionPrefix: config.sessionPrefix,
     logger: createLogger('shell-history'),
+    ...(wslRuntime
+      ? {
+          wsl: {
+            mapper: () => wslRuntime.peek()?.mapper ?? null,
+            shell: async () => detectShell({ launcher: (await wslRuntime.get()).launcher }),
+          },
+        }
+      : {}),
   });
   const sessions = new SessionService({
     database,
@@ -406,6 +462,8 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     broadcast: broadcastSessionsChanged,
     logger: createLogger('sessions'),
   });
+
+  const tmuxRecheck = new TmuxRecheck({ terminal, systemInfo, sessions, logger: createLogger('terminal') });
 
   return {
     config,
@@ -427,7 +485,23 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     records: new UnreadableRecordsService({ database, sessions, logger: createLogger('database') }),
     agents,
     // Phase 10: "Check again" on the tmux onboarding screen (no relaunch).
-    tmuxRecheck: new TmuxRecheck({ terminal, systemInfo, sessions, logger: createLogger('terminal') }),
+    tmuxRecheck,
+    wslRuntime,
+    // Windows: guided WSL + Ubuntu + tmux installation, only after an explicit confirmation.
+    wslInstaller: new WslInstaller({
+      runner: defaultInstallRunner,
+      state: createFileStateStore(join(app.getPath('userData'), 'wsl-install-state.json')),
+      detect: () =>
+        hooks.wslSetupFake ? Promise.resolve(fakeWslEnvironment(hooks.wslSetupFake)) : detectWslEnvironment({ configuredDistro: config.wslDistro }),
+      windowsUser: userInfo().username,
+      logger: createLogger('wsl'),
+      broadcast: broadcastWslInstallChanged,
+      onInstalled: async () => {
+        await tmuxRecheck.recheck();
+        // The agents are looked up in the new distribution.
+        await agentRegistry.list({ refresh: true });
+      },
+    }),
     // Phase 10: one-time import of the development build's data (empty database only).
     devImport: new DevDataImportService({
       sourcePath: resolveImportSource(hooks),
@@ -569,6 +643,23 @@ function broadcastUpdatesChanged(status: UpdateStatus): void {
   }
 }
 
+/** Windows host PATH (`;`-separated) for git.exe: unlike the agents, git reads the Windows project folders. */
+function hostGitEnvironment(): { pathDirs: string[]; env: Record<string, string> } {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) if (typeof value === 'string') env[key] = value;
+  const raw = env['Path'] ?? env['PATH'] ?? '';
+  return { pathDirs: raw.split(';').map((d) => d.trim()).filter((d) => d.length > 0), env };
+}
+
+/** Windows: `system:wsl-install-changed` to every window. */
+function broadcastWslInstallChanged(status: WslInstallStatus): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    const contents = window.webContents;
+    if (contents.isDestroyed()) continue;
+    contents.send(EventChannel.WslInstallChanged, status);
+  }
+}
+
 /** Settings lot 2: `appearance:changed` (full state) to every window (all are created by us and trusted). */
 function broadcastAppearanceChanged(state: AppearanceState): void {
   for (const window of BrowserWindow.getAllWindows()) {
@@ -636,20 +727,39 @@ const engineLog = createLogger('terminal-engine');
  * - any other ensureServer failure -> logged, the engine is still used
  *   (every tmux invocation passes `-f <config>` anyway).
  */
-async function createConfiguredEngine(config: AppConfig, hooks: TestHooks): Promise<TerminalEngine> {
+async function createConfiguredEngine(config: AppConfig, hooks: TestHooks, wslRuntime: WslRuntime | null): Promise<TerminalEngine> {
   const configFile = join(app.getPath('userData'), TMUX_CONFIG_FILE_NAME);
-  const { changed } = await writeTmuxConfigFile(configFile, buildTmuxConfig());
+  // Windows: tmux runs in WSL, which reads its own terminfo (not the host's).
+  const onWindows = wslRuntime !== null;
+  const { changed } = await writeTmuxConfigFile(
+    configFile,
+    buildTmuxConfig(onWindows ? { defaultTerminal: 'screen-256color' } : {}),
+  );
   engineLog.info(changed ? 'tmux config written' : 'tmux config up to date', { configFile: basename(configFile) });
 
-  // TERMHUB_TMUX_PATH (tests only, never set when packaged): not absolute / not
-  // an executable file -> TmuxNotFoundError (TMUX_NOT_FOUND).
-  const tmuxPath = hooks.tmuxPath === undefined ? undefined : await resolveExplicitTmuxPath(hooks.tmuxPath);
-  const engine = createTerminalEngine({
-    socketName: config.socketName,
-    sessionPrefix: config.sessionPrefix,
-    configFile,
-    ...(tmuxPath ? { tmuxPath } : {}),
-  });
+  if (hooks.wslSetupFake) throw toSetupError(fakeWslEnvironment(hooks.wslSetupFake));
+  let engine: TerminalEngine;
+  if (onWindows) {
+    // Throws WslSetupError (TMUX_NOT_FOUND + setup guide) when WSL/Ubuntu/tmux is missing.
+    const wsl = await wslRuntime.get();
+    engineLog.info('WSL engine', { distro: wsl.distro, wslVersion: wsl.wslVersion });
+    engine = createTerminalEngine({
+      socketName: config.socketName,
+      sessionPrefix: config.sessionPrefix,
+      configFile: wsl.mapper.toWsl(configFile),
+      ...wsl.engineOptions,
+    });
+  } else {
+    // TERMHUB_TMUX_PATH (tests only, never set when packaged): not absolute / not
+    // an executable file -> TmuxNotFoundError (TMUX_NOT_FOUND).
+    const tmuxPath = hooks.tmuxPath === undefined ? undefined : await resolveExplicitTmuxPath(hooks.tmuxPath);
+    engine = createTerminalEngine({
+      socketName: config.socketName,
+      sessionPrefix: config.sessionPrefix,
+      configFile,
+      ...(tmuxPath ? { tmuxPath } : {}),
+    });
+  }
   try {
     await engine.ensureServer();
     engineLog.info('tmux server ready', { socketName: config.socketName });

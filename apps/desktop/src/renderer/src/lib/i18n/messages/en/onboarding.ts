@@ -26,6 +26,34 @@ export const onboarding = {
     checking: 'Checking…',
     checkAgain: 'Check again',
     dismiss: 'Dismiss',
+    wsl: {
+      title: 'TermHub needs WSL and tmux',
+      description:
+        'On Windows, every TermHub session runs in tmux inside WSL (Windows Subsystem for Linux), which keeps it alive when you close a tab or quit TermHub. TermHub installs nothing by itself: run the commands below in a Windows terminal (PowerShell), then check again.',
+      problems: {
+        'wsl-missing': 'WSL is not installed',
+        'no-distro': 'WSL has no Linux distribution',
+        'distro-not-found': 'Ubuntu was not found in WSL',
+        'distro-unavailable': 'The WSL distribution could not be started',
+        'tmux-missing': 'tmux is missing in the WSL distribution',
+      },
+      commandsStep: 'Run these commands, in order',
+      restartHint: 'Installing WSL may ask for a restart of Windows.',
+      installButton: 'Install for me',
+      installIntro: 'TermHub can do these steps for you. Nothing starts until you confirm.',
+      installWillDo: [
+        'Install WSL and Ubuntu from Microsoft (a few hundred MB). Windows asks for administrator approval and may need a restart.',
+        'Prepare Ubuntu with a regular Linux user named after your Windows account.',
+        'Install tmux in Ubuntu.',
+      ],
+      installConfirm: 'Confirm and install',
+      installCancel: 'Cancel',
+      installContinue: 'Continue installation',
+      installRunning: 'Installing…',
+      installSteps: { wsl: 'WSL', distro: 'Ubuntu', init: 'Prepare Ubuntu', tmux: 'tmux' },
+      installNeedsRestart: 'Restart needed',
+      installFailed: 'Installation stopped',
+    },
   },
 
   // components/onboarding/CopyableCommand.tsx

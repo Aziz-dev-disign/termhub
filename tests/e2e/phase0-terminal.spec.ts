@@ -175,7 +175,7 @@ test('renderer is sandboxed: no Node, minimal window.termhub API', async () => {
   expect(probe.apiKeys).toEqual(['agents', 'appearance', 'changes', 'commands', 'edit', 'general', 'git', 'inspector', 'language', 'menu', 'projects', 'records', 'sessions', 'shellHistory', 'skills', 'system', 'terminal', 'terminalArt', 'uiAppearance', 'updates', 'workspace', 'workspacePreferences']);
   // Phase 8 added system.recoverDatabase (explicit, confirmed, Zod-validated in Main)
   // and `records` (list / confirmed removal of unreadable rows).
-  expect(probe.systemKeys).toEqual(['getImportCandidate', 'getInfo', 'importDevData', 'recheckTmux', 'recoverDatabase']);
+  expect(probe.systemKeys).toEqual(['getImportCandidate', 'getInfo', 'getWslInstall', 'importDevData', 'installWsl', 'onWslInstallChanged', 'recheckTmux', 'recoverDatabase']);
   expect(probe.terminalKeys).toEqual(
     [
       // Phase 3 added ack (flow control), getSessionInfo and killSession.

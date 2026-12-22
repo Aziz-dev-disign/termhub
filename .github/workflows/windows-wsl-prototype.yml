@@ -1,0 +1,70 @@
+# W1 prototype: does the tmux control-mode protocol work through wsl.exe?
+# Runs scripts/windows/wsl-control-prototype.mjs against a real wsl.exe.
+# NOTE: GitHub-hosted Windows runners cannot run WSL2 (no nested
+# virtualization): this job uses WSL1. The wsl.exe stdio relay, argv
+# conversion and process lifecycle are the same; WSL2-specific behaviour
+# (idle shutdown, /mnt performance) is NOT covered here.
+name: Windows WSL prototype
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows-w1-wsl-engine]
+    paths:
+      - scripts/windows/**
+      - packages/terminal-engine/**
+      - apps/desktop/src/main/wsl/**
+      - packages/agents/**
+      - .github/workflows/windows-wsl-prototype.yml
+permissions:
+  contents: read
+jobs:
+  prototype:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: Vampire/setup-wsl@v6
+        with:
+          distribution: Ubuntu-24.04
+          wsl-version: 1
+          additional-packages: tmux
+      - name: Environment
+        shell: pwsh
+        run: |
+          wsl.exe -l -v
+          wsl.exe -d Ubuntu-24.04 --exec uname -a
+          wsl.exe -d Ubuntu-24.04 --exec tmux -V
+          node --version
+      - name: Prototype
+        shell: pwsh
+        run: node scripts/windows/wsl-control-prototype.mjs --wsl wsl.exe --distro Ubuntu-24.04 --report prototype-report.json
+      - name: Install dependencies (no native build)
+        shell: pwsh
+        run: npm ci --ignore-scripts
+      - name: Engine through the real wsl.exe (founding scenario)
+        shell: pwsh
+        env:
+          TERMHUB_TEST_WSL: Ubuntu-24.04
+        run: npx vitest run packages/terminal-engine/test/launcher.test.ts
+      - name: Agents inside the distribution (real wsl.exe)
+        shell: pwsh
+        env:
+          TERMHUB_TEST_WSL: Ubuntu-24.04
+        run: npx vitest run packages/agents/test/launcher.test.ts
+      - name: Guided installation, tmux step (real wsl.exe, tmux removed first)
+        shell: pwsh
+        env:
+          TERMHUB_TEST_WSL_INSTALL: Ubuntu-24.04
+        run: |
+          wsl.exe -d Ubuntu-24.04 -u root --exec tmux kill-server 2>$null
+          wsl.exe -d Ubuntu-24.04 -u root --exec apt-get remove -y tmux
+          npx vitest run apps/desktop/src/main/wsl/wsl-installer.real.test.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wsl-prototype-report
+          path: prototype-report.json
+          if-no-files-found: ignore

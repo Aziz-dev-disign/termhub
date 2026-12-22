@@ -167,6 +167,10 @@ export const InvokeChannel = {
   RecordsDeleteUnreadable: 'records:delete-unreadable',
   // Phase 10 — packaged app onboarding
   SystemRecheckTmux: 'system:recheck-tmux',
+  /** Windows: snapshot of the guided WSL/Ubuntu/tmux installation. */
+  SystemGetWslInstall: 'system:get-wsl-install',
+  /** Windows: starts the installation (explicit confirmation required). */
+  SystemInstallWsl: 'system:install-wsl',
   SystemGetImportCandidate: 'system:get-import-candidate',
   SystemImportDevData: 'system:import-dev-data',
   // Post-MVP — "new version available" notice
@@ -220,6 +224,8 @@ export const EventChannel = {
   MenuCommand: 'menu:command',
   /** Post-MVP: the update check status changed (payload: UpdateStatus). */
   UpdatesChanged: 'updates:changed',
+  /** Windows: the guided installation progressed (payload: WslInstallStatus). */
+  WslInstallChanged: 'system:wsl-install-changed',
   /** Settings lot 2: appearance state changed (payload: AppearanceState), sent to every window. */
   AppearanceChanged: 'appearance:changed',
   /** Settings lot 3: General state changed (payload: GeneralState), sent to every window. */
@@ -982,12 +988,47 @@ export type DatabaseStatus =
       recoverable: boolean;
     };
 
+/**
+ * Windows: what is missing for the WSL engine and the commands the user can
+ * run themselves (TermHub never installs anything). Built by Main, so the
+ * Renderer holds no Windows/WSL logic.
+ */
+export interface SetupGuide {
+  problem: 'wsl-missing' | 'no-distro' | 'distro-not-found' | 'distro-unavailable' | 'tmux-missing';
+  /** Distribution concerned, null when none was identified. */
+  distro: string | null;
+  /** Commands to copy into a Windows terminal, in order. */
+  commands: string[];
+  /** True when TermHub can do it for the user (after an explicit confirmation). */
+  installable: boolean;
+}
+
+/**
+ * Guided installation of WSL + Ubuntu + tmux (Windows). Never starts without
+ * the user's explicit confirmation (`InstallWslRequest`).
+ */
+export const InstallWslRequestSchema = z.object({ confirm: z.literal(true) }).strict();
+export type InstallWslRequest = z.infer<typeof InstallWslRequestSchema>;
+export type WslInstallStepId = 'wsl' | 'distro' | 'init' | 'tmux';
+export interface WslInstallStep {
+  id: WslInstallStepId;
+  state: 'pending' | 'running' | 'done' | 'failed' | 'skipped';
+}
+export interface WslInstallStatus {
+  phase: 'idle' | 'running' | 'needs-restart' | 'done' | 'failed';
+  steps: WslInstallStep[];
+  /** Last output lines (sanitized, no secrets). */
+  log: string[];
+  /** Fixed, user-facing explanation when phase is failed / needs-restart. */
+  message: string | null;
+}
+
 export interface SystemInfo {
   appVersion: string;
   platform: string;
   arch: string;
   versions: { electron: string; node: string; chrome: string };
-  tmux: { available: true; path: string; version: string } | { available: false; reason: string };
+  tmux: { available: true; path: string; version: string } | { available: false; reason: string; setup?: SetupGuide };
   socketName: string;
   database: DatabaseStatus;
 }
@@ -1206,6 +1247,11 @@ export interface TermHubApi {
      * Returns the updated SystemInfo (tmux.available tells the outcome).
      */
     recheckTmux(): Promise<IpcResult<SystemInfo>>;
+    /** Windows: current state of the guided WSL installation. */
+    getWslInstall(): Promise<IpcResult<WslInstallStatus>>;
+    /** Windows: starts it (resolves with the first status; progress arrives through onWslInstallChanged). */
+    installWsl(req: InstallWslRequest): Promise<IpcResult<WslInstallStatus>>;
+    onWslInstallChanged(listener: (status: WslInstallStatus) => void): Unsubscribe;
     getImportCandidate(): Promise<IpcResult<ImportCandidate>>;
     importDevData(req: ImportDevDataRequest): Promise<IpcResult<ImportDevDataResult>>;
   };

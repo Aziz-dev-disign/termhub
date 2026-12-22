@@ -26,6 +26,7 @@ const ALL_HOOKS: NodeJS.ProcessEnv = {
   TERMHUB_SYSTEM_LANGUAGES_FAKE: 'fr-FR,en-US',
   TERMHUB_REVEAL_FAKE: '1',
   TERMHUB_SKILLS_ROOTS_FAKE: SKILLS_DIR,
+  TERMHUB_WSL_SETUP_FAKE: 'tmux-missing',
 };
 
 describe('test hooks (Phase 10, L5)', () => {
@@ -51,6 +52,7 @@ describe('test hooks (Phase 10, L5)', () => {
       systemAppearanceFake: 'light',
       systemLanguagesFake: ['fr-FR', 'en-US'],
       revealFake: true,
+      wslSetupFake: 'tmux-missing',
       skillsRootsFake: {
         home: join(SKILLS_DIR, 'home'),
         etcRoot: join(SKILLS_DIR, 'etc'),

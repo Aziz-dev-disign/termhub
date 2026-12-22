@@ -1,4 +1,4 @@
-import { ImportDevDataRequestSchema, InvokeChannel, RecoverDatabaseRequestSchema } from '@termhub/shared';
+import { ImportDevDataRequestSchema, InstallWslRequestSchema, InvokeChannel, RecoverDatabaseRequestSchema } from '@termhub/shared';
 import type { AppContext } from '../services/app-context';
 import type { MainIpcRegistrar } from './index';
 
@@ -15,6 +15,9 @@ export function registerSystemHandlers(ipc: MainIpcRegistrar, ctx: AppContext): 
   ipc.handleInvoke(InvokeChannel.SystemRecoverDatabase, RecoverDatabaseRequestSchema, () => ctx.recovery.recover());
   // Phase 10: "Check again" on the tmux onboarding screen. No payload.
   ipc.handleInvoke(InvokeChannel.SystemRecheckTmux, null, () => ctx.tmuxRecheck.recheck());
+  // Windows: guided WSL installation. `confirm: true` only (strict): the user confirmed in the dialog.
+  ipc.handleInvoke(InvokeChannel.SystemGetWslInstall, null, () => ctx.wslInstaller.getStatus());
+  ipc.handleInvoke(InvokeChannel.SystemInstallWsl, InstallWslRequestSchema, () => ctx.wslInstaller.start());
   // Phase 10: the source location is decided by Main only; the renderer only
   // learns whether an import is possible and the counts.
   ipc.handleInvoke(InvokeChannel.SystemGetImportCandidate, null, () => ctx.devImport.getCandidate());

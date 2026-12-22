@@ -17,6 +17,8 @@ export interface AppConfig {
   /** Effective tmux socket name (`tmux -L <socketName>`). */
   socketName: string;
   sessionPrefix: string;
+  /** Windows: WSL distribution chosen explicitly (TERMHUB_WSL_DISTRO); null = automatic (Ubuntu). */
+  wslDistro: string | null;
   /** Vite dev server URL, only set for unpackaged dev runs. */
   devServerUrl: URL | null;
 }
@@ -36,6 +38,15 @@ function resolveSocketName(isPackaged: boolean, env: NodeJS.ProcessEnv): string 
     throw new InvalidConfigError('TERMHUB_TMUX_SOCKET must match ^[A-Za-z0-9_-]{1,64}$');
   }
   return override;
+}
+
+const WSL_DISTRO_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+function resolveWslDistro(env: NodeJS.ProcessEnv): string | null {
+  const raw = env['TERMHUB_WSL_DISTRO'];
+  if (raw === undefined || raw === '') return null;
+  if (!WSL_DISTRO_PATTERN.test(raw)) throw new InvalidConfigError('TERMHUB_WSL_DISTRO is not a valid distribution name');
+  return raw;
 }
 
 /** Only a loopback http(s) URL is accepted as dev server. */
@@ -59,6 +70,7 @@ export function loadAppConfig(isPackaged: boolean, env: NodeJS.ProcessEnv = proc
   return {
     socketName: resolveSocketName(isPackaged, env),
     sessionPrefix: TMUX_SESSION_PREFIX,
+    wslDistro: resolveWslDistro(env),
     devServerUrl: resolveDevServerUrl(isPackaged, env),
   };
 }

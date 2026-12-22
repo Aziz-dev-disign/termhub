@@ -11,6 +11,7 @@ import {
   type TerminalDetachedEvent,
   type TerminalErrorEvent,
   type TerminalExitedEvent,
+  type SetupGuide,
   type TmuxSessionDetails,
   type TmuxSessionInfo,
   type WriteRequest,
@@ -80,6 +81,8 @@ export interface CreateTmuxSessionInput {
   rows: number;
   /** Extra environment for the initial process (shell integration). */
   env?: Readonly<Record<string, string>>;
+  /** Overrides the initial command (Windows/WSL shell history needs `bash --rcfile …`). */
+  command?: readonly string[];
 }
 
 export interface TerminalServiceOptions {
@@ -94,6 +97,12 @@ export interface TerminalServiceOptions {
    * engine default, i.e. the user's login shell. Tests pin `/bin/sh`.
    */
   sessionCommand?: readonly string[];
+  /**
+   * Environment added to every new session (Windows/WSL: the login-shell PATH of the
+   * distribution, so agents find `node` etc. like in the user's own terminal).
+   * Never throws: a failure only means no extra environment.
+   */
+  baseSessionEnv?: () => Promise<Readonly<Record<string, string>>>;
   /** Max clients per owner (renderer). Default MAX_TERMINAL_CLIENTS_PER_RENDERER. */
   maxClientsPerOwner?: number;
 }
@@ -125,7 +134,8 @@ export class TerminalService {
       return { available: true, path: info.path, version: info.version };
     } catch (err) {
       if (isTmuxNotFound(err)) {
-        return { available: false, reason: err.message || 'tmux was not found' };
+        const setup = (err as { setup?: SetupGuide }).setup;
+        return { available: false, reason: err.message || 'tmux was not found', ...(setup ? { setup } : {}) };
       }
       log.warn('tmux info failed', { error: describeError(err) });
       return { available: false, reason: 'tmux could not be queried' };
@@ -189,13 +199,15 @@ export class TerminalService {
    */
   async createTmuxSession(input: CreateTmuxSessionInput): Promise<string> {
     const engine = await this.getEngine();
+    const base = await (this.options.baseSessionEnv?.() ?? Promise.resolve({})).catch(() => ({}));
+    const env = { ...base, ...(input.env ?? {}) };
     const sessionName = await engine.createSession({
       id: input.id,
       cwd: input.cwd,
       cols: input.cols,
       rows: input.rows,
-      ...(input.env ? { env: input.env } : {}),
-      ...(this.options.sessionCommand ? { command: this.options.sessionCommand } : {}),
+      ...(Object.keys(env).length > 0 ? { env } : {}),
+      ...(input.command ? { command: input.command } : this.options.sessionCommand ? { command: this.options.sessionCommand } : {}),
     });
     log.info('tmux session created', { sessionName });
     return sessionName;

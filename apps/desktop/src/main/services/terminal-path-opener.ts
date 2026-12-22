@@ -12,10 +12,18 @@ const REVEAL_ONLY_EXTENSIONS = new Set([
   '.scpt', '.scptd', '.applescript', '.workflow', '.action', '.jar', '.exe', '.bat', '.cmd', '.msi', '.pl',
   '.py', '.rb', '.php', '.js', '.mjs', '.cjs', '.ts', '.jnlp', '.webloc', '.inetloc', '.url', '.fileloc', '.prefpane',
   '.saver', '.plugin', '.kext', '.service', '.xpc', '.framework', '.bundle', '.lnk', '.vbs', '.ps1', '.swift',
+  // Windows: the shell would run them (WSL files are opened from Windows too).
+  '.com', '.scr', '.reg', '.msc', '.hta', '.vbe', '.wsf', '.wsh', '.psm1', '.psd1', '.appx', '.msix', '.msp', '.cpl', '.gadget', '.chm', '.iso', '.vhd', '.vhdx', '.run', '.bin', '.appimage',
 ]);
 
 export interface TerminalPathOpenerDeps {
   home?: () => string;
+  /**
+   * Windows (WSL): turns the path as the shell printed it into the Windows path
+   * to open; null = refuse. Replaces the `~` expansion and the absolute check of
+   * the host.
+   */
+  translate?: (rawPath: string) => string | null;
   /** `null` when the path does not exist. */
   inspect?: (path: string) => Promise<{ isFile: boolean; isDirectory: boolean; executable: boolean } | null>;
   openPath: (path: string) => Promise<string>;
@@ -42,8 +50,12 @@ async function defaultInspect(path: string): Promise<{ isFile: boolean; isDirect
  */
 export async function openTerminalPath(rawPath: string, deps: TerminalPathOpenerDeps): Promise<OpenTerminalPathResult> {
   if (rawPath.includes('\0')) return { outcome: 'refused' };
-  const expanded = rawPath === '~' || rawPath.startsWith('~/') ? (deps.home ?? homedir)() + rawPath.slice(1) : rawPath;
-  if (!isAbsolute(expanded)) return { outcome: 'refused' };
+  const expanded = deps.translate
+    ? deps.translate(rawPath)
+    : rawPath === '~' || rawPath.startsWith('~/')
+      ? (deps.home ?? homedir)() + rawPath.slice(1)
+      : rawPath;
+  if (expanded === null || !isAbsolute(expanded)) return { outcome: 'refused' };
   const path = resolve(expanded);
 
   const info = await (deps.inspect ?? defaultInspect)(path);

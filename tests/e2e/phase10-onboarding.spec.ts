@@ -528,3 +528,51 @@ test('a source migrated by a newer TermHub is neither offered nor imported; noth
   expect(dirListing(newerDir)).toEqual(newerListing);
   expect(b.logs.join('')).not.toContain(newerDir);
 });
+
+// ---------------------------------------------------------------------------
+// Windows (W1): the WSL guide and the guided installation, simulated with the
+// TERMHUB_WSL_SETUP_FAKE hook. On macOS wsl.exe / powershell.exe do not exist,
+// so confirming the installation can only fail cleanly: nothing is changed.
+// ---------------------------------------------------------------------------
+
+test('Windows guide: WSL missing shows the commands and an explicit, confirmed "Install for me"', async () => {
+  const userDataDir = tempDir('ud-wslguide-');
+  const { page } = await launch(userDataDir, { TERMHUB_WSL_SETUP_FAKE: 'wsl-missing' });
+
+  const screen = page.getByTestId('tmux-missing-screen');
+  await expect(screen).toBeVisible({ timeout: 15_000 });
+  await expect(screen).toContainText('TermHub needs WSL and tmux');
+  await expect(screen).toContainText('WSL is not installed');
+  await expect(screen.locator('code', { hasText: 'wsl --install -d Ubuntu' })).toBeVisible();
+  // The macOS steps are not shown.
+  await expect(screen).not.toContainText('Homebrew');
+
+  // Nothing starts before the confirmation.
+  await page.getByTestId('wsl-install-btn').click();
+  const confirm = page.getByTestId('wsl-install-confirm');
+  await expect(confirm).toContainText('Nothing starts until you confirm');
+  await expect(confirm).toContainText('administrator approval');
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirm).toBeHidden();
+  await expect(page.getByTestId('wsl-install-progress')).toBeHidden();
+
+  // Confirming runs it; here (no Windows) it fails cleanly and says so.
+  await page.getByTestId('wsl-install-btn').click();
+  await page.getByTestId('wsl-install-confirm-btn').click();
+  const result = page.getByTestId('wsl-install-result');
+  await expect(result).toHaveAttribute('data-phase', /failed|needs-restart/, { timeout: 30_000 });
+  await expect(page.getByTestId('wsl-install-btn')).toBeVisible();
+});
+
+test('Windows guide: tmux missing in Ubuntu offers the apt commands; an unstartable distribution offers no installer', async () => {
+  const missing = await launch(tempDir('ud-wsltmux-'), { TERMHUB_WSL_SETUP_FAKE: 'tmux-missing' });
+  const screen = missing.page.getByTestId('tmux-missing-screen');
+  await expect(screen).toContainText('tmux is missing in the WSL distribution', { timeout: 15_000 });
+  await expect(screen.locator('code', { hasText: 'apt-get install -y tmux' })).toBeVisible();
+  await expect(missing.page.getByTestId('wsl-install-btn')).toBeVisible();
+  await quit(missing);
+
+  const unavailable = await launch(tempDir('ud-wslunavail-'), { TERMHUB_WSL_SETUP_FAKE: 'distro-unavailable' });
+  await expect(unavailable.page.getByTestId('tmux-missing-screen')).toContainText('could not be started', { timeout: 15_000 });
+  await expect(unavailable.page.getByTestId('wsl-install-btn')).toHaveCount(0);
+});

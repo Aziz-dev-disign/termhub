@@ -107,3 +107,25 @@ describe('resolveExplicitTmuxPath (test hook TERMHUB_TMUX_PATH)', () => {
     await expect(resolveExplicitTmuxPath(path.join(dir, 'missing'))).rejects.toThrow(TMUX_NOT_FOUND_MESSAGE);
   });
 });
+
+describe('TmuxLauncher (spawnSpec)', () => {
+  it('wraps the tmux command line without a shell and sets the inner environment through env(1)', async () => {
+    const { createTmuxRunner } = await import('../src/tmux-cli');
+    const runner = createTmuxRunner('tmux', 'sock', '/mnt/c/a b/tmux.conf', {
+      file: 'wsl.exe',
+      prefixArgs: ['-d', 'Ubuntu', '--exec'],
+      innerEnv: { TERM: 'xterm-256color', LANG: 'C.UTF-8' },
+    });
+    expect(runner.spawnSpec(['-C', 'attach-session', '-t', '=x'])).toMatchObject({
+      file: 'wsl.exe',
+      args: ['-d', 'Ubuntu', '--exec', 'env', 'TERM=xterm-256color', 'LANG=C.UTF-8', 'tmux', '-L', 'sock', '-f', '/mnt/c/a b/tmux.conf', '-u', '-C', 'attach-session', '-t', '=x'],
+    });
+  });
+
+  it('without a launcher the command line is the plain tmux one', async () => {
+    const { createTmuxRunner } = await import('../src/tmux-cli');
+    const spec = createTmuxRunner('/usr/bin/tmux', 'sock').spawnSpec(['ls']);
+    expect(spec.file).toBe('/usr/bin/tmux');
+    expect(spec.args).toEqual(['-L', 'sock', '-u', 'ls']);
+  });
+});
