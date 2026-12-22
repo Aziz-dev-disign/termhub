@@ -313,7 +313,7 @@ Référence : `docs/WINDOWS_SUPPORT_EVALUATION.md` (plan par lots W0 à W4) et
 -   Décision validée : **tmux dans WSL2**, pas de second moteur natif
     (ConPTY). Le client de contrôle est lancé par
     `wsl.exe -d <distro> --exec tmux -L <socket> -C attach-session ...`.
--   `tmux-cli.ts` est le seul point à adapter (argv préfixé) ; le reste du
+-   `tmux-cli.ts` (`TmuxLauncher`) est le seul point qui enveloppe la ligne de commande tmux (argv préfixé) ; le reste du
     moteur ne doit pas connaître WSL.
 -   Les chemins Windows ne sont convertis (`wslpath -u`) que dans le Main,
     via une couche `PathMapper` ; le Renderer ne voit que des chemins
@@ -321,9 +321,9 @@ Référence : `docs/WINDOWS_SUPPORT_EVALUATION.md` (plan par lots W0 à W4) et
 -   Les agents (Claude Code, Codex) sont détectés et lancés dans WSL ;
     les installations Windows natives ne sont pas utilisées.
 -   État : W0 (packaging, CI, chrome de fenêtre) livré. W1 : le protocole
-    est validé à 11/11 sur un vrai `wsl.exe`, mais **WSL1 seulement**
-    (runners GitHub) ; WSL2, et le moteur TermHub lui-même à travers
-    `wsl.exe`, ne sont pas encore vérifiés. Ne pas annoncer Windows
-    comme supporté avant.
+    est validé à 11/11 et le moteur TermHub (lanceur `wsl.exe`, scénario
+    fondateur) passe sur un vrai `wsl.exe`, mais **WSL1 seulement**
+    (runners GitHub) ; WSL2 et un poste Windows réel ne sont pas vérifiés.
+    Ne pas annoncer Windows comme supporté avant.
 -   Limite connue : WSL arrête une distribution inactive ; les règles §5
     (persistance) doivent être vérifiées sous Windows avant toute promesse.

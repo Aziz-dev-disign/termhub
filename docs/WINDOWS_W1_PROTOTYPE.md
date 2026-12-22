@@ -45,3 +45,12 @@ node scripts/windows/wsl-control-prototype.mjs --wsl wsl.exe --distro Ubuntu --r
 ```
 
 Le script n'utilise que sa propre socket tmux et la supprime à la fin ; il ne modifie rien d'autre. Envoyez-moi la sortie (ou `proto.json`).
+
+## Implémentation W1 (après le prototype)
+
+- `packages/terminal-engine` : `TmuxLauncher` (`tmux-cli.ts`, seul endroit qui enveloppe la commande), `trustPaths`, `EnginePathMapper`. Sans lanceur, comportement macOS inchangé (tests inchangés).
+- `apps/desktop/src/main/wsl/` : `path-mapper.ts` (C:\ ⇄ /mnt/c, `\\wsl$\<distro>\`, UNC refusés, aucun chemin Linux vers le Renderer), `wsl-environment.ts` (détection WSL / distribution / tmux, sortie UTF-16), `wsl-engine.ts` (lanceur + erreur `WslSetupError` = `TMUX_NOT_FOUND` avec guide).
+- Renderer : l'écran « tmux manquant » affiche le guide (commandes à exécuter soi-même ; TermHub n'installe rien). `TERMHUB_WSL_DISTRO` choisit la distribution (pas encore de sélecteur dans les réglages).
+- Test fondateur du moteur via lanceur : `packages/terminal-engine/test/launcher.test.ts` (double de `wsl.exe` en local, vrai `wsl.exe` en CI : 2 sessions, commandes, fermeture complète, processus toujours vivants, ré-attachement par un nouveau moteur).
+
+Limites W1 : agents (Claude/Codex), historique shell zsh, ouverture de chemins et notifications restent à faire (W2+) ; le shell par défaut est `bash -l` de la distribution.
