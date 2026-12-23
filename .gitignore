@@ -10,3 +10,6 @@ playwright-report/
 .env
 .env.*
 .claude/settings.local.json
+# APT repository signing key (docs/APT_REPO.md): never commit the private key.
+packaging/apt-termhub/.gnupg/
+packaging/apt-termhub/.private-key-export.asc

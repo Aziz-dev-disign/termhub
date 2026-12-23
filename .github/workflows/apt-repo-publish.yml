@@ -1,0 +1,49 @@
+# Publishes the TermHub APT repository to GitHub Pages. PREPARATION: the
+# Linux build itself is not yet verified on a real desktop (see
+# docs/LINUX_SUPPORT_EVALUATION.md); do not run this until that is done and
+# the one-time GPG setup (docs/APT_REPO.md) is complete.
+#
+# Manual only, by design: like every TermHub release (docs/RELEASING.md),
+# nothing is published without an explicit maintainer action.
+name: APT repository publish (preparation)
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v0.2.0); its .deb asset is downloaded from the GitHub Release.'
+        required: true
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: apt-repo-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y dpkg-dev gnupg
+      - name: Download the .deb from the release
+        run: gh release download "${{ inputs.tag }}" --repo Aziz-dev-disign/termhub --pattern '*.deb' --dir release-asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Import the repository signing key
+        run: |
+          echo "${{ secrets.APT_GPG_PRIVATE_KEY }}" | gpg --batch --import
+      - name: Build the repository
+        run: |
+          bash scripts/release/build-apt-repo.sh \
+            --deb release-asset/*.deb \
+            --out apt-site \
+            --key-id "${{ secrets.APT_GPG_KEY_ID }}"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apt-site
+      - uses: actions/deploy-pages@v4
+        id: deployment

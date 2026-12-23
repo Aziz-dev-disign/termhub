@@ -349,3 +349,10 @@ Référence : `docs/LINUX_SUPPORT_EVALUATION.md`.
     (`shell.openPath`/`shell.showItemInFolder`), résolution des agents
     CLI et du shell sur des distributions sans Homebrew, dépendances
     système de l'AppImage/`.deb` (bibliothèques GTK/Electron).
+-   Dépôt APT : outillage préparé (`docs/APT_REPO.md`,
+    `scripts/release/create-apt-signing-key.sh`,
+    `scripts/release/build-apt-repo.sh`, workflow
+    `apt-repo-publish.yml`), **non publié**. Un dépôt signé pour une
+    application non vérifiée serait trompeur ; ne pas le publier ni
+    communiquer la commande d'installation avant d'avoir franchi le
+    lot L1 (scénario fondateur sur une vraie distribution).

@@ -1,6 +1,6 @@
 # TermHub sur Linux — évaluation et plan
 
-**Statut :** préparation. Le paquet (AppImage + .deb) est produit par ce lot ; rien n'a encore été lancé sur une vraie machine Linux.
+**Statut :** préparation. Le paquet (AppImage + .deb) est produit par ce lot ; rien n'a encore été lancé sur une vraie machine Linux. L'outillage d'un dépôt APT signé est préparé (`docs/APT_REPO.md`) mais **non publié**.
 **Décision validée :** pas de second moteur ni de couche de traduction : tmux tourne **nativement** sur Linux, exactement comme sur macOS. Contrairement à Windows (`docs/WINDOWS_SUPPORT_EVALUATION.md`), il n'y a pas d'équivalent WSL à construire.
 **Limite honnête :** je n'ai pas de machine Linux de bureau ici. Le build CI (`workflow_dispatch`, `ubuntu-latest`) est la première vérification réelle ; il tourne sans serveur graphique (pas de session Xorg/Wayland), donc il ne prouve ni le rendu de fenêtre ni l'ouverture de fichiers via le gestionnaire de bureau.
 
@@ -38,6 +38,7 @@ Rien dans cet audit n'empêche de produire et lancer un build Linux : les points
 |---|---|---|
 | L1 Vérification moteur | lancer le CI Linux, puis le scénario fondateur (CLAUDE.md §12 : plusieurs sessions, quitter TermHub, tmux toujours vivant, rattachement) sur une vraie distribution (Ubuntu/Fedora recommandés d'abord) | scénario fondateur vert sous Linux |
 | L2 Intégration bureau | `better-sqlite3` au runtime, ouverture de chemins (`xdg-open`), icône/`.desktop`, dépendances runtime (`libsecret`, bibliothèques GTK d'Electron) | AppImage et `.deb` s'installent et se lancent sans dépendance manquante |
+| L2bis Dépôt APT | clé de signature GPG, `scripts/release/build-apt-repo.sh`, workflow `apt-repo-publish.yml`, voir `docs/APT_REPO.md` | `apt install termhub` fonctionne après ajout du dépôt, **seulement une fois L1 franchi** (ne pas publier le dépôt avant) |
 | L3 Finitions | démarrage automatique (XDG autostart), éventuels secrets via `safeStorage`/`libsecret` si introduits plus tard | parcours complet sans macOS-isme visible |
 | L4 Tests | CI avec affichage virtuel (`xvfb`) pour les tests e2e Playwright, tests d'intégration tmux réels sous Linux | suite e2e verte en CI Linux |
 
