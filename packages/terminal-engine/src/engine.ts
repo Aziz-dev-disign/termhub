@@ -195,7 +195,29 @@ class TmuxTerminalEngine implements TerminalEngine {
       '--',
       ...argv,
     ]);
+    await this.waitForPaneCwd(name, options.cwd);
     return name;
+  }
+
+  /**
+   * tmux forks the pane's process and returns from `new-session` before that
+   * child necessarily reaches its own `chdir(cwd)`: a `pane_current_path`
+   * query right after creation can briefly observe the tmux SERVER's own cwd
+   * instead (fork/chdir race), which it reports with no error - the wrong
+   * value looks perfectly valid. Poll briefly until it settles; best-effort
+   * only, never throws and never blocks longer than the bound.
+   */
+  private async waitForPaneCwd(name: string, expected: string): Promise<void> {
+    for (let attempt = 0; attempt < 15; attempt++) {
+      let details: ManagedTmuxSessionDetails;
+      try {
+        details = await this.getSessionDetails(name);
+      } catch {
+        return;
+      }
+      if (details.paneCurrentPath === expected) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
   }
 
   async listSessions(): Promise<ManagedTmuxSession[]> {

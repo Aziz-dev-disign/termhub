@@ -56,6 +56,14 @@ Le workflow `linux-build.yml` a tourné pour la première fois sur un vrai runne
 
 Les lots #3, #4 et #5 restent **ouverts** : ce sont des différences de comportement réelles entre tmux/l'environnement macOS et Linux, pas des erreurs de configuration CI. Ils doivent être creusés avant de considérer le lot L1 comme franchi. Le CI Linux (`linux-build.yml`) affiche désormais la version de tmux installée (`tmux -V`) pour faciliter ce diagnostic.
 
+### Trouvaille supplémentaire (3e run) : course fork/chdir à la création d'une session
+
+Un 3e run a fait apparaître un **6e** échec, absent des deux runs précédents sans qu'aucun fichier pertinent n'ait changé entre-temps : `phase3.test.ts > getSessionDetails > returns live details, with a path containing separators and a newline` — un chemin fraîchement créé (contenant `|` et un retour à la ligne, exprès pour tester la robustesse du parsing) donnait `pane_current_path` = `/home/runner/work/termhub/termhub` (le **répertoire du dépôt**, cwd du processus Node qui a lancé le serveur tmux), pas le chemin réel.
+
+Apparu seulement au 3e run (donc intermittent) sans lien avec le dossier supprimé (#3) ⇒ hypothèse différente et plus simple : `new-session -d` retourne une fois le process de la session **forké**, mais ce process n'a pas forcément encore exécuté son propre `chdir(-c <chemin>)` à cet instant précis (le `chdir` a lieu dans l'enfant, après le `fork()` du parent). Une lecture de `#{pane_current_path}` immédiatement après peut donc, de façon intermittente, observer le cwd **hérité du serveur tmux** plutôt que celui, à peine mis à jour, du nouveau pane — plus probable sous charge CI que sur une machine de dev peu chargée.
+
+**Corrigé** : `TerminalEngine.createSession()` (`engine.ts`) attend maintenant, après `new-session`, que `pane_current_path` corresponde au chemin demandé avant de renvoyer la main (jusqu'à 15 tentatives × 20 ms, best-effort — ne lève jamais, ne bloque jamais au-delà de cette borne). Non vérifié sur un run Linux réel (seulement en local sur macOS, où le test passait déjà).
+
 ## 5. Risques
 
 1. **Dépendances GTK/Electron manquantes** sur certaines distributions minimalistes (serveurs, conteneurs) : l'AppImage embarque ses propres libs, le `.deb` dépend de celles du système — à documenter dans `docs/INSTALL.md` une fois L1 franchi.
