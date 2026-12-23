@@ -62,6 +62,14 @@ Un run ultérieur sur `ubuntu-latest`, avec les 2 contournements ci-dessus en pl
 
 **Ce que ça prouve :** le pipeline CI (test → packaging) fonctionne de bout en bout sur un vrai runner Linux. **Ce que ça ne prouve pas :** que l'AppImage/.deb s'installe et se lance sur une vraie distribution de bureau (pas de serveur graphique sur le runner CI) — c'est l'objet du lot L1 restant.
 
+### Premier retour d'un vrai testeur (Arch Linux) : bug réel trouvé en usage
+
+Une préversion a été publiée (`linux-preview-0.1.4`, AppImage + `.deb`) et installée par un testeur réel sur Arch Linux (AppImage). **Trouvaille réelle, pas une hypothèse** : l'écran « tmux manquant » de l'onboarding ne distinguait que macOS (Homebrew) et Windows/WSL ; sur Linux, il tombait dans la branche macOS par défaut et affichait `brew install tmux` — inutilisable sur Arch (pas de Homebrew). Le message bas niveau `TMUX_NOT_FOUND_MESSAGE` (`terminal-engine/tmux-path.ts`) avait le même défaut.
+
+**Corrigé** (`TmuxMissingScreen.tsx`) : une 3e branche conditionnée sur `SystemInfo.platform === 'linux'` (déjà transmis par Main, simplement jamais utilisé dans ce composant) affiche désormais les commandes `apt`/`dnf`/`pacman` à la place. `TMUX_NOT_FOUND_MESSAGE` est rendu générique (plus d'exemple `brew`). TermHub n'installe toujours rien lui-même : seules les commandes suggérées changent.
+
+C'est la première vérification par un utilisateur réel sur une vraie machine Linux de bureau (hors CI) — elle a immédiatement trouvé quelque chose que ni l'audit §2 ni la CI ne pouvaient voir (un texte d'UI, pas un comportement testé).
+
 ### Trouvaille supplémentaire (3e run) : course fork/chdir à la création d'une session
 
 Un 3e run a fait apparaître un **6e** échec, absent des deux runs précédents sans qu'aucun fichier pertinent n'ait changé entre-temps : `phase3.test.ts > getSessionDetails > returns live details, with a path containing separators and a newline` — un chemin fraîchement créé (contenant `|` et un retour à la ligne, exprès pour tester la robustesse du parsing) donnait `pane_current_path` = `/home/runner/work/termhub/termhub` (le **répertoire du dépôt**, cwd du processus Node qui a lancé le serveur tmux), pas le chemin réel.

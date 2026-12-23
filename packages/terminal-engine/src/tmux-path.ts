@@ -35,7 +35,7 @@ export function tmuxCandidates(envPath: string | undefined = process.env.PATH): 
 }
 
 /** User-facing message of TmuxNotFoundError (no paths). */
-export const TMUX_NOT_FOUND_MESSAGE = 'tmux was not found. Install it (for example with "brew install tmux") to use terminal sessions.';
+export const TMUX_NOT_FOUND_MESSAGE = 'tmux was not found. Install it with your platform\'s package manager to use terminal sessions.';
 
 /** Returns the absolute path of an executable tmux binary, or throws TmuxNotFoundError. */
 export async function resolveTmuxPath(): Promise<string> {

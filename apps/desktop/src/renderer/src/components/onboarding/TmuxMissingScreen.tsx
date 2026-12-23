@@ -3,7 +3,12 @@ import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, SquareTerminal, X } fr
 
 import { Button } from '@renderer/components/ui/button';
 import { IconButton } from '@renderer/components/ui/icon-button';
-import { HOMEBREW_INSTALL_COMMAND, recheckOutcome, TMUX_INSTALL_COMMAND } from '@renderer/lib/onboarding';
+import {
+  HOMEBREW_INSTALL_COMMAND,
+  LINUX_TMUX_INSTALL_COMMANDS,
+  recheckOutcome,
+  TMUX_INSTALL_COMMAND,
+} from '@renderer/lib/onboarding';
 import { cn } from '@renderer/lib/utils';
 import { useOnboardingStore } from '@renderer/stores/onboarding-store';
 import { useSystemStore } from '@renderer/stores/system-store';
@@ -36,6 +41,7 @@ export function TmuxMissingScreen() {
   const language = useLanguage();
   const reason = useSystemStore((s) => (s.info && !s.info.tmux.available ? s.info.tmux.reason : null));
   const setup = useSystemStore((s) => (s.info && !s.info.tmux.available ? (s.info.tmux.setup ?? null) : null));
+  const platform = useSystemStore((s) => s.info?.platform ?? null);
   const settingsOpen = useUiStore((s) => s.view === 'settings');
   const recheck = useOnboardingStore((s) => s.tmuxRecheck);
   const runRecheck = useOnboardingStore((s) => s.recheckTmux);
@@ -78,7 +84,17 @@ export function TmuxMissingScreen() {
               ) : null}
             </Step>
           ) : null}
-          {setup ? null : (
+          {setup ? null : platform === 'linux' ? (
+            <Step n={1} title={t.linux.step}>
+              <p className="text-xs text-muted-foreground">{t.linux.hint}</p>
+              <p className="text-2xs text-subtle-foreground">{t.linux.debian}</p>
+              <CopyableCommand command={LINUX_TMUX_INSTALL_COMMANDS.debian} copyTestId="tmux-install-copy-btn-debian" />
+              <p className="text-2xs text-subtle-foreground">{t.linux.fedora}</p>
+              <CopyableCommand command={LINUX_TMUX_INSTALL_COMMANDS.fedora} copyTestId="tmux-install-copy-btn-fedora" />
+              <p className="text-2xs text-subtle-foreground">{t.linux.arch}</p>
+              <CopyableCommand command={LINUX_TMUX_INSTALL_COMMANDS.arch} copyTestId="tmux-install-copy-btn-arch" />
+            </Step>
+          ) : (
           <>
           <Step n={1} title={t.homebrewStep}>
             <p className="text-xs text-muted-foreground">
@@ -93,7 +109,7 @@ export function TmuxMissingScreen() {
           </Step>
           </>
           )}
-          <Step n={setup ? 2 : 3} title={t.recheckStep}>
+          <Step n={setup ? 2 : platform === 'linux' ? 2 : 3} title={t.recheckStep}>
             <p className="text-xs text-muted-foreground">No restart needed: TermHub looks for tmux again.</p>
             <Button
               className="w-fit"

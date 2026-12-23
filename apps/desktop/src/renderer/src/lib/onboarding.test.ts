@@ -7,6 +7,7 @@ import {
   formatImportCounts,
   HOMEBREW_INSTALL_COMMAND,
   importSuccessText,
+  LINUX_TMUX_INSTALL_COMMANDS,
   offerFromCandidate,
   recheckOutcome,
   TMUX_INSTALL_COMMAND,
@@ -30,6 +31,14 @@ describe('install commands', () => {
       '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"',
     );
     expect(TMUX_INSTALL_COMMAND).toBe('brew install tmux');
+  });
+
+  it('cover apt, dnf and pacman for Linux', () => {
+    expect(LINUX_TMUX_INSTALL_COMMANDS).toEqual({
+      debian: 'sudo apt install tmux',
+      fedora: 'sudo dnf install tmux',
+      arch: 'sudo pacman -S tmux',
+    });
   });
 });
 
