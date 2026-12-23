@@ -26,7 +26,7 @@ Rien dans cet audit n'empêche de produire et lancer un build Linux : les points
 
 ## 3. Livré dans ce lot
 
-- `apps/desktop/electron-builder.linux.config.mjs` : cibles `AppImage` et `.deb` (x64 ou arm64 selon `TERMHUB_BUILD_ARCH`), mêmes fuses et intégrité ASAR que macOS/Windows, prébuild `better-sqlite3` `linux-<arch>` seul embarqué. Le `.deb` déclare une dépendance `tmux` (sans quoi l'app s'installe mais aucune session ne peut démarrer, cf. CLAUDE.md §5). Pas de signature (aucune exigence de signature de code sous Linux).
+- `apps/desktop/electron-builder.linux.config.mjs` : cibles `AppImage` et `.deb` (x64 ou arm64 selon `TERMHUB_BUILD_ARCH`), mêmes fuses et intégrité ASAR que macOS/Windows, prébuild `better-sqlite3` `linux-<arch>` seul embarqué. Le `.deb` déclare une dépendance `tmux` (sans quoi l'app s'installe mais aucune session ne peut démarrer, cf. CLAUDE.md §5) et un `maintainer` placeholder (`TermHub maintainers <noreply@github.com>`, requis par `fpm` pour le `.deb` faute d'un `author.email` dans `package.json` — à remplacer par un vrai contact avant publication réelle). Pas de signature (aucune exigence de signature de code sous Linux).
 - `scripts/packaging/dist-linux.mjs` + `npm run dist:linux`. `stage-app.mjs`/`stage-lib.mjs` acceptent `--platform linux` (testé : `foreignPrebuilds`, `parseBuildPlatform`, `tests/unit/release-tools.test.ts`).
 - `.github/workflows/linux-build.yml` : build manuel (`ubuntu-latest`), installe `tmux`, lance `typecheck` + la suite de tests unitaires, puis produit l'AppImage et le `.deb` en artefacts.
 - `CLAUDE.md` §3 et §17 mis à jour pour refléter ce périmètre.

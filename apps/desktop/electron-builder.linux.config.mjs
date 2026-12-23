@@ -83,6 +83,10 @@ const config = {
     // Required by the tmux control-mode terminal engine; without it the app
     // is installable but every session launch fails (§5 of CLAUDE.md).
     depends: ['tmux'],
+    // electron-builder otherwise requires package.json's `author.email`,
+    // which root package.json does not set. Placeholder: change to a real
+    // maintainer contact before actually publishing a .deb to users.
+    maintainer: 'TermHub maintainers <noreply@github.com>',
   },
   artifactName: '${productName}-${version}-linux-${arch}.${ext}',
   publish: null,
