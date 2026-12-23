@@ -20,6 +20,9 @@ jobs:
       # zsh: not installed by default on ubuntu-latest, needed by
       # packages/agents/test/quote.test.ts (round-trips quoting through it).
       - run: sudo apt-get update && sudo apt-get install -y tmux zsh
+      # docs/LINUX_SUPPORT_EVALUATION.md §4bis: some test failures are
+      # suspected to depend on the exact tmux version apt installs.
+      - run: tmux -V
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
