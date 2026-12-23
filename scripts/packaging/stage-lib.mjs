@@ -82,14 +82,14 @@ export function foreignPrebuilds(prebuildFiles, arch, platform = 'darwin') {
   return prebuildFiles.filter((name) => name !== `${platform}-${arch}.node`).sort();
 }
 
-/** Platforms the packaging scripts know (macOS is the supported target; win32 is in preparation). */
-export const BUILD_PLATFORMS = /** @type {const} */ (['darwin', 'win32']);
+/** Platforms the packaging scripts know (macOS is the supported target; win32 and linux are in preparation). */
+export const BUILD_PLATFORMS = /** @type {const} */ (['darwin', 'win32', 'linux']);
 
 /**
  * @param {string} value
- * @returns {'darwin' | 'win32'}
+ * @returns {'darwin' | 'win32' | 'linux'}
  */
 export function parseBuildPlatform(value) {
-  if (value === 'darwin' || value === 'win32') return value;
+  if (value === 'darwin' || value === 'win32' || value === 'linux') return value;
   throw new Error(`unsupported build platform "${value}" (expected: ${BUILD_PLATFORMS.join(', ')})`);
 }

@@ -1,0 +1,31 @@
+# Linux packaging check (PREPARATION): builds the app, runs the test suite
+# and produces an AppImage + .deb on a real Linux runner. Manual only: the
+# Linux build has not yet been verified end-to-end on a real desktop, see
+# docs/LINUX_SUPPORT_EVALUATION.md.
+name: Linux build (preparation)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y tmux
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run dist:linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: termhub-linux-x64
+          path: |
+            release/*.AppImage
+            release/*.deb
+          if-no-files-found: error

@@ -1,0 +1,53 @@
+# TermHub sur Linux — évaluation et plan
+
+**Statut :** préparation. Le paquet (AppImage + .deb) est produit par ce lot ; rien n'a encore été lancé sur une vraie machine Linux.
+**Décision validée :** pas de second moteur ni de couche de traduction : tmux tourne **nativement** sur Linux, exactement comme sur macOS. Contrairement à Windows (`docs/WINDOWS_SUPPORT_EVALUATION.md`), il n'y a pas d'équivalent WSL à construire.
+**Limite honnête :** je n'ai pas de machine Linux de bureau ici. Le build CI (`workflow_dispatch`, `ubuntu-latest`) est la première vérification réelle ; il tourne sans serveur graphique (pas de session Xorg/Wayland), donc il ne prouve ni le rendu de fenêtre ni l'ouverture de fichiers via le gestionnaire de bureau.
+
+## 1. Le problème central (très différent de Windows)
+
+TermHub s'appuie sur tmux pour la persistance (CLAUDE.md §5). tmux est un outil POSIX natif sous Linux, identique à celui de macOS (mêmes pipes en mode contrôle `tmux -C attach-session`, pas de binaire `.exe` ni de sous-système à traverser). Le moteur (`packages/terminal-engine`) ne nécessite donc, en théorie, **aucune modification** : c'est une vérification à faire, pas une réécriture.
+
+## 2. Audit des dépendances macOS dans le code
+
+| Zone | Constat | Traitement |
+|---|---|---|
+| `main/window.ts` | `titleBarStyle: 'hiddenInset'` conditionné à `darwin`, `autoHideMenuBar` ailleurs | rien à faire (déjà couvert par la branche Windows) |
+| `lifecycle/dock-icon.ts`, `shutdown.ts` | déjà conditionnés à `darwin` (dock, `app.quit()` sur fermeture de fenêtre) | rien |
+| `services/login-item.ts` | `darwin` seulement, retourne `{ supported: false, reason: 'unsupported' }` ailleurs | option future : fichier `.desktop` dans `~/.config/autostart/` (XDG) ; pas fait dans ce lot |
+| `services/terminal-path-opener.ts` | `shell.openPath` / `shell.showItemInFolder` (Electron) | déjà portable : utilise `xdg-open`/le gestionnaire de fichiers par défaut sous Linux ; à vérifier en usage réel |
+| `packages/agents/process.ts` | `detached: process.platform !== 'win32'` | déjà correct pour Linux (comportement macOS) |
+| `packages/agents/environment.ts` | résolution de shell/PATH | à vérifier : distributions sans Homebrew, chemins d'agents CLI (`~/.local/bin`, `npm -g`) potentiellement différents de macOS |
+| `packages/git/locate.ts` | `git` (pas `.exe`) hors `win32` | déjà correct pour Linux |
+| Secrets | aucun stockage de secret trouvé dans le Main actuel (`safeStorage`/Trousseau) | si besoin futur : `safeStorage` d'Electron s'appuie sur `libsecret` sous Linux ; vérifier sa présence (trousseau GNOME/KWallet) |
+| Raccourcis (`⌘…`) | `metaKey` dans certains raccourcis | Linux utilise `Ctrl`, comme Windows ; même traitement à prévoir si des raccourcis macOS-only subsistent |
+
+Rien dans cet audit n'empêche de produire et lancer un build Linux : les points « à vérifier » sont des vérifications de comportement, pas des réécritures d'architecture.
+
+## 3. Livré dans ce lot
+
+- `apps/desktop/electron-builder.linux.config.mjs` : cibles `AppImage` et `.deb` (x64 ou arm64 selon `TERMHUB_BUILD_ARCH`), mêmes fuses et intégrité ASAR que macOS/Windows, prébuild `better-sqlite3` `linux-<arch>` seul embarqué. Le `.deb` déclare une dépendance `tmux` (sans quoi l'app s'installe mais aucune session ne peut démarrer, cf. CLAUDE.md §5). Pas de signature (aucune exigence de signature de code sous Linux).
+- `scripts/packaging/dist-linux.mjs` + `npm run dist:linux`. `stage-app.mjs`/`stage-lib.mjs` acceptent `--platform linux` (testé : `foreignPrebuilds`, `parseBuildPlatform`, `tests/unit/release-tools.test.ts`).
+- `.github/workflows/linux-build.yml` : build manuel (`ubuntu-latest`), installe `tmux`, lance `typecheck` + la suite de tests unitaires, puis produit l'AppImage et le `.deb` en artefacts.
+- `CLAUDE.md` §3 et §17 mis à jour pour refléter ce périmètre.
+- Vérifié ici (macOS) : typecheck, tests unitaires, staging `linux`. **Non vérifié** : la construction réelle de l'AppImage/.deb sur un runner Linux, et tout lancement de TermHub sur une distribution Linux de bureau.
+
+## 4. Étapes suivantes
+
+| Lot | Contenu | Critère d'acceptation |
+|---|---|---|
+| L1 Vérification moteur | lancer le CI Linux, puis le scénario fondateur (CLAUDE.md §12 : plusieurs sessions, quitter TermHub, tmux toujours vivant, rattachement) sur une vraie distribution (Ubuntu/Fedora recommandés d'abord) | scénario fondateur vert sous Linux |
+| L2 Intégration bureau | `better-sqlite3` au runtime, ouverture de chemins (`xdg-open`), icône/`.desktop`, dépendances runtime (`libsecret`, bibliothèques GTK d'Electron) | AppImage et `.deb` s'installent et se lancent sans dépendance manquante |
+| L3 Finitions | démarrage automatique (XDG autostart), éventuels secrets via `safeStorage`/`libsecret` si introduits plus tard | parcours complet sans macOS-isme visible |
+| L4 Tests | CI avec affichage virtuel (`xvfb`) pour les tests e2e Playwright, tests d'intégration tmux réels sous Linux | suite e2e verte en CI Linux |
+
+## 5. Risques
+
+1. **Dépendances GTK/Electron manquantes** sur certaines distributions minimalistes (serveurs, conteneurs) : l'AppImage embarque ses propres libs, le `.deb` dépend de celles du système — à documenter dans `docs/INSTALL.md` une fois L1 franchi.
+2. **Aucune machine Linux de bureau ici** : L1 doit être validé par vous (ou en CI avec `xvfb`) avant toute annonce de support.
+3. **Diversité des distributions** : le comportement de tmux est stable, mais les gestionnaires de fichiers (`xdg-open`), les trousseaux de secrets et les chemins d'agents CLI varient (GNOME/KDE/autres).
+
+## 6. Décisions attendues avant L1
+
+- Distributions ciblées en priorité pour la vérification manuelle (Ubuntu LTS seul au départ ?).
+- Faut-il publier le `.deb` sur un dépôt APT (hors périmètre MVP, cf. CLAUDE.md) ou seulement en téléchargement direct comme le DMG macOS ?

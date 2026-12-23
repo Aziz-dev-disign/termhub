@@ -7,6 +7,6 @@ export declare function runtimeDependenciesOf(pkg: {
 }): string[];
 export declare const BUILD_ARCHS: readonly ['arm64', 'x64'];
 export declare function parseBuildArch(value: string): 'arm64' | 'x64';
-export declare function foreignPrebuilds(prebuildFiles: string[], arch: 'arm64' | 'x64', platform?: 'darwin' | 'win32'): string[];
-export declare const BUILD_PLATFORMS: readonly ['darwin', 'win32'];
-export declare function parseBuildPlatform(value: string): 'darwin' | 'win32';
+export declare function foreignPrebuilds(prebuildFiles: string[], arch: 'arm64' | 'x64', platform?: 'darwin' | 'win32' | 'linux'): string[];
+export declare const BUILD_PLATFORMS: readonly ['darwin', 'win32', 'linux'];
+export declare function parseBuildPlatform(value: string): 'darwin' | 'win32' | 'linux';
