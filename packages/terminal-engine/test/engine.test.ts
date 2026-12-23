@@ -87,13 +87,19 @@ describe('session lifecycle', () => {
     const name = await engine.createSession({ id: 'list-1', cwd: workDir, ...SIZE, command: TEST_SHELL });
     expect(name).toBe('termhub_list-1');
     await rawTmux(tmuxPath, socket, ['new-session', '-d', '-s', 'foreign', '--', '/bin/sh']);
-    await rawTmux(tmuxPath, socket, ['new-session', '-d', '-s', 'termhub_bad.name', '--', '/bin/sh']);
+    // Invalid by LENGTH (SESSION_ID_PATTERN caps a suffix at 64 chars), not by
+    // character: some tmux versions silently replace characters like "." in a
+    // session name (observed on Linux, not on macOS), which would otherwise
+    // make this "foreign-looking" name version-dependent, or even accidentally
+    // valid again after the substitution.
+    const badName = `termhub_${'x'.repeat(70)}`;
+    await rawTmux(tmuxPath, socket, ['new-session', '-d', '-s', badName, '--', '/bin/sh']);
 
     const sessions = await engine.listSessions();
     const names = sessions.map((s) => s.name);
     expect(names).toContain('termhub_list-1');
     expect(names).not.toContain('foreign');
-    expect(names).not.toContain('termhub_bad.name');
+    expect(names).not.toContain(badName);
     const listed = sessions.find((s) => s.name === name);
     expect(listed?.windows).toBe(1);
     expect(listed?.attachedClients).toBe(0);
@@ -104,10 +110,10 @@ describe('session lifecycle', () => {
     expect(await engine.hasSession('termhub_list')).toBe(false);
 
     await expect(engine.killSession('foreign')).rejects.toBeInstanceOf(SessionNotManagedError);
-    await expect(engine.killSession('termhub_bad.name')).rejects.toBeInstanceOf(SessionNotManagedError);
+    await expect(engine.killSession(badName)).rejects.toBeInstanceOf(SessionNotManagedError);
     await expect(engine.attach('foreign', SIZE)).rejects.toBeInstanceOf(SessionNotManagedError);
     const raw = await rawTmux(tmuxPath, socket, ['list-sessions', '-F', '#{session_name}']);
-    expect(raw.split('\n')).toEqual(expect.arrayContaining(['foreign', 'termhub_bad.name']));
+    expect(raw.split('\n')).toEqual(expect.arrayContaining(['foreign', badName]));
   });
 
   it('starts the session in the requested cwd with the default login shell', async () => {

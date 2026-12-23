@@ -42,6 +42,20 @@ Rien dans cet audit n'empêche de produire et lancer un build Linux : les points
 | L3 Finitions | démarrage automatique (XDG autostart), éventuels secrets via `safeStorage`/`libsecret` si introduits plus tard | parcours complet sans macOS-isme visible |
 | L4 Tests | CI avec affichage virtuel (`xvfb`) pour les tests e2e Playwright, tests d'intégration tmux réels sous Linux | suite e2e verte en CI Linux |
 
+## 4bis. Premier run CI réel (2026-12-23)
+
+Le workflow `linux-build.yml` a tourné pour la première fois sur un vrai runner `ubuntu-latest`. 5 tests ont échoué sur 2248 ; voici le diagnostic de chacun.
+
+| # | Test | Cause | Statut |
+|---|---|---|---|
+| 1 | `packages/agents/test/quote.test.ts` (round-trip `/bin/zsh`) | `zsh` n'est pas installé par défaut sur `ubuntu-latest` | **Corrigé** : `zsh` ajouté à l'étape `apt-get install` du workflow |
+| 2 | `packages/terminal-engine/test/engine.test.ts` (nom de session avec un point) | **Trouvaille réelle** : au moins une version de tmux remplace silencieusement `.` par `_` dans un nom de session créé par `new-session -s`, ce que le tmux de macOS (Homebrew, plus récent) ne fait pas. Pire : le nom renommé redevenait valide selon `SESSION_ID_PATTERN`, masquant le vrai problème testé. | **Corrigé** : le test utilise maintenant un suffixe invalide par sa *longueur* (> 64 caractères) plutôt que par un caractère, ce qui ne dépend d'aucune normalisation tmux version-spécifique |
+| 3 | `apps/desktop/src/main/services/session-service.test.ts` (`adopt`, dossier du pane supprimé) | `canonicalizeDirectory(details.paneCurrentPath)` réussit mais renvoie `/home/runner` (le `$HOME` du runner CI) au lieu d'échouer, contournant le fallback vers `project.path`. Indique que `pane_current_path` de tmux, une fois le dossier original supprimé, ne se comporte pas pareil sur Linux que sur macOS. | **Ouvert** : nécessite d'exécuter manuellement ce scénario sur un vrai Linux pour confirmer ce que `pane_current_path` renvoie exactement avant d'écrire un correctif |
+| 4 | `packages/terminal-engine/test/phase3.test.ts` (reconstruction d'état, `bracketedPasteMode`) | Probable fonctionnalité de réémission des modes privés du terminal absente d'une version de tmux plus ancienne que celle utilisée en développement (Homebrew). TermHub ne documente aujourd'hui aucune version minimale de tmux. | **Ouvert** : déterminer la version minimale de tmux requise pour une reconstruction d'état fidèle, puis soit l'exiger au démarrage (écran dédié, comme pour tmux absent), soit dégrader proprement |
+| 5 | `packages/agents/test/claude-code.test.ts` (détection, sortie trop volumineuse) | Statut attendu `error`, obtenu `unsupported` → la détection de dépassement de `maxBuffer` dans `runProbe` (`packages/agents/src/process.ts`) ne s'est pas déclenchée comme prévu | **Ouvert** : cause non déterminée avec certitude sans accès à un vrai Linux ; à ré-exécuter après les autres correctifs pour confirmer si le problème persiste |
+
+Les lots #3, #4 et #5 restent **ouverts** : ce sont des différences de comportement réelles entre tmux/l'environnement macOS et Linux, pas des erreurs de configuration CI. Ils doivent être creusés avant de considérer le lot L1 comme franchi.
+
 ## 5. Risques
 
 1. **Dépendances GTK/Electron manquantes** sur certaines distributions minimalistes (serveurs, conteneurs) : l'AppImage embarque ses propres libs, le `.deb` dépend de celles du système — à documenter dans `docs/INSTALL.md` une fois L1 franchi.
