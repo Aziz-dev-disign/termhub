@@ -19,6 +19,11 @@
 # from the file it writes, paste it into the GitHub secret form, then delete
 # the temporary export.
 #
+# The key is generated in a short-path temporary GNUPGHOME under /tmp and
+# then moved into place: gpg-agent's socket path has a ~104 character limit
+# (AF_UNIX sockaddr_un), which a repository checked out deep in the
+# filesystem (CI runners, some sandboxes) can already exceed on its own.
+#
 # Usage: scripts/release/create-apt-signing-key.sh [--name <uid>] [--days <n>]
 #   --name: GPG user ID (default: "TermHub APT Repository <termhub@users.noreply.github.com>")
 #   --days: key expiry in days (default 1095 = 3 years; rotate before it lapses)
@@ -48,9 +53,13 @@ case "$DAYS" in ''|*[!0-9]*) die "--days must be a number" ;; esac
 [ -d "$GNUPGHOME" ] && die "a key already exists in $GNUPGHOME: keep using it (a new key invalidates every user's trust of the repository). Rotate deliberately, never regenerate casually."
 
 mkdir -p "$APT_DIR"
-mkdir -m 700 -p "$GNUPGHOME"
 
-cat > "$GNUPGHOME/gen-key.conf" <<CONF
+TMP_GNUPGHOME="$(mktemp -d "/tmp/termhub-apt-key.XXXXXX")"
+chmod 700 "$TMP_GNUPGHOME"
+cleanup() { "$GPG" --homedir "$TMP_GNUPGHOME" --batch --quiet --kill gpg-agent >/dev/null 2>&1 || true; rm -rf "$TMP_GNUPGHOME"; }
+trap cleanup EXIT INT TERM
+
+cat > "$TMP_GNUPGHOME/gen-key.conf" <<CONF
 %no-protection
 Key-Type: eddsa
 Key-Curve: ed25519
@@ -61,15 +70,23 @@ Expire-Date: ${DAYS}d
 %commit
 CONF
 
-"$GPG" --homedir "$GNUPGHOME" --batch --generate-key "$GNUPGHOME/gen-key.conf" 2>/dev/null
-rm -f "$GNUPGHOME/gen-key.conf"
+"$GPG" --homedir "$TMP_GNUPGHOME" --batch --generate-key "$TMP_GNUPGHOME/gen-key.conf" 2>/dev/null
+rm -f "$TMP_GNUPGHOME/gen-key.conf"
 
-KEY_ID="$("$GPG" --homedir "$GNUPGHOME" --list-secret-keys --with-colons | awk -F: '/^sec:/ { print $5; exit }')"
+KEY_ID="$("$GPG" --homedir "$TMP_GNUPGHOME" --list-secret-keys --with-colons | awk -F: '/^sec:/ { print $5; exit }')"
 [ -n "$KEY_ID" ] || die "key generation did not produce a key id"
 
-"$GPG" --homedir "$GNUPGHOME" --export "$KEY_ID" > "$PUBKEY_FILE"
+# Exports happen while GNUPGHOME is still the short /tmp path: gpg-agent needs
+# a working socket for --export-secret-keys too, and the final
+# packaging/apt-termhub/.gnupg path may itself be too long for one.
+"$GPG" --homedir "$TMP_GNUPGHOME" --export "$KEY_ID" > "$PUBKEY_FILE"
 PRIVATE_EXPORT="$APT_DIR/.private-key-export.asc"
-(umask 077 && "$GPG" --homedir "$GNUPGHOME" --armor --export-secret-keys "$KEY_ID" > "$PRIVATE_EXPORT")
+(umask 077 && "$GPG" --homedir "$TMP_GNUPGHOME" --armor --export-secret-keys "$KEY_ID" > "$PRIVATE_EXPORT")
+
+"$GPG" --homedir "$TMP_GNUPGHOME" --batch --quiet --kill gpg-agent >/dev/null 2>&1 || true
+mkdir -m 700 -p "$(dirname "$GNUPGHOME")"
+mv "$TMP_GNUPGHOME" "$GNUPGHOME"
+trap - EXIT INT TERM
 
 echo "[create-apt-signing-key] key created: $KEY_ID"
 echo "  public key  : $PUBKEY_FILE (commit this file; it is how users verify the repository)"
