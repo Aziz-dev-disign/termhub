@@ -14,12 +14,14 @@ const SHA_ARM = 'a'.repeat(64);
 const SHA_INTEL = 'b'.repeat(64);
 
 describe('build platform', () => {
-  it('knows darwin and win32 only, and filters prebuilds per platform', () => {
+  it('knows darwin, win32 and linux, and filters prebuilds per platform', () => {
     expect(parseBuildPlatform('darwin')).toBe('darwin');
     expect(parseBuildPlatform('win32')).toBe('win32');
-    expect(() => parseBuildPlatform('linux')).toThrow(/unsupported build platform/);
+    expect(parseBuildPlatform('linux')).toBe('linux');
+    expect(() => parseBuildPlatform('freebsd')).toThrow(/unsupported build platform/);
     const files = ['darwin-x64.node', 'win32-x64.node', 'win32-arm64.node', 'linux-x64.node'];
     expect(foreignPrebuilds(files, 'x64', 'win32')).toEqual(['darwin-x64.node', 'linux-x64.node', 'win32-arm64.node']);
+    expect(foreignPrebuilds(files, 'x64', 'linux')).toEqual(['darwin-x64.node', 'win32-arm64.node', 'win32-x64.node']);
     expect(foreignPrebuilds(files, 'x64')).toEqual(['linux-x64.node', 'win32-arm64.node', 'win32-x64.node']);
   });
 });

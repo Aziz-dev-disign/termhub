@@ -33,7 +33,7 @@ demande une décision.
 ## 3. Décisions produit validées
 
 -   Nom : **TermHub**.
--   Cible initiale : macOS. Windows en préparation (branche `windows-w1-wsl-engine`) : moteur tmux dans WSL2, voir §16.
+-   Cible initiale : macOS. Windows en préparation (branche `windows-w1-wsl-engine`) : moteur tmux dans WSL2, voir §16. Linux en préparation (packaging AppImage/.deb) : tmux natif, voir §17.
 -   Application desktop : Electron.
 -   UI : React + TypeScript.
 -   Affichage terminal : xterm.js.
@@ -327,3 +327,25 @@ Référence : `docs/WINDOWS_SUPPORT_EVALUATION.md` (plan par lots W0 à W4) et
     Ne pas annoncer Windows comme supporté avant.
 -   Limite connue : WSL arrête une distribution inactive ; les règles §5
     (persistance) doivent être vérifiées sous Windows avant toute promesse.
+
+## 17. Linux (en préparation)
+
+Référence : `docs/LINUX_SUPPORT_EVALUATION.md`.
+
+-   Décision validée : **tmux natif**, aucune couche de traduction
+    équivalente à WSL n'est nécessaire ; le moteur (`packages/terminal-engine`)
+    est identique à macOS.
+-   Packaging : `apps/desktop/electron-builder.linux.config.mjs`
+    (`AppImage` + `.deb`, dépendance `tmux` déclarée dans le `.deb`),
+    `scripts/packaging/dist-linux.mjs` / `npm run dist:linux`.
+    `stage-app.mjs` accepte `--platform linux`.
+-   État : packaging et CI (`linux-build.yml`, manuel) livrés. **Rien
+    n'a encore tourné sur une vraie machine ou distribution Linux de
+    bureau** : le CI Linux ne couvre pas le rendu de fenêtre ni
+    l'ouverture de fichiers via le gestionnaire de bureau. Ne pas
+    annoncer Linux comme supporté avant d'avoir fait passer le scénario
+    fondateur (§12) sur une distribution réelle.
+-   Points à vérifier avant toute promesse : ouverture de chemins
+    (`shell.openPath`/`shell.showItemInFolder`), résolution des agents
+    CLI et du shell sur des distributions sans Homebrew, dépendances
+    système de l'AppImage/`.deb` (bibliothèques GTK/Electron).
