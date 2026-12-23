@@ -18,6 +18,13 @@ export const HOMEBREW_INSTALL_COMMAND =
 
 export const TMUX_INSTALL_COMMAND = 'brew install tmux';
 
+/** Package-manager one-liners for Linux, by distribution family. */
+export const LINUX_TMUX_INSTALL_COMMANDS = {
+  debian: 'sudo apt install tmux',
+  fedora: 'sudo dnf install tmux',
+  arch: 'sudo pacman -S tmux',
+} as const;
+
 /** Outcome of the last "Check again" (tmux re-detection). */
 export type TmuxRecheckState =
   | { phase: 'idle' }

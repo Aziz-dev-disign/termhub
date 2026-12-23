@@ -26,6 +26,13 @@ export const onboarding = {
     checking: 'Checking…',
     checkAgain: 'Check again',
     dismiss: 'Dismiss',
+    linux: {
+      step: 'Install tmux with your package manager',
+      hint: 'Run the one that matches your distribution in a terminal:',
+      debian: 'Debian, Ubuntu and derivatives',
+      fedora: 'Fedora and derivatives',
+      arch: 'Arch and derivatives',
+    },
     wsl: {
       title: 'TermHub needs WSL and tmux',
       description:

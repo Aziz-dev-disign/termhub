@@ -26,6 +26,13 @@ export const onboarding: typeof en = {
     checking: 'Vérification…',
     checkAgain: 'Vérifier à nouveau',
     dismiss: 'Ignorer',
+    linux: {
+      step: 'Installer tmux avec votre gestionnaire de paquets',
+      hint: 'Exécutez celle qui correspond à votre distribution, dans un terminal :',
+      debian: 'Debian, Ubuntu et dérivées',
+      fedora: 'Fedora et dérivées',
+      arch: 'Arch et dérivées',
+    },
     wsl: {
       title: 'TermHub a besoin de WSL et de tmux',
       description:
