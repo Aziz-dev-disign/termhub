@@ -6,6 +6,8 @@ le fichier `.dmg` reste disponible en alternative (§6). Les mainteneurs
 trouveront la production et la publication des versions dans
 [`RELEASING.md`](RELEASING.md).
 
+Sous Windows (préversion) : voir [`INSTALL_WINDOWS.md`](INSTALL_WINDOWS.md).
+
 ## 1. Prérequis
 
 | Élément | Exigence |
