@@ -82,6 +82,7 @@ import {
 } from '../test-hooks';
 import { createMainWindow } from '../window';
 import { fakeWslEnvironment, toSetupError } from '../wsl/wsl-engine';
+import { ensureWslKeepAlive } from '../wsl/wsl-keepalive';
 import { WslRuntime } from '../wsl/wsl-runtime';
 import { wslClaudeProjectsDir, wslSkillRoots } from '../wsl/wsl-roots';
 import { createFileStateStore, defaultInstallRunner } from '../wsl/wsl-install-runner';
@@ -743,6 +744,12 @@ async function createConfiguredEngine(config: AppConfig, hooks: TestHooks, wslRu
     // Throws WslSetupError (TMUX_NOT_FOUND + setup guide) when WSL/Ubuntu/tmux is missing.
     const wsl = await wslRuntime.get();
     engineLog.info('WSL engine', { distro: wsl.distro, wslVersion: wsl.wslVersion });
+    // Keeps the distribution (and the tmux sessions in it) up after TermHub quits.
+    await ensureWslKeepAlive({
+      launcher: wsl.launcher,
+      stateFile: join(app.getPath('userData'), 'wsl-keepalive.json'),
+      logger: engineLog,
+    });
     engine = createTerminalEngine({
       socketName: config.socketName,
       sessionPrefix: config.sessionPrefix,

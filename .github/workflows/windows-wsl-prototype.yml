@@ -8,7 +8,7 @@ name: Windows WSL prototype
 on:
   workflow_dispatch:
   push:
-    branches: [windows-w1-wsl-engine]
+    branches: [windows-w1-wsl-engine, windows-w3-release]
     paths:
       - scripts/windows/**
       - packages/terminal-engine/**
@@ -54,6 +54,11 @@ jobs:
         env:
           TERMHUB_TEST_WSL: Ubuntu-24.04
         run: npx vitest run packages/agents/test/launcher.test.ts
+      - name: WSL keepalive (real wsl.exe)
+        shell: pwsh
+        env:
+          TERMHUB_TEST_WSL: Ubuntu-24.04
+        run: npx vitest run apps/desktop/src/main/wsl/wsl-keepalive.test.ts
       - name: Guided installation, tmux step (real wsl.exe, tmux removed first)
         shell: pwsh
         env:
