@@ -1,4 +1,6 @@
 import type { shortcuts as ShortcutMessages } from './i18n/messages/en/shortcuts';
+import { pcKeysFor } from './pc-shortcuts';
+import { OS, type Os } from './platform';
 import type { ShortcutAction, ShortcutEvent } from './shortcuts';
 
 /**
@@ -249,6 +251,14 @@ export const SHORTCUT_CATALOG: readonly ShortcutEntry[] = [
   },
 ];
 
+/**
+ * Keys of an entry on an OS: the catalog's (macOS) keys on macOS, the PC keys
+ * elsewhere, or null when the shortcut only exists on macOS (hide, Dock…).
+ */
+export function entryKeys(entry: Pick<ShortcutEntry, 'keys'>, os: Os = OS): readonly string[] | null {
+  return os === 'mac' ? entry.keys : pcKeysFor(entry.keys);
+}
+
 export function shortcutLabel(texts: ShortcutTexts, entry: Pick<ShortcutEntry, 'id'>): string {
   return texts.labels[entry.id];
 }
@@ -270,7 +280,7 @@ export function filterShortcuts(entries: readonly ShortcutEntry[], query: string
   const q = query.trim().toLowerCase();
   if (!q) return [...entries];
   return entries.filter((entry) => {
-    const keys = entry.keys.map((key) => shortcutKeyLabel(texts, key));
+    const keys = (entryKeys(entry) ?? []).map((key) => shortcutKeyLabel(texts, key));
     return [shortcutLabel(texts, entry), shortcutNote(texts, entry) ?? '', texts.groups[entry.group], keys.join(' '), keys.join('')]
       .join('\n')
       .toLowerCase()

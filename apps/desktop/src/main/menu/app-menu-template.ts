@@ -59,7 +59,46 @@ export interface AppMenuOptions {
   requestQuit: () => void;
 }
 
+const MAC_ONLY_ROLES = new Set(['hide', 'hideOthers', 'unhide', 'front', 'zoom']);
+
+/**
+ * Windows / Linux: a menu accelerator is handled BEFORE the page sees the key,
+ * so Ctrl+C (copy role), Ctrl+W, Ctrl+Q… would never reach the shell in the
+ * terminal. The menu keeps its commands but registers no accelerator: the
+ * shortcuts are the Renderer's (Ctrl+Shift+<key>, see lib/pc-shortcuts).
+ * macOS-only roles are dropped.
+ */
+export function withoutAcceleratorsOutsideMac(
+  items: MenuItemConstructorOptions[],
+  platform: NodeJS.Platform = process.platform,
+): MenuItemConstructorOptions[] {
+  if (platform === 'darwin') return items;
+  const clean = (list: MenuItemConstructorOptions[]): MenuItemConstructorOptions[] =>
+    list
+      .filter((item) => !(item.role && MAC_ONLY_ROLES.has(item.role)))
+      .map((item) => {
+        const { accelerator: _accelerator, submenu, ...rest } = item;
+        void _accelerator;
+        const next: MenuItemConstructorOptions = { ...rest, ...(item.role ? { registerAccelerator: false } : {}) };
+        if (Array.isArray(submenu)) next.submenu = clean(submenu);
+        return next;
+      })
+      // A separator left at an edge or doubled by the filter above.
+      .filter((item, i, all) => !(item.type === 'separator' && (i === 0 || i === all.length - 1 || all[i - 1]?.type === 'separator')));
+  return clean(items);
+}
+
 export function buildAppMenuTemplate({
+  appName,
+  m,
+  isDev,
+  sendCommand,
+  requestQuit,
+}: AppMenuOptions): MenuItemConstructorOptions[] {
+  return withoutAcceleratorsOutsideMac(buildTemplate({ appName, m, isDev, sendCommand, requestQuit }));
+}
+
+function buildTemplate({
   appName,
   m,
   isDev,

@@ -8,6 +8,7 @@ import {
   CLOSE_PANE_MENU_ITEM_ID,
   commandMenuItemId,
   QUIT_MENU_ITEM_ID,
+  withoutAcceleratorsOutsideMac,
 } from './app-menu-template';
 
 /**
@@ -210,5 +211,22 @@ describe('application menu template', () => {
     expect(label('menu-palette')).toBe('Palette de commandes…');
     expect(label('copy')).toBe('Copier');
     expect(label('menu-keyboard-shortcuts')).toBe('Raccourcis clavier');
+  });
+});
+
+describe('Windows / Linux menu: no accelerator may swallow a terminal key', () => {
+  it.each(['win32', 'linux'] as const)('%s: no accelerator at all, role items do not register theirs, macOS-only roles are gone', (platform) => {
+    const items = withoutAcceleratorsOutsideMac(build(true).template, platform);
+    const flat = flatten(items);
+    expect(flat.some((item) => item.accelerator !== undefined)).toBe(false);
+    // copy / paste / selectAll / undo… would otherwise take Ctrl+C / Ctrl+V / Ctrl+A / Ctrl+Z from the shell.
+    for (const item of flat.filter((i) => i.role)) expect(item.registerAccelerator).toBe(false);
+    expect(flat.some((i) => ['hide', 'hideOthers', 'unhide', 'front', 'zoom'].includes(i.role ?? ''))).toBe(false);
+    expect(flat.find((i) => i.role === 'copy')).toBeDefined();
+  });
+
+  it('macOS: unchanged', () => {
+    const template = build(false).template;
+    expect(withoutAcceleratorsOutsideMac(template, 'darwin')).toBe(template);
   });
 });

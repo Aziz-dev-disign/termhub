@@ -683,7 +683,8 @@ export interface UpdateStatus {
   checkedAt: string | null;
   errorCode: string | null;
   /** Command shown to the user to update (copy only, never run by TermHub). */
-  upgradeCommand: string;
+  /** Copyable upgrade command (Homebrew on macOS); null where no command exists (Windows, Linux): the release page is the way. */
+  upgradeCommand: string | null;
 }
 export const SetUpdatesEnabledRequestSchema = z.object({ enabled: z.boolean() }).strict();
 export type SetUpdatesEnabledRequest = z.infer<typeof SetUpdatesEnabledRequestSchema>;

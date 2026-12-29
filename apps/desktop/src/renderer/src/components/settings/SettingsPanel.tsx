@@ -1,3 +1,4 @@
+import { hint } from '@renderer/lib/key-hint';
 import type { ComponentType, ReactNode } from 'react';
 import { Activity, Bot, Keyboard, LayoutPanelLeft, Palette, Settings2, SquareTerminal, X } from 'lucide-react';
 
@@ -122,7 +123,7 @@ export function SettingsPanel() {
             );
           })}
           <p className="mt-auto flex flex-wrap items-center gap-1 px-2 pb-1 text-xs text-subtle-foreground">
-            <Kbd>⌘,</Kbd> {t.opens} · <Kbd>{m.shortcuts.keyNames.Esc}</Kbd> {t.closes}
+            <Kbd>{hint('⌘,')}</Kbd> {t.opens} · <Kbd>{m.shortcuts.keyNames.Esc}</Kbd> {t.closes}
           </p>
         </nav>
 

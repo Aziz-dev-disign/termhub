@@ -1,3 +1,4 @@
+import { hint } from '@renderer/lib/key-hint';
 import type { ReactNode } from 'react';
 import { AlertTriangle, Bot, FileDiff, LayoutGrid, Search, Settings, SquareTerminal } from 'lucide-react';
 
@@ -58,7 +59,7 @@ export function Sidebar() {
           view="settings"
           testId="nav-settings"
           icon={<Settings />}
-          trailing={<Kbd>⌘,</Kbd>}
+          trailing={<Kbd>{hint('⌘,')}</Kbd>}
         >
           {m.layout.sidebar.settings}
         </NavItem>
@@ -144,7 +145,7 @@ function SearchItem() {
     >
       <Search />
       <span className="flex-1 text-left">{m.layout.sidebar.search}</span>
-      <Kbd>⌘K</Kbd>
+      <Kbd>{hint('⌘K')}</Kbd>
     </button>
   );
 }

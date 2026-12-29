@@ -1,3 +1,4 @@
+import { hint } from '@renderer/lib/key-hint';
 import { layoutPanes } from '@termhub/shared/constants';
 import { Columns2, Plus, Rows2, X } from 'lucide-react';
 
@@ -22,7 +23,7 @@ function TabItem({ tab, index, active }: { tab: LayoutTab; index: number; active
   const stateLabel = m.workspace.paneState[session.state];
   const name = session.record?.name ?? session.tmuxName ?? t.newTab;
   const extra = panes.length > 1 ? `+${panes.length - 1}` : null;
-  const shortcut = index < 9 ? ` (⌘${index + 1})` : '';
+  const shortcut = index < 9 ? ` (${hint(`⌘${index + 1}`)})` : '';
 
   return (
     <div
@@ -108,11 +109,11 @@ function SplitButtons() {
     >
       {SPLITS.map(({ direction, labelKey, shortcut, testId, Icon }) => {
         const label = m.workspace.tabs[labelKey];
-        const title = blocked === null ? `${label} (${shortcut})` : `${label} (${shortcut}) — ${blocked}`;
+        const title = blocked === null ? `${label} (${hint(shortcut)})` : `${label} (${hint(shortcut)}) — ${blocked}`;
         return (
           <span key={direction} title={title} className="inline-flex">
             <IconButton
-              label={`${label} (${shortcut})`}
+              label={`${label} (${hint(shortcut)})`}
               title={title}
               data-testid={testId}
               disabled={blocked !== null}

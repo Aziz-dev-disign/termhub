@@ -34,6 +34,8 @@ export const updates: typeof en = {
     noSelfUpdate:
       ". TermHub ne se met pas à jour tout seul : rien n'est téléchargé ni installé tant que vous ne lancez pas la mise à jour.",
     homebrew: 'Mettre à jour avec Homebrew (dans votre terminal)',
+    installer:
+      "Téléchargez le nouvel installateur depuis la page de la version ci-dessous et lancez-le par-dessus la version actuelle. Vos projets et vos sessions de terminal en cours sont conservés.",
     dmg: "Installé depuis le DMG ? Téléchargez le nouveau DMG depuis la page de la version ci-dessous et remplacez l'app. Vos projets et vos sessions tmux en cours sont conservés.",
     whatsNew: 'Nouveautés : page de la version',
     later: 'Plus tard',

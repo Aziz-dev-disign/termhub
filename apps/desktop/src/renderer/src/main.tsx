@@ -1,3 +1,4 @@
+import { detectOs } from '@renderer/lib/platform';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -22,6 +23,7 @@ import { bootstrapUiAppearance } from './stores/ui-appearance-store';
 bootstrapUiAppearance();
 // Window chrome: the 78px inset for the macOS traffic lights only applies on macOS.
 document.documentElement.dataset.platform = /Mac|iPhone|iPad/.test(navigator.userAgent) ? 'darwin' : 'other';
+document.documentElement.dataset.os = detectOs(navigator.userAgent);
 // Settings lot 6: the last interface language, before the first render.
 bootstrapLanguage();
 

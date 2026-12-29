@@ -31,6 +31,7 @@ export const updates = {
     released: (date: string) => ` · released ${date}`,
     noSelfUpdate: '. TermHub does not update itself: nothing is downloaded or installed until you run the update.',
     homebrew: 'Update with Homebrew (in your terminal)',
+    installer: 'Download the new installer from the release page below and run it over the current version. Your projects and your running terminal sessions are kept.',
     dmg: 'Installed from the DMG? Download the new DMG from the release page below and replace the app. Your projects and running tmux sessions are kept.',
     whatsNew: "What's new: release page",
     later: 'Later',
