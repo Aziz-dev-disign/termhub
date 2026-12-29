@@ -22,12 +22,18 @@ réel (les runners GitHub n'offrent que WSL1).
 - **Persistance** : le keepalive est une atténuation, pas une garantie.
   `wsl --terminate` / `wsl --shutdown`, ou un redémarrage de Windows, arrêtent
   tout. À valider sur WSL2 réel (l'idle de WSL2 n'est pas reproductible sur un runner WSL1).
-- **Tests unitaires sous Windows** : le job `unit-tests` reste rouge
-  (`continue-on-error`). Les suites qui exigent un tmux hôte sont exclues sur
-  win32 (`vitest.config.ts`, couvertes par le workflow WSL). Restent ~24 fichiers
-  qui supposent POSIX : modes de fichiers `0600/0700`, `chmod`, `/bin/zsh`,
-  chemins `/Users/…`, `EBUSY` à la suppression de SQLite, localisation de `git`.
-  À corriger fichier par fichier (certains peuvent révéler de vrais écarts, p. ex. `project-paths`).
-- **Non fait** : signature Authenticode (certificat requis), publication de
-  l'installateur (release GitHub, winget/scoop), sélecteur de distribution dans
+- **Tests unitaires sous Windows** : le job est vert, mais parce que des
+  fichiers sont exclus sur win32 dans `vitest.config.ts` : 6 suites exigeant un
+  tmux hôte (couvertes par le workflow WSL) et 23 suites à fixtures POSIX
+  (scripts `sh`, modes `0600`, `chmod`, `/bin/zsh`, `/Users/…`, `EBUSY`
+  SQLite, groupes de processus). Ce n'est **pas** une preuve que ces chemins
+  fonctionnent sur l'hôte Windows (git.exe, project-paths, app-protocol,
+  ouverture de chemins, usage Claude) : à réécrire avec des fixtures Windows.
+- **Signature** : `electron-builder.win.config.mjs` signe si `CSC_LINK` /
+  `CSC_KEY_PASSWORD` existent (secrets `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`
+  du workflow `windows-release.yml`) ; aucun certificat n'est fourni.
+- **Publication** : `windows-release.yml` (manuel) construit l'installateur et
+  l'attache à une release existante avec son SHA-256. winget/scoop : manifestes
+  à écrire une fois une release Windows publiée (hash réel requis).
+- **Non fait** : certificat Authenticode, manifestes winget/scoop, sélecteur de distribution dans
   les Réglages, Playwright sur Windows, session Claude/Codex réelle dans WSL.

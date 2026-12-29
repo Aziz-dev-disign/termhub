@@ -50,10 +50,6 @@ jobs:
           Get-Process TermHub -ErrorAction SilentlyContinue | Select-Object Id, MainWindowTitle, Responding | Format-Table
           Stop-Process -Id $p.Id -Force
   unit-tests:
-    # Known baseline: ~24 test files still assume POSIX (file modes, /bin/zsh,
-    # /Users paths), see docs/WINDOWS_W3.md. Reported, but does not hide the
-    # result of the packaging job above.
-    continue-on-error: true
     runs-on: windows-latest
     timeout-minutes: 30
     steps:

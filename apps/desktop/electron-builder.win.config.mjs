@@ -7,7 +7,8 @@
 //
 // Input: dist/app written by `node scripts/packaging/stage-app.mjs --platform win32 --arch x64`.
 // Output: release/TermHub-<version>-win-x64.exe (NSIS, per-user install).
-// Not signed (no Authenticode certificate): Windows SmartScreen will warn.
+// Signed only when CSC_LINK / CSC_KEY_PASSWORD are set; otherwise unsigned and
+// Windows SmartScreen will warn.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
@@ -17,6 +18,10 @@ const DESKTOP_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(DESKTOP_DIR, '..', '..');
 const require = createRequire(import.meta.url);
 const electronVersion = JSON.parse(readFileSync(require.resolve('electron/package.json'), 'utf8')).version;
+
+// Authenticode: signing turns on only when a certificate is provided
+// (CSC_LINK = .pfx path / base64, CSC_KEY_PASSWORD), never otherwise.
+const signed = Boolean(process.env.CSC_LINK);
 
 const nativeModule = 'node_modules/better-sqlite3/prebuilds/win32-x64.node';
 
@@ -31,7 +36,7 @@ const config = {
     output: join(ROOT_DIR, 'release'),
     buildResources: join(DESKTOP_DIR, 'build'),
   },
-  forceCodeSigning: false,
+  forceCodeSigning: signed,
   npmRebuild: false,
   nodeGypRebuild: false,
   buildDependenciesFromSource: false,
@@ -62,7 +67,7 @@ const config = {
     target: [{ target: 'nsis', arch: ['x64'] }],
     // electron-builder converts the 1024x1024 PNG to an .ico.
     icon: join(DESKTOP_DIR, 'build', 'icon.png'),
-    signAndEditExecutable: false,
+    signAndEditExecutable: signed,
   },
   nsis: {
     oneClick: false,
