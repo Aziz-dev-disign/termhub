@@ -60,6 +60,16 @@ export const onboarding: typeof en = {
       installSteps: { wsl: 'WSL', distro: 'Ubuntu', init: "Préparer Ubuntu", tmux: 'tmux' },
       installNeedsRestart: 'Redémarrage nécessaire',
       installFailed: "Installation interrompue",
+      installMessages: {
+        restart: 'Windows doit redémarrer pour terminer l\'activation de WSL. Redémarrez Windows, rouvrez TermHub puis cliquez sur « Continuer l\'installation ».',
+        'step-wsl': "WSL n'a pas pu être installé (l'accord administrateur a été refusé, la virtualisation est désactivée ou le téléchargement a échoué). Rien d'autre n'a été modifié.",
+        'step-distro': "Ubuntu n'a pas pu être installé (vérifiez votre connexion Internet). Rien d'autre n'a été modifié.",
+        'step-init': "Ubuntu a été téléchargé mais n'a pas pu être initialisé. Redémarrez Windows puis réessayez.",
+        'step-tmux': "tmux n'a pas pu être installé dans Ubuntu (vérifiez votre connexion Internet).",
+        unexpected: "L'installation s'est arrêtée de façon inattendue. Rien d'autre n'a été modifié.",
+        unsupported: "TermHub ne peut pas installer cette configuration seul. Utilisez plutôt les commandes affichées.",
+        'still-incomplete': "L'installation est terminée mais la configuration reste incomplète. Utilisez plutôt les commandes affichées.",
+      },
     },
   },
 

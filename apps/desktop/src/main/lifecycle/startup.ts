@@ -83,6 +83,7 @@ import {
 import { createMainWindow } from '../window';
 import { fakeWslEnvironment, toSetupError } from '../wsl/wsl-engine';
 import { ensureWslKeepAlive } from '../wsl/wsl-keepalive';
+import { readStoredWslDistro, WslDistroSettingsService } from '../wsl/wsl-distro-settings';
 import { WslRuntime } from '../wsl/wsl-runtime';
 import { wslClaudeProjectsDir, wslSkillRoots } from '../wsl/wsl-roots';
 import { createFileStateStore, defaultInstallRunner } from '../wsl/wsl-install-runner';
@@ -289,7 +290,11 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
   database.open();
 
   // Windows: everything that must reach into the WSL distribution shares one lazy setup.
-  const wslRuntime = process.platform === 'win32' && !hooks.wslSetupFake ? new WslRuntime({ configuredDistro: config.wslDistro }) : null;
+  // The choice made in Settings (the environment variable wins); read once, applied at this launch.
+  const wslDistroFile = join(app.getPath('userData'), 'wsl-distro.json');
+  const storedWslDistro = process.platform === 'win32' ? readStoredWslDistro(wslDistroFile) : null;
+  const wslDistro = config.wslDistro ?? storedWslDistro;
+  const wslRuntime = process.platform === 'win32' && !hooks.wslSetupFake ? new WslRuntime({ configuredDistro: wslDistro }) : null;
 
   const terminal = new TerminalService({
     createEngine: () => createConfiguredEngine(config, hooks, wslRuntime),
@@ -488,12 +493,19 @@ function createAppContext(config: AppConfig, coordinator: ShutdownCoordinator): 
     // Phase 10: "Check again" on the tmux onboarding screen (no relaunch).
     tmuxRecheck,
     wslRuntime,
+    wslDistroSettings: new WslDistroSettingsService({
+      supported: wslRuntime !== null,
+      stateFile: wslDistroFile,
+      envDistro: config.wslDistro,
+      startupChoice: storedWslDistro,
+      active: () => wslRuntime?.peek()?.distro ?? null,
+    }),
     // Windows: guided WSL + Ubuntu + tmux installation, only after an explicit confirmation.
     wslInstaller: new WslInstaller({
       runner: defaultInstallRunner,
       state: createFileStateStore(join(app.getPath('userData'), 'wsl-install-state.json')),
       detect: () =>
-        hooks.wslSetupFake ? Promise.resolve(fakeWslEnvironment(hooks.wslSetupFake)) : detectWslEnvironment({ configuredDistro: config.wslDistro }),
+        hooks.wslSetupFake ? Promise.resolve(fakeWslEnvironment(hooks.wslSetupFake)) : detectWslEnvironment({ configuredDistro: wslDistro }),
       windowsUser: userInfo().username,
       logger: createLogger('wsl'),
       broadcast: broadcastWslInstallChanged,

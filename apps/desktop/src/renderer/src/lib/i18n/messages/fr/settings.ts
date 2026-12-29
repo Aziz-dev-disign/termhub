@@ -87,6 +87,21 @@ export const settings: typeof en = {
     },
   },
 
+  wslDistro: {
+    title: 'Distribution WSL',
+    description: 'Vos terminaux tournent dans tmux, à l\'intérieur de cette distribution Linux.',
+    label: 'Distribution',
+    automatic: 'Automatique (Ubuntu, sinon la distribution par défaut)',
+    version: (v: 1 | 2 | null) => (v === null ? '' : ` — WSL ${v}`),
+    defaultTag: ' (par défaut)',
+    hint: 'Le changement s\'applique au prochain démarrage de TermHub. Les sessions en cours continuent dans leur distribution actuelle ; rien n\'est déplacé, arrêté ni installé.',
+    locked: 'TERMHUB_WSL_DISTRO est défini sur cet ordinateur et l\'emporte sur ce choix.',
+    inUse: (name: string) => `Utilisée actuellement : ${name}.`,
+    restart: 'Redémarrez TermHub pour utiliser ce choix.',
+    none: 'Aucune distribution WSL trouvée. Installez-en une depuis l\'écran de configuration.',
+    unavailable: 'Impossible de lire les distributions WSL',
+  },
+
   currentBehavior: {
     windowTitle: 'Fenêtre et fermeture',
     windowDescription: 'Fermer la fenêtre et quitter TermHub sont deux actions différentes.',
