@@ -100,3 +100,25 @@ describe('fake backend (test hook)', () => {
     expect(fake.read().status).toBe('not-registered');
   });
 });
+
+describe('Windows login item', () => {
+  it('installed app on Windows: the plain Run-key login item, no mainAppService type, no approval step', () => {
+    const api = {
+      getLoginItemSettings: vi.fn(() => ({ openAtLogin: true })),
+      setLoginItemSettings: vi.fn(),
+    };
+    const support = resolveLoginItemSupport({ isPackaged: true, platform: 'win32', electron: () => api });
+    expect(support.supported).toBe(true);
+    if (!support.supported) return;
+    expect(support.backend.read()).toEqual({ openAtLogin: true });
+    support.backend.write(false);
+    expect(api.setLoginItemSettings).toHaveBeenCalledWith({ openAtLogin: false });
+    expect(api.getLoginItemSettings).toHaveBeenCalledWith();
+  });
+
+  it('a development build on Windows registers nothing', () => {
+    const electron = vi.fn();
+    expect(resolveLoginItemSupport({ isPackaged: false, platform: 'win32', electron })).toEqual({ supported: false, reason: 'development' });
+    expect(electron).not.toHaveBeenCalled();
+  });
+});

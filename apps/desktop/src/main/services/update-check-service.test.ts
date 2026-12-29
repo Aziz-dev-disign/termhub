@@ -51,6 +51,7 @@ function setup(options: { supported?: boolean; enabled?: boolean | null; fetch?:
   const log = logger();
   const service = new UpdateCheckService({
     currentVersion: options.currentVersion ?? '0.1.1',
+    platform: 'darwin',
     supported: options.supported ?? true,
     endpoint: ENDPOINT,
     fetch,
@@ -83,6 +84,25 @@ describe('UpdateCheckService', () => {
     });
     expect(UPGRADE_COMMAND).toBe('brew upgrade --cask termhub');
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('Windows / Linux: no Homebrew command, the release page is the way', () => {
+    const base = setup().service;
+    base.dispose();
+    for (const platform of ['win32', 'linux'] as const) {
+      const service = new UpdateCheckService({
+        currentVersion: '0.1.1',
+        platform,
+        supported: true,
+        endpoint: ENDPOINT,
+        fetch: vi.fn<UpdateFetch>(),
+        preferences: memoryPreferences(null),
+        broadcast: () => undefined,
+        logger: logger(),
+      });
+      expect(service.status().upgradeCommand).toBeNull();
+      service.dispose();
+    }
   });
 
   it('newer release -> available (fixed endpoint, generic headers only)', async () => {

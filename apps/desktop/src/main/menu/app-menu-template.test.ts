@@ -73,7 +73,7 @@ function build(isDev: boolean, language: Language = 'en') {
   const sendCommand = vi.fn();
   const requestQuit = vi.fn();
   const m = MAIN_MESSAGES[language].menu;
-  const template = buildAppMenuTemplate({ appName: 'TermHub', m, isDev, sendCommand, requestQuit });
+  const template = buildAppMenuTemplate({ appName: 'TermHub', m, isDev, sendCommand, requestQuit, platform: 'darwin' });
   return { template, sendCommand, requestQuit };
 }
 

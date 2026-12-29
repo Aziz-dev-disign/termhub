@@ -44,6 +44,8 @@ export const commandMenuItemId = (command: Exclude<MenuCommand, 'close-pane'>): 
   `${COMMAND_MENU_ITEM_PREFIX}${command}`;
 
 export interface AppMenuOptions {
+  /** Default process.platform; tests pin it (the template differs outside macOS). */
+  platform?: NodeJS.Platform;
   appName: string;
   /** Menu labels in the current language (Main catalog). */
   m: MainMessages['menu'];
@@ -94,8 +96,9 @@ export function buildAppMenuTemplate({
   isDev,
   sendCommand,
   requestQuit,
+  platform = process.platform,
 }: AppMenuOptions): MenuItemConstructorOptions[] {
-  return withoutAcceleratorsOutsideMac(buildTemplate({ appName, m, isDev, sendCommand, requestQuit }));
+  return withoutAcceleratorsOutsideMac(buildTemplate({ appName, m, isDev, sendCommand, requestQuit }), platform);
 }
 
 function buildTemplate({
