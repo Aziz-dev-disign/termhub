@@ -1,3 +1,4 @@
+import { hint } from '@renderer/lib/key-hint';
 import type { ComponentType, ReactNode } from 'react';
 import { Activity, Bot, Keyboard, LayoutPanelLeft, Palette, Settings2, SquareTerminal, X } from 'lucide-react';
 
@@ -16,6 +17,8 @@ import { useUiStore } from '@renderer/stores/ui-store';
 import { AgentsSection } from './AgentsSection';
 import { TerminalDefaultsPanel, WindowAndQuitPanel, WorkspaceDefaultsPanel } from './CurrentBehavior';
 import { DiagnosticsSection } from './DiagnosticsSection';
+import { OS } from '@renderer/lib/platform';
+import { WslDistroSettings } from './WslDistroSettings';
 import { ConfirmationSettings, LanguageSettings, StartupSettings } from './GeneralSettings';
 import { ShortcutsSection } from './ShortcutsSection';
 import { TerminalBehaviorSettings } from './TerminalBehaviorSettings';
@@ -38,6 +41,7 @@ function sectionContent(id: SettingsSectionId): ReactNode {
         <>
           <LanguageSettings />
           <StartupSettings />
+          {OS === 'windows' ? <WslDistroSettings /> : null}
           <ConfirmationSettings />
           <WindowAndQuitPanel />
           <UpdatesSection />
@@ -122,7 +126,7 @@ export function SettingsPanel() {
             );
           })}
           <p className="mt-auto flex flex-wrap items-center gap-1 px-2 pb-1 text-xs text-subtle-foreground">
-            <Kbd>⌘,</Kbd> {t.opens} · <Kbd>{m.shortcuts.keyNames.Esc}</Kbd> {t.closes}
+            <Kbd>{hint('⌘,')}</Kbd> {t.opens} · <Kbd>{m.shortcuts.keyNames.Esc}</Kbd> {t.closes}
           </p>
         </nav>
 

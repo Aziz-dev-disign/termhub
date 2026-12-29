@@ -1,3 +1,4 @@
+import { OS } from '@renderer/lib/platform';
 import { useEffect } from 'react';
 import { isMenuCommand } from '@termhub/shared/constants';
 
@@ -237,10 +238,9 @@ export function useGlobalShortcuts(): void {
       if (
         (view === 'changes' || view === 'agents') &&
         event.code === 'KeyF' &&
-        event.metaKey &&
-        !event.shiftKey &&
-        !event.altKey &&
-        !event.ctrlKey &&
+        (OS === 'mac'
+          ? event.metaKey && !event.shiftKey && !event.altKey && !event.ctrlKey
+          : event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey) &&
         !anyDialogOpen() &&
         !overlayOpen()
       ) {

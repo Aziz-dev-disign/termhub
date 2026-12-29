@@ -36,8 +36,16 @@ export type LoginItemSupport =
 
 /** Minimal surface of Electron's `app` used here (looked up by the caller). */
 export interface ElectronLoginItemApi {
-  getLoginItemSettings(options: { type: 'mainAppService' }): { openAtLogin: boolean; status?: string };
-  setLoginItemSettings(settings: { openAtLogin: boolean; type: 'mainAppService' }): void;
+  getLoginItemSettings(options?: { type: 'mainAppService' }): { openAtLogin: boolean; status?: string };
+  setLoginItemSettings(settings: { openAtLogin: boolean; type?: 'mainAppService' }): void;
+}
+
+/** Windows: the plain Run-key login item of the installed app (no SMAppService, no approval step). */
+export function createWindowsLoginItemBackend(api: ElectronLoginItemApi): LoginItemBackend {
+  return {
+    read: () => ({ openAtLogin: api.getLoginItemSettings().openAtLogin === true }),
+    write: (openAtLogin) => api.setLoginItemSettings({ openAtLogin }),
+  };
 }
 
 export function isSystemLoginItemStatus(value: unknown): value is SystemLoginItemStatus {
@@ -87,7 +95,7 @@ export function createFakeLoginItemBackend(mode: FakeLoginItemMode): LoginItemBa
 /**
  * Decides whether the login item is offered:
  * - test hook (development builds only; the caller passes nothing when packaged) -> fake;
- * - not macOS -> unsupported;
+ * - not macOS / Windows -> unsupported (Linux has no login item API);
  * - development build -> unsupported ('development'): registering would add
  *   the Electron binary, not TermHub, to the login items;
  * - installed app -> Electron's API.
@@ -101,8 +109,9 @@ export function resolveLoginItemSupport(options: {
   if (!options.isPackaged && options.fakeMode !== undefined) {
     return { supported: true, backend: createFakeLoginItemBackend(options.fakeMode) };
   }
-  if (options.platform !== 'darwin') return { supported: false, reason: 'unsupported' };
+  if (options.platform !== 'darwin' && options.platform !== 'win32') return { supported: false, reason: 'unsupported' };
   if (!options.isPackaged) return { supported: false, reason: 'development' };
+  if (options.platform === 'win32') return { supported: true, backend: createWindowsLoginItemBackend(options.electron()) };
   return { supported: true, backend: createElectronLoginItemBackend(options.electron()) };
 }
 

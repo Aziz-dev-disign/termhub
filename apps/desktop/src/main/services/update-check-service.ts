@@ -53,6 +53,8 @@ export function createUpdatePreferenceStore(database: DatabaseProvider): UpdateP
 
 export interface UpdateCheckServiceDeps {
   currentVersion: string;
+  /** Default process.platform: the Homebrew command is only offered on macOS. */
+  platform?: NodeJS.Platform;
   /**
    * Checks happen only when true: the packaged app, or a development build
    * given the TERMHUB_UPDATE_URL test hook. Otherwise the state is
@@ -137,7 +139,7 @@ export class UpdateCheckService {
 
   status(): UpdateStatus {
     const enabled = this.isEnabled();
-    const base = { enabled, currentVersion: this.deps.currentVersion, upgradeCommand: UPGRADE_COMMAND };
+    const base = { enabled, currentVersion: this.deps.currentVersion, upgradeCommand: (this.deps.platform ?? process.platform) === 'darwin' ? UPGRADE_COMMAND : null };
     if (!this.deps.supported) {
       return { ...base, state: 'unsupported', latest: null, checkedAt: null, errorCode: null };
     }

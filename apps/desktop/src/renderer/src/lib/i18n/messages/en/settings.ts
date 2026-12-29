@@ -90,6 +90,22 @@ export const settings = {
     },
   },
 
+  /** components/settings/WslDistroSettings.tsx (Windows only) */
+  wslDistro: {
+    title: 'WSL distribution',
+    description: 'Your terminals run in tmux inside this Linux distribution.',
+    label: 'Distribution',
+    automatic: 'Automatic (Ubuntu, otherwise the default one)',
+    version: (v: 1 | 2 | null) => (v === null ? '' : ` — WSL ${v}`),
+    defaultTag: ' (default)',
+    hint: 'The change applies the next time you start TermHub. Sessions that are running keep running in their current distribution; nothing is moved, stopped or installed.',
+    locked: 'TERMHUB_WSL_DISTRO is set on this computer and takes precedence over this choice.',
+    inUse: (name: string) => `In use now: ${name}.`,
+    restart: 'Restart TermHub to use this choice.',
+    none: 'No WSL distribution was found. Install one from the setup screen.',
+    unavailable: 'The WSL distributions could not be read',
+  },
+
   /** components/settings/CurrentBehavior.tsx */
   currentBehavior: {
     windowTitle: 'Window and quitting',

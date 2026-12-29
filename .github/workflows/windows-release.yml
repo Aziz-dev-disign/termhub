@@ -1,0 +1,42 @@
+# Manual: builds the Windows installer from the chosen ref and attaches it to an
+# EXISTING GitHub release (tag input). Nothing is published by itself.
+# Optional secrets for Authenticode signing: WIN_CSC_LINK (base64 .pfx),
+# WIN_CSC_KEY_PASSWORD. Without them the installer is unsigned (SmartScreen warns).
+name: Windows release asset
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag, e.g. v0.1.5
+        required: true
+permissions:
+  contents: write
+jobs:
+  asset:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build installer
+        shell: pwsh
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: npm run dist:win
+      - name: Checksum
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem release/*.exe | Select-Object -First 1
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          "$hash  $($exe.Name)" | Out-File -Encoding ascii "$($exe.FullName).sha256"
+          Get-AuthenticodeSignature $exe.FullName | Format-List Status, StatusMessage
+      - name: Attach to the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.tag }}" (Get-ChildItem release/*.exe, release/*.sha256) --clobber

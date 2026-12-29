@@ -1,3 +1,4 @@
+import { hint } from '@renderer/lib/key-hint';
 import { useState } from 'react';
 import type { TermHubSession } from '@termhub/shared';
 import { MoreHorizontal } from 'lucide-react';
@@ -38,7 +39,7 @@ export function SessionItem({
 }: SessionItemProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const meta = SESSION_STATUS_META[session.status];
-  const shortcut = shortcutIndex !== null ? ` (⌘${shortcutIndex})` : '';
+  const shortcut = shortcutIndex !== null ? ` (${hint(`⌘${shortcutIndex}`)})` : '';
   const openSessionIn = useWorkspacePreferencesStore((s) => s.preferences.openSessionIn);
   const m = useMessages();
 

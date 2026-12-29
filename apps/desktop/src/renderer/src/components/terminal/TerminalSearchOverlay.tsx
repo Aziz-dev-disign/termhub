@@ -1,3 +1,4 @@
+import { OS } from '@renderer/lib/platform';
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, CaseSensitive, Regex, X } from 'lucide-react';
 
@@ -104,16 +105,20 @@ export function TerminalSearchOverlay({
    * so they keep working when focus is on a toggle or next/prev button.
    */
   const onContainerKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const meta = event.metaKey && !event.ctrlKey && !event.altKey;
+    // macOS: ⌘F / ⌘G / ⇧⌘G. Windows, Linux: Ctrl+Shift+F, F3 / Shift+F3.
+    const mac = OS === 'mac';
+    const meta = mac && event.metaKey && !event.ctrlKey && !event.altKey;
+    const findKey = mac ? meta && event.code === 'KeyF' : event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey && event.code === 'KeyF';
+    const nextKey = mac ? meta && event.code === 'KeyG' : event.key === 'F3' && !event.ctrlKey && !event.metaKey && !event.altKey;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
       onClose();
-    } else if (meta && event.code === 'KeyG') {
+    } else if (nextKey) {
       event.preventDefault();
       if (event.shiftKey) onPrevious();
       else onNext();
-    } else if (meta && event.code === 'KeyF') {
+    } else if (findKey) {
       event.preventDefault();
       inputRef.current?.focus();
       inputRef.current?.select();

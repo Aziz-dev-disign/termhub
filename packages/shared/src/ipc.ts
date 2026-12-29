@@ -171,6 +171,10 @@ export const InvokeChannel = {
   SystemGetWslInstall: 'system:get-wsl-install',
   /** Windows: starts the installation (explicit confirmation required). */
   SystemInstallWsl: 'system:install-wsl',
+  /** Windows: the WSL distributions and the one TermHub uses. */
+  SystemGetWslDistros: 'system:get-wsl-distros',
+  /** Windows: chooses the distribution (applied at the next launch). */
+  SystemSetWslDistro: 'system:set-wsl-distro',
   SystemGetImportCandidate: 'system:get-import-candidate',
   SystemImportDevData: 'system:import-dev-data',
   // Post-MVP — "new version available" notice
@@ -683,7 +687,8 @@ export interface UpdateStatus {
   checkedAt: string | null;
   errorCode: string | null;
   /** Command shown to the user to update (copy only, never run by TermHub). */
-  upgradeCommand: string;
+  /** Copyable upgrade command (Homebrew on macOS); null where no command exists (Windows, Linux): the release page is the way. */
+  upgradeCommand: string | null;
 }
 export const SetUpdatesEnabledRequestSchema = z.object({ enabled: z.boolean() }).strict();
 export type SetUpdatesEnabledRequest = z.infer<typeof SetUpdatesEnabledRequestSchema>;
@@ -1014,14 +1019,60 @@ export interface WslInstallStep {
   id: WslInstallStepId;
   state: 'pending' | 'running' | 'done' | 'failed' | 'skipped';
 }
+/** Stable id of a user-facing installer message: the Renderer translates it. */
+export type WslInstallMessageCode =
+  | 'restart'
+  | 'step-wsl'
+  | 'step-distro'
+  | 'step-init'
+  | 'step-tmux'
+  | 'unexpected'
+  | 'unsupported'
+  | 'still-incomplete';
+
 export interface WslInstallStatus {
   phase: 'idle' | 'running' | 'needs-restart' | 'done' | 'failed';
   steps: WslInstallStep[];
   /** Last output lines (sanitized, no secrets). */
   log: string[];
-  /** Fixed, user-facing explanation when phase is failed / needs-restart. */
+  /** Fixed, user-facing explanation (English) when phase is failed / needs-restart. */
   message: string | null;
+  /** Same explanation as a stable code, translated by the Renderer. Null when `message` is null. */
+  messageCode: WslInstallMessageCode | null;
 }
+
+/** A WSL distribution as listed by `wsl -l -v`. */
+export interface WslDistroInfo {
+  name: string;
+  /** WSL version of the distribution (1 or 2); null when it could not be read. */
+  version: 1 | 2 | null;
+  isDefault: boolean;
+}
+
+/**
+ * Windows: which WSL distribution TermHub runs its terminals in. The choice
+ * is stored by Main and applies at the next launch (running sessions stay in
+ * their own distribution).
+ */
+export interface WslDistroSettings {
+  /** False outside Windows. */
+  supported: boolean;
+  distros: WslDistroInfo[];
+  /** The stored choice; null = automatic (Ubuntu, else the default distribution). */
+  configured: string | null;
+  /** TERMHUB_WSL_DISTRO is set: it wins over the stored choice. */
+  lockedByEnvironment: boolean;
+  /** The distribution in use since this launch; null when none could be selected. */
+  active: string | null;
+  /** The stored choice differs from `active`: relaunch TermHub to apply it. */
+  restartRequired: boolean;
+}
+
+/** `distro: null` goes back to automatic. A named distribution must exist in `wsl -l`. */
+export const SetWslDistroRequestSchema = z
+  .object({ distro: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).nullable() })
+  .strict();
+export type SetWslDistroRequest = z.infer<typeof SetWslDistroRequestSchema>;
 
 export interface SystemInfo {
   appVersion: string;
@@ -1251,6 +1302,10 @@ export interface TermHubApi {
     getWslInstall(): Promise<IpcResult<WslInstallStatus>>;
     /** Windows: starts it (resolves with the first status; progress arrives through onWslInstallChanged). */
     installWsl(req: InstallWslRequest): Promise<IpcResult<WslInstallStatus>>;
+    /** Windows: the distributions and the stored choice. */
+    getWslDistros(): Promise<IpcResult<WslDistroSettings>>;
+    /** Windows: stores the choice (applied at the next launch). */
+    setWslDistro(req: SetWslDistroRequest): Promise<IpcResult<WslDistroSettings>>;
     onWslInstallChanged(listener: (status: WslInstallStatus) => void): Unsubscribe;
     getImportCandidate(): Promise<IpcResult<ImportCandidate>>;
     importDevData(req: ImportDevDataRequest): Promise<IpcResult<ImportDevDataResult>>;

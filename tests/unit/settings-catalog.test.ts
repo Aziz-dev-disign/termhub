@@ -30,6 +30,7 @@ function menuItems(): MenuItemConstructorOptions[] {
     isDev: false,
     sendCommand: () => undefined,
     requestQuit: () => undefined,
+    platform: 'darwin',
   });
   return template.flatMap((top) => (Array.isArray(top.submenu) ? top.submenu : []));
 }

@@ -1,3 +1,4 @@
+import { OS } from '@renderer/lib/platform';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import type { TerminalAppearance, TerminalBehavior, TerminalTheme } from '@termhub/shared';
@@ -351,7 +352,7 @@ export function TerminalView({
             text: m.path,
             activate: (event: MouseEvent, path: string): void => {
               // Cmd+click only: a plain click must never open anything.
-              if (!event.metaKey) return;
+              if (!(OS === 'mac' ? event.metaKey : event.ctrlKey)) return;
               void getTermHubApi()
                 ?.terminal.openPath({ path })
                 .then((result) => {
@@ -420,6 +421,52 @@ export function TerminalView({
         if (event.key === 'PageDown') {
           term.scrollPages(1);
           return consume(event);
+        }
+      }
+
+      if (OS !== 'mac') {
+        // Windows / Linux: a terminal owns plain Ctrl+letter (Ctrl+C interrupts), so the app
+        // and the terminal actions are Ctrl+Shift+<key> (see lib/pc-shortcuts).
+        if (event.key === 'F3' && !ctrlKey && !metaKey && !altKey) {
+          if (!searchOpenRef.current) return true;
+          actionsRef.current.runSearch(shiftKey ? 'previous' : 'next');
+          return consume(event);
+        }
+        if (!ctrlKey || metaKey || altKey) return true;
+        if (!shiftKey && event.key === 'Home') {
+          term.scrollToTop();
+          return consume(event);
+        }
+        if (!shiftKey && event.key === 'End') {
+          term.scrollToBottom();
+          return consume(event);
+        }
+        if (isAppShortcut(event)) return false;
+        if (!shiftKey) {
+          // Windows only: Ctrl+C copies a selection (else it interrupts, as always), Ctrl+V pastes.
+          if (OS === 'windows' && event.code === 'KeyC' && term.hasSelection()) {
+            copySelection(term, (n) => notifyCopiedRef.current(n));
+            return consume(event);
+          }
+          return OS === 'windows' && event.code === 'KeyV' ? false : true;
+        }
+        switch (event.code) {
+          case 'KeyF':
+            actionsRef.current.openSearch();
+            return consume(event);
+          case 'KeyC':
+            if (term.hasSelection()) {
+              copySelection(term, (n) => notifyCopiedRef.current(n));
+              return consume(event);
+            }
+            return true;
+          case 'KeyV':
+            return false;
+          case 'KeyA':
+            term.selectAll();
+            return consume(event);
+          default:
+            return true;
         }
       }
 

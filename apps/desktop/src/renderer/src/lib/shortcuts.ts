@@ -20,6 +20,9 @@ export type ShortcutAction =
   | { type: 'open-changes' }
   | { type: 'open-skills' };
 
+import { OS, type Os } from './platform';
+import { matchPcShortcut } from './pc-shortcuts';
+
 export type ShortcutEvent = Pick<KeyboardEvent, 'code' | 'key' | 'metaKey' | 'shiftKey' | 'altKey' | 'ctrlKey'>;
 
 /** Digit1…Digit9 → 1…9. */
@@ -35,7 +38,8 @@ const ARROWS: Record<string, 'left' | 'right' | 'up' | 'down'> = {
   ArrowDown: 'down',
 };
 
-export function matchShortcut(event: ShortcutEvent): ShortcutAction | null {
+export function matchShortcut(event: ShortcutEvent, os: Os = OS): ShortcutAction | null {
+  if (os !== 'mac') return matchPcShortcut(event);
   const { metaKey, shiftKey, altKey, ctrlKey, code } = event;
   if (!metaKey || ctrlKey) return null;
 
@@ -89,6 +93,6 @@ export function matchShortcut(event: ShortcutEvent): ShortcutAction | null {
  * Keys the terminal must never receive (the window-level listener owns
  * them). Used by TerminalView's xterm key handler.
  */
-export function isAppShortcut(event: ShortcutEvent): boolean {
-  return matchShortcut(event) !== null;
+export function isAppShortcut(event: ShortcutEvent, os: Os = OS): boolean {
+  return matchShortcut(event, os) !== null;
 }

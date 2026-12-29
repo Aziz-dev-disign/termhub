@@ -63,7 +63,7 @@ export function WslInstallPanel({ installable }: { installable: boolean }) {
         >
           <AlertTriangle className="mt-px size-3 shrink-0" />
           <span>
-            <strong>{phase === 'needs-restart' ? t.installNeedsRestart : t.installFailed}.</strong> {status?.message}
+            <strong>{phase === 'needs-restart' ? t.installNeedsRestart : t.installFailed}.</strong> {status?.messageCode ? t.installMessages[status.messageCode] : status?.message}
           </span>
         </p>
       ) : null}

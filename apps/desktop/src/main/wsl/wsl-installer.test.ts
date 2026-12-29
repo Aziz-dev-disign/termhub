@@ -98,7 +98,7 @@ describe('WslInstaller', () => {
     const h = harness({ envs: [missing('wsl-missing')], results: () => ({ code: 3010 }) });
     await h.installer.start();
     await h.installer.idle();
-    expect((await h.installer.getStatus()).phase).toBe('needs-restart');
+    expect(await h.installer.getStatus()).toMatchObject({ phase: 'needs-restart', messageCode: 'restart' });
     expect(h.calls).toHaveLength(1);
     expect(h.pending()).toBe(true);
   });
@@ -140,6 +140,9 @@ describe('WslInstaller', () => {
     await h.installer.idle();
     const s = await h.installer.getStatus();
     expect(s.phase).toBe('failed');
+    // The Renderer translates the stable code; the English text stays as a fallback.
+    expect(s.messageCode).toBe('step-tmux');
+    expect(s.message).toMatch(/tmux could not be installed/);
     expect(s.steps[0]).toEqual({ id: 'tmux', state: 'failed' });
   });
 

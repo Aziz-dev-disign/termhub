@@ -85,7 +85,7 @@ export function planSteps(env: Extract<WslEnvironment, { ok: false }>): WslInsta
 }
 
 export class WslInstaller {
-  private status: WslInstallStatus = { phase: 'idle', steps: [], log: [], message: null };
+  private status: WslInstallStatus = { phase: 'idle', steps: [], log: [], message: null, messageCode: null };
   private running: Promise<void> | null = null;
   private loaded = false;
   /** Distribution the steps act on: the one detected (e.g. Ubuntu-24.04), else a fresh Ubuntu. */
@@ -97,7 +97,7 @@ export class WslInstaller {
     if (!this.loaded) {
       this.loaded = true;
       if (await this.deps.state.readPendingRestart().catch(() => false)) {
-        this.status = { ...this.status, phase: 'needs-restart', message: RESTART_MESSAGE };
+        this.status = { ...this.status, phase: 'needs-restart', message: RESTART_MESSAGE, messageCode: 'restart' };
       }
     }
     return this.status;
@@ -107,11 +107,11 @@ export class WslInstaller {
   async start(): Promise<WslInstallStatus> {
     await this.getStatus();
     if (this.running) return this.status;
-    this.set({ phase: 'running', steps: [], log: [], message: null });
+    this.set({ phase: 'running', steps: [], log: [], message: null, messageCode: null });
     this.running = this.run()
       .catch((error: unknown) => {
         this.deps.logger.error('WSL installation crashed', { error: describeError(error) });
-        this.set({ phase: 'failed', message: 'The installation stopped unexpectedly. Nothing else was changed.' });
+        this.set({ phase: 'failed', message: 'The installation stopped unexpectedly. Nothing else was changed.', messageCode: 'unexpected' });
       })
       .finally(() => {
         this.running = null;
@@ -147,12 +147,12 @@ export class WslInstaller {
     const env = await this.detect();
     if (env.ok) {
       await this.deps.state.writePendingRestart(false).catch(() => undefined);
-      this.set({ phase: 'done', message: null });
+      this.set({ phase: 'done', message: null, messageCode: null });
       await this.deps.onInstalled().catch(() => undefined);
       return;
     }
     if (!isInstallable(env)) {
-      this.set({ phase: 'failed', message: 'TermHub cannot install this configuration by itself. Use the commands shown instead.' });
+      this.set({ phase: 'failed', message: 'TermHub cannot install this configuration by itself. Use the commands shown instead.', messageCode: 'unsupported' });
       return;
     }
     const plan = planSteps(env);
@@ -172,9 +172,9 @@ export class WslInstaller {
       // Right after enabling the Windows features, the next command fails until Windows restarts.
       if (outcome === 'restart' || (freshWsl && id === 'init')) {
         await this.deps.state.writePendingRestart(true).catch(() => undefined);
-        this.set({ phase: 'needs-restart', message: RESTART_MESSAGE });
+        this.set({ phase: 'needs-restart', message: RESTART_MESSAGE, messageCode: 'restart' });
       } else {
-        this.set({ phase: 'failed', message: FAILURE_MESSAGES[id] });
+        this.set({ phase: 'failed', message: FAILURE_MESSAGES[id], messageCode: `step-${id}` });
       }
       return;
     }
@@ -182,10 +182,10 @@ export class WslInstaller {
     const after = await this.detect();
     if (after.ok) {
       await this.deps.state.writePendingRestart(false).catch(() => undefined);
-      this.set({ phase: 'done', message: null });
+      this.set({ phase: 'done', message: null, messageCode: null });
       await this.deps.onInstalled().catch((e: unknown) => this.deps.logger.warn('engine start after install failed', { error: describeError(e) }));
     } else {
-      this.set({ phase: 'failed', message: `The installation finished but ${after.detail} Use the commands shown instead.` });
+      this.set({ phase: 'failed', message: `The installation finished but ${after.detail} Use the commands shown instead.`, messageCode: 'still-incomplete' });
     }
   }
 

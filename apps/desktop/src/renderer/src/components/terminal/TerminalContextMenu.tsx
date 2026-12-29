@@ -1,3 +1,4 @@
+import { hint } from '@renderer/lib/key-hint';
 import { useRef, useState, type ReactNode } from 'react';
 import { ContextMenu } from 'radix-ui';
 import {
@@ -125,44 +126,44 @@ export function TerminalContextMenu({
           <ContextMenu.Item data-testid="terminal-menu-copy" className={ITEM_CLASS} disabled={!selection} onSelect={choose('copy')}>
             <Copy />
             {t.copy}
-            <Kbd className="ml-auto">⌘C</Kbd>
+            <Kbd className="ml-auto">{hint('⌘C')}</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Item data-testid="terminal-menu-paste" className={ITEM_CLASS} onSelect={choose('paste')}>
             <ClipboardPaste />
             {t.paste}
-            <Kbd className="ml-auto">⌘V</Kbd>
+            <Kbd className="ml-auto">{hint('⌘V')}</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Item data-testid="terminal-menu-select-all" className={ITEM_CLASS} onSelect={choose('select-all')}>
             <TextSelect />
             {t.selectAll}
-            <Kbd className="ml-auto">⌘A</Kbd>
+            <Kbd className="ml-auto">{hint('⌘A')}</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Separator className="-mx-1 my-1 h-px bg-border-subtle" />
           <ContextMenu.Item data-testid="terminal-menu-clear" className={ITEM_CLASS} onSelect={choose('clear')}>
             <Eraser />
             {t.clear}
-            <Kbd className="ml-auto">⇧⌘K</Kbd>
+            <Kbd className="ml-auto">{hint('⇧⌘K')}</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Item data-testid="terminal-menu-find" className={ITEM_CLASS} onSelect={choose('find')}>
             <Search />
             {t.find}
-            <Kbd className="ml-auto">⌘F</Kbd>
+            <Kbd className="ml-auto">{hint('⌘F')}</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Separator className="-mx-1 my-1 h-px bg-border-subtle" />
           <ContextMenu.Item data-testid="terminal-menu-split-right" className={ITEM_CLASS} onSelect={choose('split-right')}>
             <Columns2 />
             {t.splitRight}
-            <Kbd className="ml-auto">⌘D</Kbd>
+            <Kbd className="ml-auto">{hint('⌘D')}</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Item data-testid="terminal-menu-split-down" className={ITEM_CLASS} onSelect={choose('split-down')}>
             <Rows2 />
             {t.splitDown}
-            <Kbd className="ml-auto">⇧⌘D</Kbd>
+            <Kbd className="ml-auto">{hint('⇧⌘D')}</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Item data-testid="terminal-menu-new-tab" className={ITEM_CLASS} onSelect={choose('new-tab')}>
             <SquarePlus />
             {t.newTab}
-            <Kbd className="ml-auto">⌘T</Kbd>
+            <Kbd className="ml-auto">{hint('⌘T')}</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Separator className="-mx-1 my-1 h-px bg-border-subtle" />
           <ContextMenu.Item
@@ -173,7 +174,7 @@ export function TerminalContextMenu({
           >
             <X />
             {t.closePane}
-            <Kbd className="ml-auto">⌘W</Kbd>
+            <Kbd className="ml-auto">{hint('⌘W')}</Kbd>
           </ContextMenu.Item>
         </ContextMenu.Content>
       </ContextMenu.Portal>

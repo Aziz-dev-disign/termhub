@@ -7,6 +7,7 @@ import { Panel, PanelContent, PanelHeader } from '@renderer/components/ui/panel'
 import {
   SHORTCUT_CATALOG,
   SHORTCUT_GROUPS,
+  entryKeys,
   filterShortcuts,
   shortcutKeyLabel,
   shortcutLabel,
@@ -18,7 +19,11 @@ import { useMessages } from '@renderer/stores/language-store';
 export function ShortcutsSection() {
   const texts = useMessages().shortcuts;
   const [query, setQuery] = useState('');
-  const shown = useMemo(() => filterShortcuts(SHORTCUT_CATALOG, query, texts), [query, texts]);
+  // Shortcuts that only exist on macOS (hide, Dock…) are not listed elsewhere.
+  const shown = useMemo(
+    () => filterShortcuts(SHORTCUT_CATALOG, query, texts).filter((entry) => entryKeys(entry) !== null),
+    [query, texts],
+  );
 
   return (
     <>
@@ -60,7 +65,7 @@ export function ShortcutsSection() {
                       {note ? <span className="text-xs text-muted-foreground">{note}</span> : null}
                     </span>
                     <span className="flex shrink-0 items-center gap-1">
-                      {entry.keys.map((key, index) =>
+                      {(entryKeys(entry) ?? []).map((key, index) =>
                         key === '/' ? (
                           <span key={index} className="px-0.5 text-xs text-subtle-foreground">
                             /

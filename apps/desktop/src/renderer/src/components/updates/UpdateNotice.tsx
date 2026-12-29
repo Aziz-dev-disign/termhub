@@ -67,13 +67,19 @@ export function UpdateNoticeDialog() {
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">{t.notice.homebrew}</span>
-          <CopyableCommand command={status.upgradeCommand} copyTestId="update-copy-command" />
-          <span className="text-xs text-subtle-foreground">
-            {t.notice.dmg}
-          </span>
-        </div>
+        {status.upgradeCommand !== null ? (
+          <div className="grid gap-1.5">
+            <span className="text-xs font-medium text-muted-foreground">{t.notice.homebrew}</span>
+            <CopyableCommand command={status.upgradeCommand} copyTestId="update-copy-command" />
+            <span className="text-xs text-subtle-foreground">{t.notice.dmg}</span>
+          </div>
+        ) : (
+          <div className="grid gap-1.5">
+            <span className="text-xs text-subtle-foreground" data-testid="update-installer-hint">
+              {t.notice.installer}
+            </span>
+          </div>
+        )}
 
         <div className="grid gap-1">
           <span className="text-xs font-medium text-muted-foreground">{t.notice.whatsNew}</span>

@@ -1,15 +1,19 @@
-# Windows packaging check (PREPARATION): builds the app and the NSIS installer
-# on a real Windows runner. Manual only: the Windows terminal engine (tmux in
-# WSL2) is not implemented yet, see docs/WINDOWS_SUPPORT_EVALUATION.md.
-name: Windows build (preparation)
+# Windows: builds the NSIS installer on a real Windows runner, installs it
+# silently, launches the installed app and checks it really starts (native
+# SQLite module, ASAR integrity, window). Also runs the unit tests on Windows.
+# Hosted runners cannot run WSL2, see docs/WINDOWS_W1_PROTOTYPE.md for the
+# terminal checks (windows-wsl-prototype.yml).
+name: Windows build
 on:
   workflow_dispatch:
+  push:
+    branches: [windows-w3-release]
 permissions:
   contents: read
 jobs:
   package:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,3 +28,37 @@ jobs:
           name: termhub-windows-x64
           path: release/*.exe
           if-no-files-found: error
+      - name: Silent install
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem release/*.exe | Select-Object -First 1).FullName
+          Start-Process -FilePath $exe -ArgumentList '/S' -Wait
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\TermHub\TermHub.exe'
+          if (-not (Test-Path $app)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 2 | Select-Object -First 30 FullName; throw "TermHub.exe not installed at $app" }
+          Get-Item $app | Format-List FullName, Length
+      - name: Launch the installed app
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\TermHub\TermHub.exe'
+          # No WSL2 here: the app must still start, open its database and show the setup guide.
+          $p = Start-Process -FilePath $app -PassThru
+          Start-Sleep -Seconds 20
+          if ($p.HasExited) { throw "TermHub exited early with code $($p.ExitCode)" }
+          $userData = Join-Path $env:APPDATA 'TermHub'
+          Get-ChildItem $userData -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 40 FullName
+          if (-not (Test-Path (Join-Path $userData 'termhub.db'))) { throw 'the database was not created' }
+          Get-Process TermHub -ErrorAction SilentlyContinue | Select-Object Id, MainWindowTitle, Responding | Format-Table
+          Stop-Process -Id $p.Id -Force
+  unit-tests:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Unit tests on Windows
+        shell: pwsh
+        run: npm test
